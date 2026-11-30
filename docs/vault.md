@@ -582,11 +582,14 @@ calendarEvents:
     startAt: sunset
 ```
 
-A lunar rule selects one `full` or `new` phase for each annual anchor date.
+A lunar rule selects one `full` or `new` phase for each anchor occurrence.
 `from` accepts the ID of a one-day annual entry or an inline date such as
-`{calendar: DR, date: "YR-08-01"}`. The first phase whose `compareAt` point
-falls at or after midnight opening that date qualifies. `compareAt` defaults
-to `start` and also accepts `midpoint` or `end`.
+`{calendar: DR, date: "YR-08-01"}`. Use `{after: festival-of-rebirth}` to
+start counting at midnight after the last date of another event. A phase
+qualifies when its `compareAt` point falls at or after the cutoff.
+`compareAt` defaults to `start` and also accepts `midpoint` or `end`.
+`occurrence` defaults to `1`. Use `3` to select the third qualifying phase.
+Festival references use explicit event IDs and must be acyclic.
 
 The required `start` and optional inclusive `end` use the selected span.
 
@@ -595,12 +598,12 @@ The required `start` and optional inclusive `end` use the selected span.
 | `{point: start}` | Civil date of the phase start, midpoint, or end. |
 | `{sunset: 2}` | Date of the numbered sunset on or after phase start. |
 | `{sunset: 1, after: end}` | Date of the numbered sunset strictly after phase end. |
-| `{night: 1, visible: none}` | Evening date of the numbered wholly moonless night overlapping the phase. Use `visible: full` for nights when the full Moon is visible during the span. |
+| `{night: 1, visible: none}` | Evening date of the numbered wholly moonless night overlapping the phase. Use `night: last` for the last matching night and `visible: full` for nights when the full Moon is visible during the span. |
 
 Each selector accepts an optional signed `offsetDays`. Use `end` or a positive
 `durationDays` that counts the starting date. Omit both for a single date.
 The **Calendar event issues** disclosure identifies source entries with
-invalid rules, missing anchors, or unavailable numbered nights. A sunset
+invalid rules, missing or circular anchors, or unavailable nights. A sunset
 counted from phase start still marks its date if it falls beyond the phase.
 
 Use `startAt` and `endAt` on any entry for `sunrise`, `sunset`, a quoted

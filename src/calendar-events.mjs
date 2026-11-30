@@ -37,9 +37,9 @@ function dateSelector(value) {
     (point!==undefined && !points.includes(point)) ||
     (sunset!==undefined && !positive(sunset)) ||
     (after!==undefined && (sunset===undefined || after!=='end')) ||
-    (night!==undefined && (!positive(night) || !['none','full'].includes(visible))) ||
+    (night!==undefined && (!(positive(night) || night==='last') || !['none','full'].includes(visible))) ||
     (visible!==undefined && night===undefined)){
-    throw new Error('Use a phase point, a numbered sunset, or a numbered night with visible: none or full');
+    throw new Error('Use a phase point, a numbered sunset, or a numbered or last night with visible: none or full');
   }
   return {point,sunset,after,night,visible,offsetDays};
 }
@@ -66,9 +66,14 @@ function lunarDate(span,selector,lunar) {
       const spans=lunar.nightVisibility(candidate).visible;
       const matches=visible==='none'?!spans.length:spans.some(item=>
         item.kind==='full' && item.start.instant<ends && starts<item.endExclusive.instant);
-      if(matches && --remaining===0){day=candidate;break;}
+      if(!matches)continue;
+      if(night==='last')day=candidate;
+      else if(--remaining===0){day=candidate;break;}
     }
-    if(day===undefined)throw new Error('The phase has no matching night '+night+' with visibility '+visible);
+    if(day===undefined){
+      const number=night==='last'?'':' '+night;
+      throw new Error('The phase has no matching night'+number+' with visibility '+visible);
+    }
   }
   return day+offsetDays;
 }
@@ -79,6 +84,17 @@ function selectorBounds(selector,cycle) {
   const {sunset,after,offsetDays}=selector;
   if(sunset)return [sunset-1+offsetDays,sunset+(after?cycle:0)+offsetDays];
   return [offsetDays-1,cycle+offsetDays];
+}
+
+function selectPhase(lunar,anchor,{phase,compareAt,phaseNumber}) {
+  // Include a phase ending exactly at the anchor.
+  const first=lunar.windows(anchor-1/hoursPerDay,anchor+lunar.cycleDays+1)
+    .find(window=>window.kind===phase && phasePoint(window,compareAt)>=anchor);
+  if(!first || phaseNumber===1)return first;
+  const midpoint=first.crossing.instant+(phaseNumber-1)*lunar.cycleDays;
+  // Each phase repeats at this cadence. Read the target window without
+  // enumerating all the intervening phases.
+  return lunar.windows(midpoint,midpoint+1/hoursPerDay).find(window=>window.kind===phase);
 }
 
 export function createCalendarEvents(notes,{backend,definitions,civil,lunar}) {
@@ -149,17 +165,22 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar}) {
       entry.length=(through-entry.anchor.offset+daysPerYear)%daysPerYear+1;
       if(kind==='solar' && entry.length!==1)throw new Error('Solar events use one annual date');
     }else{
-      const {phase,from,compareAt='start',start,end,durationDays}=fields(raw.lunar,
-        ['phase','from','compareAt','start','end','durationDays'],'lunar');
+      const {phase,from,compareAt='start',occurrence:phaseNumber=1,start,end,durationDays}=fields(raw.lunar,
+        ['phase','from','compareAt','occurrence','start','end','durationDays'],'lunar');
       if(!['full','new'].includes(phase) || !points.includes(compareAt))throw new Error('Use phase: full or new and compareAt: start, midpoint, or end');
+      if(!positive(phaseNumber))throw new Error('Lunar occurrence must be a positive integer');
       if(end!==undefined && durationDays!==undefined || durationDays!==undefined && !positive(durationDays)){
         throw new Error('Choose end or a positive durationDays');
       }
-      Object.assign(entry,{phase,from,compareAt,first:dateSelector(start),
+      Object.assign(entry,{phase,from,compareAt,phaseNumber,first:dateSelector(start),
         last:end===undefined?null:dateSelector(end),length:durationDays??1});
       if(!validText(from)){
-        const {calendar,date}=fields(from,['calendar','date'],'lunar anchor');
-        entry.anchor=annualDate(calendar,date);
+        const {calendar,date,after}=fields(from,['calendar','date','after'],'lunar anchor');
+        if(after===undefined)entry.anchor=annualDate(calendar,date);
+        else{
+          if(!validText(after) || calendar!==undefined || date!==undefined)throw new Error('Use a calendar and date or after: event-id');
+          entry.after=after;
+        }
       }
     }
     return entry;
@@ -196,56 +217,88 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar}) {
     if(ids.has(entry.id))duplicates.add(entry.id);
     else ids.set(entry.id,entry);
   }
-  const explicit=[];
-  for(const entry of entries){
-    if(duplicates.has(entry.id)){report(entry.label,new Error('Duplicate event ID '+entry.id));continue;}
+  const checked=new Map();
+  function anchorIssue(entry,ancestors=new Set()) {
+    if(checked.has(entry))return checked.get(entry);
+    if(ancestors.has(entry))return 'Circular calendar event reference to '+entry.id;
+    let issue;
     if(entry.type==='lunar' && !entry.anchor){
-      const anchor=ids.get(entry.from);
-      if(anchor?.type!=='annual' || anchor.length!==1 || duplicates.has(entry.from)){
-        report(entry.label,new Error('Missing one-day annual anchor '+entry.from));continue;
+      if(entry.after){
+        const anchor=ids.get(entry.after);
+        if(!anchor || duplicates.has(entry.after))issue='Missing calendar event anchor '+entry.after;
+        else{
+          ancestors.add(entry);
+          issue=anchorIssue(anchor,ancestors);
+          ancestors.delete(entry);
+          if(!issue)entry.afterEvent=anchor;
+        }
+      }else{
+        const anchor=ids.get(entry.from);
+        if(anchor?.type!=='annual' || anchor.length!==1 || duplicates.has(entry.from)){
+          issue='Missing one-day annual anchor '+entry.from;
+        }else entry.anchor=anchor.anchor;
       }
-      entry.anchor=anchor.anchor;
     }
-    explicit.push(entry);
+    checked.set(entry,issue);
+    return issue;
   }
+  const explicit=entries.filter(entry=>{
+    const issue=duplicates.has(entry.id)?'Duplicate event ID '+entry.id:anchorIssue(entry);
+    if(issue)report(entry.label,new Error(issue));
+    return !issue;
+  });
   const explicitSpans=new Set(explicit.filter(entry=>entry.type==='once').map(({path,start,end})=>JSON.stringify([path,start,end])));
   const shortcuts=dated.filter(({path,start,end})=>!explicitSpans.has(JSON.stringify([path,start,end])));
+
+  function entryEvents(entry,from,to,diagnostics) {
+    const events=[];
+    const add=(start,end)=>{if(start<to && end>=from)events.push(occurrence(entry,start,end));};
+    if(entry.type==='once'){
+      add(entry.start,entry.end);
+      return events;
+    }
+    if(entry.type==='annual'){
+      for(const start of entry.anchor.between(from-entry.length+1,to)){
+        const end=start+entry.length-1;
+        if(entry.anchor.covered(end))add(start,end);
+      }
+      return events;
+    }
+    const cycle=lunar.cycleDays;
+    const [first,last]=selectorBounds(entry.first,cycle);
+    const latestEnd=entry.last?selectorBounds(entry.last,cycle)[1]:last+entry.length-1;
+    const phaseOffset=(entry.phaseNumber-1)*cycle;
+    const anchorFrom=from-latestEnd-cycle-phaseOffset;
+    const anchorTo=to-first+cycle-phaseOffset;
+    const anchors=entry.afterEvent
+      ? entryEvents(entry.afterEvent,anchorFrom-1,anchorTo-1,diagnostics)
+        .map(event=>event.end+1).filter(day=>day>=anchorFrom && day<anchorTo)
+      : entry.anchor.between(anchorFrom,anchorTo);
+    for(const anchor of anchors){
+      try{
+        const span=selectPhase(lunar,anchor,entry);
+        if(!span)throw new Error('No qualifying '+entry.phase+' phase');
+        const start=lunarDate(span,entry.first,lunar);
+        const end=entry.last?lunarDate(span,entry.last,lunar):start+entry.length-1;
+        if(end<start)throw new Error('Event end precedes its start');
+        add(start,end);
+        if(start<to && end>=from){
+          for(const selector of [entry.first,entry.last]){
+            if(!selector?.sunset || selector.after)continue;
+            const sunset=lunarDate(span,selector,lunar)-selector.offsetDays+startOfSunset;
+            if(sunset>=span.endExclusive.instant)diagnostics.push(entry.label+': numbered sunset falls after the phase');
+          }
+        }
+      }catch(error){diagnostics.push(entry.label+': '+error.message);}
+    }
+    return events;
+  }
 
   function forRange(from,to) {
     const events=shortcuts.filter(event=>event.start<to && event.end>=from);
     const diagnostics=[...issues];
-    const cycle=lunar.cycleDays;
     for(const entry of explicit){
-      const add=(start,end)=>{if(start<to && end>=from)events.push(occurrence(entry,start,end));};
-      if(entry.type==='once'){add(entry.start,entry.end);continue;}
-      if(entry.type==='annual'){
-        for(const start of entry.anchor.between(from-entry.length+1,to)){
-          const end=start+entry.length-1;
-          if(entry.anchor.covered(end))add(start,end);
-        }
-        continue;
-      }
-      const [first,last]=selectorBounds(entry.first,cycle);
-      const latestEnd=entry.last?selectorBounds(entry.last,cycle)[1]:last+entry.length-1;
-      for(const anchor of entry.anchor.between(from-latestEnd-cycle,to-first+cycle)){
-        try{
-          // The tiny overlap also includes a phase ending exactly at the anchor.
-          const span=lunar.windows(anchor-1/hoursPerDay,anchor+cycle+1)
-            .find(window=>window.kind===entry.phase && phasePoint(window,entry.compareAt)>=anchor);
-          if(!span)throw new Error('No qualifying '+entry.phase+' phase');
-          const start=lunarDate(span,entry.first,lunar);
-          const end=entry.last?lunarDate(span,entry.last,lunar):start+entry.length-1;
-          if(end<start)throw new Error('Event end precedes its start');
-          add(start,end);
-          if(start<to && end>=from){
-            for(const selector of [entry.first,entry.last]){
-              if(!selector?.sunset || selector.after)continue;
-              const sunset=lunarDate(span,selector,lunar)-selector.offsetDays+startOfSunset;
-              if(sunset>=span.endExclusive.instant)diagnostics.push(entry.label+': numbered sunset falls after the phase');
-            }
-          }
-        }catch(error){diagnostics.push(entry.label+': '+error.message);}
-      }
+      for(const event of entryEvents(entry,from,to,diagnostics))events.push(event);
     }
     events.sort((a,b)=>a.start-b.start || a.title.localeCompare(b.title) || a.path.localeCompare(b.path));
     return {events,issues:[...new Set(diagnostics)]};

@@ -1,4 +1,4 @@
-Taelgarverse 3.4.1
+Taelgarverse 3.4.2
 
-- Show annual festivals and lunar observances from the source notes' `calendarEvents` frontmatter. Existing `DR` and `DR_end` event dates still work.
-- Show solstices and equinoxes under Sky, and include watch names or times on event dates when the note supplies them.
+- Let lunar calendar events count from another event and select the last matching night of a phase.
+- With the updated Taelgar vault notes, Aagirvala recurs on the first full-phase sunset after the autumn equinox. The two-day Feast of Bhishma begins at dawn on the date of the last moonless night of the third new phase after Rebirth.

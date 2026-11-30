@@ -90,6 +90,55 @@ test('phase selection can use midpoint or end without changing the placement sel
   ]);
 });
 
+test('Bhishma begins on the date of the last moonless night of the third new phase after Rebirth',()=>{
+  const compiled=compile([
+    event('Feast of Bhishma',{lunar:{
+      phase:'new',from:{after:'festival-of-rebirth'},occurrence:3,
+      start:{night:'last',visible:'none'},durationDays:2,
+    },startAt:'dawn'}),
+    event('Festival of Rebirth',{id:'festival-of-rebirth',lunar:{
+      phase:'full',from:'spring-equinox',start:{sunset:2},durationDays:2,
+    },startAt:'sunset'}),
+    anchor('spring-equinox','YR-03-21'),
+  ]);
+  for(const [start,end] of [
+    ['1748-06-18','1748-06-19'],
+    ['1749-06-07','1749-06-08'],
+    ['1752-07-03','1752-07-04'],
+  ]){
+    // A narrow query for the last day must still find its spring anchor.
+    const {events,issues}=compiled.forRange(index(end),index(end)+1);
+    assert.deepEqual(issues,[]);
+    assert.deepEqual(dates(events),[['Feast of Bhishma',start,end]]);
+    assert.equal(events[0].startAt,'during Dawn watch');
+  }
+});
+
+test('an event anchor starts the search after its final civil date',()=>{
+  const compiled=compile([
+    event('Fixed feast',{id:'fixed-feast',once:{calendar:'DR',start:'1748-06-14',end:'1748-06-16'}}),
+    event('Next new moon',{lunar:{phase:'new',from:{after:'fixed-feast'},start:{point:'start'}}}),
+  ]);
+  const {events,issues}=compiled.forRange(index('1748-06-17'),index('1748-08-01'));
+  assert.deepEqual(issues,[]);
+  assert.deepEqual(dates(events),[['Next new moon','1748-07-16','1748-07-16']]);
+});
+
+test('circular and missing event anchors leave independent events available',()=>{
+  const dependent=(id,after)=>({id,lunar:{phase:'new',from:{after},start:{point:'start'}}});
+  const compiled=compile([
+    event('First',dependent('first','second')),
+    event('Second',dependent('second','first')),
+    event('Missing',dependent('missing','unknown')),
+    event('Jaankar',annual('DR','YR-07-21','YR-07-22')),
+  ]);
+  const {events,issues}=compiled.forRange(index('1748-07-01'),index('1748-08-01'));
+  assert.deepEqual(dates(events),[['Jaankar','1748-07-21','1748-07-22']]);
+  assert.equal(issues.length,3);
+  assert.equal(issues.filter(issue=>issue.includes('Circular calendar event reference')).length,2);
+  assert.ok(issues.some(issue=>issue.includes('Missing calendar event anchor unknown')));
+});
+
 test('invalid entries are reported without hiding valid events or a sunset outside its phase',()=>{
   const compiled=compile([
     anchor('spring-equinox','YR-03-21'),
