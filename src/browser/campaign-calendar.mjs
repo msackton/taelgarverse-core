@@ -46,6 +46,9 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
   const current=el('p','tc-current','',campaignBar);
   const legend=el('div','tc-campaigns',null,campaignBar);legend.setAttribute('aria-label','Jump to a campaign date');
   const status=el('p','tc-status','Loading campaign dates…',root);status.setAttribute('aria-live','polite');
+  const eventIssues=el('details','tc-event-issues',null,root);eventIssues.hidden=true;
+  const eventIssuesTitle=el('summary','',null,eventIssues);
+  const eventIssuesList=el('ul','',null,eventIssues);
   const layout=el('div','tc-layout',null,root);
   const monthPane=el('div','tc-month',null,layout);
   const grid=el('table','tc-grid',null,monthPane);
@@ -74,6 +77,8 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
   const ongoingList=el('ul','',null,ongoing);
   const sky=el('section','tc-day-section tc-sky',null,details);
   el('h4','','Sky',sky);
+  const skyEvents=el('ul','tc-solar-events',null,sky);
+  skyEvents.hidden=true;
   const overview=el('p','tc-sky-overview',null,sky);
   const markerDetail=el('p','tc-moon-marker-detail',null,sky);
   const watchDetails=el('details','tc-watch-details',null,sky);
@@ -134,7 +139,7 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
     const selected=visibleDays.get(date);
     details.hidden=!selected;
     if(!selected)return;
-    const {forecast,control,day,dayEvents,ongoingEvents}=selected;
+    const {forecast,control,day,dayEvents,ongoingEvents,solarEvents}=selected;
     const {civil,dateLabels}=data;
     control.setAttribute('aria-pressed','true');
     const dr=civilDateLabel(civil,day,{withWeekday:true});
@@ -159,9 +164,19 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
           const end=civilDateLabel(civil,event.end,{short:year===civil.dateAtDay(event.end).year});
           label=day===event.end?'Final day':'Through '+end;
         }
+        const times=[];
+        if(day===event.start && event.startAt)times.push('Begins '+event.startAt);
+        if(day===event.end && event.endAt)times.push('Ends '+event.endAt);
+        if(times.length){
+          if(day===event.start && event.end>day && !isLongEvent(event))times.push(label);
+          label=times.join(' · ');
+        }
         appendEvent(list,event,label);
       }
     }else if(!ongoingEvents.length)el('p','tc-empty-events','No dated events',datedEvents);
+    skyEvents.replaceChildren();
+    skyEvents.hidden=!solarEvents.length;
+    for(const event of solarEvents)appendEvent(skyEvents,event,[event.startAt,event.endAt].filter(Boolean).join(' · '));
     overview.textContent=forecast.overview;
     watchList.replaceChildren();
     for(const {watch,text} of forecast.watches) {
@@ -193,7 +208,14 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
     visibleDays.clear();
     const visible=data.campaigns.filter(campaign=>showAll.checked || campaign.mainCampaign && campaign.available);
     const campaigns=data.context?.kind==='custom'?[...visible,data.context]:visible;
-    const monthEvents=(data.dayEvents??[]).filter(event=>event.start<model.displayEnd && event.end>=model.displayStart);
+    const calendarEvents=data.events?.forRange(model.displayStart,model.displayEnd);
+    const monthEvents=calendarEvents?.events??(data.dayEvents??[]).filter(
+      event=>event.start<model.displayEnd && event.end>=model.displayStart);
+    const issues=calendarEvents?.issues??[];
+    eventIssues.hidden=!issues.length;
+    eventIssuesTitle.textContent=issues.length===1?'1 calendar event issue':issues.length+' calendar event issues';
+    eventIssuesList.replaceChildren();
+    for(const issue of issues)el('li','',issue,eventIssuesList);
     for(const option of month.options)option.selected=option.value===String(state.month);year.value=String(state.year);
     const selectedLabel=[...dateLabelSelect.options].find(option=>option.value===alternateCalendar);
     if(selectedLabel)selectedLabel.selected=true;
@@ -217,10 +239,11 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
     function renderDay(day,cell,caption) {
       const date=civil.dateString(day);cell.dataset.calendarDate=date;
       const forecast=describeMoonNight(hasForecast?lunar.nightVisibility(day):null,formatRise);
-      const dayEvents=[],ongoingEvents=[];
+      const dayEvents=[],ongoingEvents=[],solarEvents=[];
       for(const event of monthEvents) {
         if(day<event.start || day>event.end)continue;
-        if(isLongEvent(event) && day>event.start && day<event.end)ongoingEvents.push(event);
+        if(event.kind==='solar')solarEvents.push(event);
+        else if(isLongEvent(event) && day>event.start && day<event.end)ongoingEvents.push(event);
         else dayEvents.push(event);
       }
       const control=button('','night',cell);
@@ -237,12 +260,13 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
       const labels=[date+' '+civil.id,forecast.summary,...forecast.markers.map(({label})=>label)];
       if(dayEvents.length)labels.push(dayEvents.length===1?'1 event':dayEvents.length+' events');
       if(ongoingEvents.length)labels.push(ongoingEvents.length===1?'1 ongoing event':ongoingEvents.length+' ongoing events');
+      for(const event of solarEvents)labels.push(event.title);
       el('span','tc-night-label',labels.join(' '),control);
       moonIcon(forecast.phase??(forecast.markers.some(({kind})=>kind==='new')?'New moon':undefined),lunarSymbol);
       for(const {kind} of forecast.markers) {
         el('span','tc-moon-marker',null,lunarSymbol).dataset.phase=kind;
       }
-      visibleDays.set(date,{control,forecast,day,dayEvents,ongoingEvents});
+      visibleDays.set(date,{control,forecast,day,dayEvents,ongoingEvents,solarEvents});
       if(date===data.context?.date)cell.classList.add('is-active-date');
       const dayCampaigns=campaigns.filter(campaign=>campaign.available && campaign.date===date);
       if(dayCampaigns.length || dayEvents.length) {
@@ -303,7 +327,7 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
       if(disposed || ticket!==sequence)return;
       data=undefined;for(const control of controls)control.disabled=true;
       status.hidden=false;status.textContent='Campaign calendar unavailable. '+error.message;
-      moonLegend.hidden=true;dateLabelPicker.hidden=true;hideTooltip();showDay();visibleDays.clear();
+      moonLegend.hidden=true;dateLabelPicker.hidden=true;eventIssues.hidden=true;hideTooltip();showDay();visibleDays.clear();
       current.textContent='';legend.replaceChildren();grid.replaceChildren();
     }
   }

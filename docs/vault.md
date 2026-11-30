@@ -537,7 +537,8 @@ moon icon or focus the day to preview the night. Expand **Moon watches** in
 the panel for the dusk, midnight, and dawn breakdown.
 
 Event notes use the `event` tag and a complete DR date in `DR` or an inclusive
-range through `DR_end`. Events lasting up to seven days get a tick each day.
+range through `DR_end`. Use [`calendarEvents`](#calendar-event-frontmatter)
+for explicit and recurring entries. Events lasting up to seven days get a tick each day.
 Longer events get ticks on their first and last days, labeled **Begins** and
 **Ends** in the day panel. On the days in between, expand **Ongoing** to see
 them. Select an event title to open its note.
@@ -548,6 +549,68 @@ on the evening date of that night. The tooltip and watch details number the
 marked nights within each full or dark phase. The details give the civil date
 and reference time of any dark rise during the night. A first-night observance
 can begin at sunset on Night 1 even when the dark Moon rises the next morning.
+
+### Calendar event frontmatter
+
+Each item in `calendarEvents` supplies one of `once`, `annual`, or `lunar`.
+The note name supplies the default label. An entry can supply `name` and a
+vault-wide unique `id`. Give every entry its own name and ID on a note with
+multiple entries. Use `kind: solar` with an ID and a one-day annual rule
+for a solstice or equinox under **Sky**. Other entries appear under **Events**.
+
+```yaml
+calendarEvents:
+  - annual: {calendar: DR, start: "YR/202", end: "YR/203"}
+```
+
+`once` supplies a calendar ID and a complete `start` such as `1749-07-21`
+or `1749/202` in DR. An optional `end` is inclusive. The existing DR
+shortcut and explicit entries can coexist. An explicit `once` for the
+shortcut's dates on the same note adds its details to that occurrence.
+`annual` uses the same keys with `YR-MM-DD` or `YR/day-of-year` values.
+Ordinals are one-based and include days outside months. An earlier end
+wraps into the next year. Use the underlying civil calendar for a regnal
+reckoning. Dynastic annual dates follow the calendar through dynasty changes.
+
+```yaml
+calendarEvents:
+  - lunar:
+      phase: full
+      from: spring-equinox
+      start: {sunset: 2}
+      durationDays: 2
+    startAt: sunset
+```
+
+A lunar rule selects one `full` or `new` phase for each annual anchor date.
+`from` accepts the ID of a one-day annual entry or an inline date such as
+`{calendar: DR, date: "YR-08-01"}`. The first phase whose `compareAt` point
+falls at or after midnight opening that date qualifies. `compareAt` defaults
+to `start` and also accepts `midpoint` or `end`.
+
+The required `start` and optional inclusive `end` use the selected span.
+
+| Selector | Date |
+| --- | --- |
+| `{point: start}` | Civil date of the phase start, midpoint, or end. |
+| `{sunset: 2}` | Date of the numbered sunset on or after phase start. |
+| `{sunset: 1, after: end}` | Date of the numbered sunset strictly after phase end. |
+| `{night: 1, visible: none}` | Evening date of the numbered wholly moonless night overlapping the phase. Use `visible: full` for nights when the full Moon is visible during the span. |
+
+Each selector accepts an optional signed `offsetDays`. Use `end` or a positive
+`durationDays` that counts the starting date. Omit both for a single date.
+The **Calendar event issues** disclosure identifies source entries with
+invalid rules, missing anchors, or unavailable numbered nights. A sunset
+counted from phase start still marks its date if it falls beyond the phase.
+
+Use `startAt` and `endAt` on any entry for `sunrise`, `sunset`, a quoted
+reference clock time such as `"14:30"`, or a watch name. The watches are
+Dawn, Morning, Midday, Afternoon, Dusk, and Midnight. A watch labels a period
+of the day. Use `"00:00"` for exact midnight. Omitting a time leaves it
+unspecified. The month view calculates occurrences as you browse and links
+each occurrence to its source note.
+
+### Campaign dates
 
 The campaign legend jumps to that campaign's date. Use campaign settings to
 change the active campaign and session metadata to advance its date.

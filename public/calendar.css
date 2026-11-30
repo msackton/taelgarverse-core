@@ -49,6 +49,8 @@
 .taelgar-calendar .tc-day-section h4{margin:0 0 5px;font-size:1em}
 .taelgar-calendar .tc-day-events ul{margin:0;padding-inline-start:1.2em}
 .taelgar-calendar .tc-day-events li + li{margin-block-start:5px}
+.taelgar-calendar .tc-solar-events{margin:0 0 5px;padding-inline-start:1.2em}
+.taelgar-calendar .tc-event-issues{margin-block:4px 8px;overflow-wrap:anywhere}
 .taelgar-calendar .tc-ongoing-events:not([hidden]){margin-block-start:6px}
 .taelgar-calendar .tc-ongoing-events ul{margin-block-start:5px}
 .taelgar-calendar .tc-event-span{display:block}

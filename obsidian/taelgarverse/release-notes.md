@@ -1,6 +1,4 @@
-Taelgarverse 3.4.0
+Taelgarverse 3.4.1
 
-- Keep the full-width DR month grid and select a day to see its campaign date, DR reference date, linked events, and sky forecast below. Choose a campaign calendar in the toolbar.
-- Show event ticks each day for events up to seven days long. For longer events, label the first and last days **Begins** and **Ends**, and list the event under a collapsed **Ongoing** section on the days in between.
-- Use Dunmari dynastic dates, convert DR-dated events with `dateCalendar` in timelines, and enter fixed-calendar dates as a year and day of year.
-- If your vault uses calendar definitions from 3.3.1, update `Background/Calendar Definitions.json` to the new format. Event dates come from note frontmatter. The Festival of Rebirth and Scepter ritual lookup helpers have been removed.
+- Show annual festivals and lunar observances from the source notes' `calendarEvents` frontmatter. Existing `DR` and `DR_end` event dates still work.
+- Show solstices and equinoxes under Sky, and include watch names or times on event dates when the note supplies them.

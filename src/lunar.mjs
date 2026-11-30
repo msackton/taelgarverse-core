@@ -1,7 +1,7 @@
 export const lunarPhaseNames=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'];
 const modulo=(value,base)=>(value%base+base)%base;
 const hoursPerDay=24,ticksPerHour=4,ticksPerDay=hoursPerDay*ticksPerHour;
-const referenceSunriseHour=6,referenceSunsetHour=18;
+export const referenceSunriseHour=6,referenceSunsetHour=18;
 const phaseIds=['new','waxing-crescent','first-quarter','waxing-gibbous','full','waning-gibbous','last-quarter','waning-crescent'];
 const newIndex=0,fullIndex=4;
 

@@ -1,5 +1,6 @@
 import {Component,ItemView,Setting} from 'obsidian';
-import {calendarContext,calendarEvents} from '../../../src/campaign-calendar-context.mjs';
+import {calendarContext} from '../../../src/campaign-calendar-context.mjs';
+import {createCalendarEvents} from '../../../src/calendar-events.mjs';
 import {createCampaignCalendar} from '../../../src/campaign-calendar.mjs';
 import {calendarDefinitionsPath,readVaultCalendar} from '../../../src/calendar-engine.mjs';
 import {createCalendarLabels} from '../../../src/calendar-labels.mjs';
@@ -109,7 +110,7 @@ export class CalendarFeature extends Component {
       const notes=vault.getMarkdownFiles().filter(file=>!excluded.some(folder=>!folder || file.path.startsWith(folder+'/')))
         .map(file=>({path:file.path,metadata:this.app.metadataCache.getFileCache(file)?.frontmatter??{}}));
       const context=calendarContext(notes,registry,this.plugin.settings.calendarCampaign??'modern',this.plugin.settings.calendarCustomDate,civil);
-      state={...context,backend,civil,lunar,dateLabels:createCalendarLabels(backend,data),definitionSignature:JSON.stringify(data)};
+      state={...context,backend,civil,lunar,definitions:data,dateLabels:createCalendarLabels(backend,data),definitionSignature:JSON.stringify(data)};
     }catch(error){state={error:error.message};}
     if(this.disposed || !this.enabled || sequence!==this.sequence)return;
     const previous=this.state;this.state=state;
@@ -146,12 +147,12 @@ export class CalendarFeature extends Component {
       const campaign=this.state.registry.campaigns[context.id];
       return {...context,mainCampaign:campaign?.campaignType==='full' && campaign.mainContinuity===true};
     });
-    const {error,civil,lunar,dateLabels,notes}=this.state;
+    const {error,civil,lunar,dateLabels,notes,backend,definitions}=this.state;
     const context=this.api.getContext();
     const campaignId=context?.id??this.plugin.settings.calendarCampaign??'modern';
     const displayCalendar=this.plugin.settings.campaignDisplayCalendars?.[campaignId]??'';
-    const dayEvents=this.state.dayEvents??=calendarEvents(notes,civil);
-    return {context,campaigns,error,civil,lunar,dateLabels,campaignId,displayCalendar,dayEvents};
+    const events=this.state.events??=createCalendarEvents(notes,{backend,definitions,civil,lunar});
+    return {context,campaigns,error,civil,lunar,dateLabels,campaignId,displayCalendar,events};
   }
   async setCampaignCalendar(campaign,calendar,sourceView){
     const settings=this.plugin.settings;

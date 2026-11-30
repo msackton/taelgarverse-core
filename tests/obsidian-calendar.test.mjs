@@ -247,6 +247,33 @@ test('the day panel reads event ranges from frontmatter and saves the second cal
   }finally{view.onClose();h.dispose();}
 });
 
+test('the Obsidian month view puts annual events and their watches beside solar dates',async()=>{
+  const h=host(),dom=imageDOM(),root=dom.document.createElement('div');
+  dom.document.body.append(root);
+  const view=h.views.get('taelgar-campaign-calendar')({contentEl:root});
+  h.files.push(
+    {path:'Festival.md',metadata:{name:'Festival',calendarEvents:[{
+      annual:{calendar:'DR',start:'YR-07-23'},startAt:'afternoon',
+    }]}},
+    {path:'Sky.md',metadata:{calendarEvents:[{id:'solar',name:'Solar date',kind:'solar',
+      annual:{calendar:'DR',start:'YR-07-24'},
+    }]}},
+  );
+  try{
+    await view.onOpen();
+    const panel=root.querySelector('.tc-day-panel');
+    const day=date=>root.querySelector('[data-night-date="'+date+'"]');
+    assert.ok(day('1748-07-23').querySelector('.tc-event-mark'));
+    assert.equal(panel.querySelector('.tc-day-events a').textContent,'Festival');
+    assert.equal(panel.querySelector('.tc-day-events .tc-event-span').textContent,'Begins during Afternoon watch');
+    assert.equal(day('1748-07-24').querySelector('.tc-event-mark'),null);
+    dom.click(day('1748-07-24'));
+    assert.equal(panel.querySelector('.tc-solar-events a').textContent,'Solar date');
+    assert.equal(panel.querySelector('.tc-day-events a'),null);
+    assert.equal(root.querySelector('.tc-event-issues').hidden,true);
+  }finally{view.onClose();h.dispose();}
+});
+
 test('the Obsidian date API queries a particular night by its DR evening date',async()=>{
   const h=host();
   try{
