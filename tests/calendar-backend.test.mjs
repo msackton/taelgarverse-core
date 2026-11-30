@@ -41,6 +41,34 @@ function assertConversion(value, target, expected) {
   return converted;
 }
 
+test('Dunmari reckoning follows its New Year and festival month boundaries', () => {
+  const drHour = value => resolveDate('DR ' + value).startHour;
+  const epoch = drHour('1558-01-23');
+  assertResolution('Nayan 1', 'DN', 'year', epoch, epoch + YEAR);
+  assert.equal(dateAtHour(epoch - 1, 'DN'), null);
+  for (const [dunmari, dr] of [
+    ['191-12-33', '1749-01-22'],
+    ['192-01-01', '1749-01-23'],
+    ['192-06-30', '1749-07-22'],
+    ['192-07-01', '1749-07-23'],
+    ['192-10-29', '1749-11-15'],
+    ['192-11-01', '1749-11-16'],
+    ['192-11-35', '1749-12-20'],
+    ['192-12-01', '1749-12-21'],
+  ]) {
+    const start = drHour(dr);
+    assertResolution('DN Nayan ' + dunmari, 'DN', 'day', start, start + DAY);
+    const [year, month, day] = dunmari.split('-').map(Number);
+    assert.deepEqual(convertDate('DR ' + dr, 'DN').first, {year, month, day, hour: 0, dynasty: 'Nayan'});
+  }
+  const harvestMonth = resolveDate('Nayan 192-11');
+  assert.equal(harvestMonth.endHourExclusive - harvestMonth.startHour, 35 * DAY);
+  assertResolution('Nayan 192-11-01 18:00', 'DN', 'hour', drHour('1749-11-16') + 18, drHour('1749-11-16') + 19);
+  for (const date of ['Nayan 0', 'Nayan 192/1', 'Nayan 192-11-36', 'DN 192', 'DN Unknown 192']) {
+    assert.throws(() => resolveDate(date), RangeError);
+  }
+});
+
 test('CY hour zero and the DR anchor have the expected calendar dates', () => {
   assertResolution('CY 1-01-01', 'CY', 'day', 0, DAY);
   assertResolution(1, 'DR', 'year', DR_1, DR_1 + YEAR);

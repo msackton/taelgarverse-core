@@ -172,11 +172,11 @@ test('an open Obsidian calendar and its conversion API follow vault definition c
     assert.equal(api.convertDate('DR 1748-03-17','CY').first.day,1);
 
     const revised=structuredClone(calendarData),dr=revised.calendars.DR;
-    dr.anchor.equals='CY 5881-01-02';
+    dr.anchor.equals.date='5881-01-02';
     dr.monthNames[6]='Highsun';
     dr.monthLengths[6]=30;dr.monthLengths[7]=32;
-    dr.weekdays=['Aurora','Dawn','Glint','Day','Evening'];dr.weekdayAnchor.weekday=2;
-    revised.moon={periodHours:720,fullMoon:'DR 1748-07-23 05:00',fullWindowHours:64,newWindowHours:64,dailySampleHour:5};
+    dr.weekdays=['Aurora','Dawn','Glint','Day','Evening'];dr.weekdayAnchor.weekday='Glint';
+    revised.moon={periodHours:720,fullMoon:'DR 1748-07-23 05:00',fullWindowHours:64,newWindowHours:64};
     h.calendarText=JSON.stringify(revised);
     h.vault.trigger('modify',file);await pause(230);await h.feature.ready;
 
@@ -203,21 +203,48 @@ test('an open Obsidian calendar and its conversion API follow vault definition c
   }finally{view.onClose();h.dispose();}
 });
 
-test('vault queries return the vigil, feast, and inclusive ritual dates in the active calendar',async()=>{
-  const h=host();
+test('the day panel reads event ranges from frontmatter and saves the second calendar per campaign',async()=>{
+  const h=host(),dom=imageDOM(),root=dom.document.createElement('div');
+  dom.document.body.append(root);
+  const view=h.views.get('taelgar-campaign-calendar')({contentEl:root});
+  const event={path:'Events/Caravan Camp.md',metadata:{tags:['event'],name:'Caravan camp',DR:'1748-07-22',DR_end:'1748-07-24'}};
+  h.files.push(event,
+    {path:'Events/Uncertain.md',metadata:{tags:['event'],DR:'1748-07-23',DR_end:'1748-08'}},
+    {path:'_DM_/Hidden.md',metadata:{tags:['event'],DR:'1748-07-23'}});
+  const opened=[];
+  h.plugin.app.workspace.openLinkText=(...args)=>opened.push(args);
   try{
-    await h.feature.ready;
-    const api=h.globals.TaelgarverseCalendar;
-    const event=api.observanceInYear('Festival of Rebirth',1749);
-    assert.equal(event.vigilDate,'1749-03-25');
-    assert.equal(event.feastDate,'1749-03-26');
-    const [ritual]=api.ritualWindows('Scepter ritual','1748-12-22','1749-01-01');
-    assert.equal(ritual.startDateTime,'1748-12-24 00:00');
-    assert.equal(ritual.endDateTimeExclusive,'1748-12-30 00:00');
-    assert.equal(api.ritualWindows('Scepter ritual','1748-12-30','1749-01-01').length,0);
-    await h.feature.setEnabled(false);
-    assert.throws(()=>api.observanceInYear('Festival of Rebirth',1749),/disabled/);
-  }finally{h.dispose();}
+    await view.onOpen();
+    const panel=root.querySelector('.tc-day-panel');
+    const selector=root.querySelector('[data-calendar-field="date-labels"]');
+    const pick=id=>{
+      [...selector.options].find(option=>option.value===id).selected=true;
+      dom.event(selector,'change');
+    };
+    assert.match(panel.querySelector('h3').textContent,/23 July 1748 DR$/);
+    assert.deepEqual([...panel.querySelectorAll('.tc-day-events a')].map(link=>link.textContent),['Caravan camp']);
+    assert.equal(panel.querySelector('.tc-event-span').textContent,'Through 24 July DR');
+    for(const day of [22,23,24])assert.ok(root.querySelector('[data-night-date="1748-07-'+day+'"] .tc-event-mark'));
+    dom.click(panel.querySelector('a'));
+    assert.deepEqual(opened.map(([path])=>path),[event.path]);
+
+    pick('DN');await h.feature.displayCalendarSave;
+    assert.equal(panel.querySelector('h3').textContent,'Nayan 191 · July 1');
+    assert.match(panel.querySelector('.tc-reference-date').textContent,/23 July 1748 DR$/);
+    assert.equal(h.plugin.settings.campaignDisplayCalendars.a,'DN');
+    await h.feature.selectCampaign('b');await view.calendar.refresh();
+    assert.equal(selector.value,'');
+    pick('SR');await h.feature.displayCalendarSave;
+    assert.equal(h.plugin.settings.campaignDisplayCalendars.b,'SR');
+    await h.feature.selectCampaign('a');await view.calendar.refresh();
+    assert.equal(selector.value,'DN');
+    assert.equal(h.globals.TaelgarverseCalendar.getCurrentDate(),'1748-07-23');
+
+    event.metadata.DR_end='1748-07-22';
+    h.cache.trigger('changed',event);await pause(230);await h.feature.ready;
+    assert.equal(panel.querySelector('.tc-day-events').textContent,'No dated events');
+    assert.equal(root.querySelector('[data-night-date="1748-07-23"] .tc-event-mark'),null);
+  }finally{view.onClose();h.dispose();}
 });
 
 test('the Obsidian date API queries a particular night by its DR evening date',async()=>{
@@ -227,6 +254,7 @@ test('the Obsidian date API queries a particular night by its DR evening date',a
     const api=h.globals.TaelgarverseCalendar;
     const activeDate=api.getCurrentDate();
     const night=api.nightVisibility('1748-07-02');
+    assert.deepEqual(api.nightVisibility('DR 1748/183'),night);
     assert.equal(night.date,'1748-07-02');
     assert.equal(night.aboveHorizon[0].rise.minutesAfterSunset,-13);
     assert.equal(night.visible[0].kind,'full');
@@ -246,7 +274,7 @@ test('Custom settings validate and remember a manual date and refresh query cons
     const saves=h.saves,renders=h.renders;date.value='1748-02-29';await date.click();
     assert.match(date.desc,/no leap days/);assert.equal(h.saves,saves);
     assert.equal(h.globals.TaelgarverseCalendar.getCurrentDate(),'1748-07-23');
-    date.value=' 1748-04-06 ';await date.click();
+    date.value=' DR 1748/96 ';await date.click();
     assert.equal(h.globals.TaelgarverseCalendar.getCurrentDate(),'1748-04-06');assert.ok(h.renders>renders);
     assert.equal(h.plugin.settings.calendarCustomDate,'1748-04-06');
     for(const invalid of ['1748-04-31','1748-4-6','0000-01-01',''])await assert.rejects(h.feature.setCustomDate(invalid));

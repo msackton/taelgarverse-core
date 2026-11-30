@@ -88,31 +88,8 @@ function summarizeWatches(night,spans,changes) {
   return rows.map(({first,last,text})=>({watch:first===last?first:first+' through '+last.toLowerCase(),text}));
 }
 
-function shortHours(quarters) {
-  const hours=Math.floor(quarters/4),fraction=['','¼','½','¾'][quarters%4];
-  return (hours?String(hours):'')+fraction+'h';
-}
-
-function moonlightCue(night) {
-  const {visible,sunset,sunrise}=night;
-  if(!visible.length)return 'Dark';
-  if(visible.some((span,i)=>i>0 && span.start.instant>visible[i-1].endExclusive.instant))return 'On and off';
-  const start=visible[0].start,end=visible.at(-1).endExclusive;
-  const atSunset=start.instant===sunset.instant,atSunrise=end.instant===sunrise.instant;
-  if(atSunset && atSunrise)return 'All night';
-  if(atSunset || atSunrise) {
-    const quarters=Math.round((end.instant-start.instant)*96);
-    if(quarters===nightMinutes/15)return 'Nearly all';
-    return (atSunset?'First ':'Last ')+(quarters?shortHours(quarters):'<¼h');
-  }
-  const firstQuarter=Math.round(start.minutesAfterSunset/15);
-  const finalQuarter=Math.round(end.minutesAfterSunset/15);
-  if(firstQuarter===finalQuarter)return 'Brief moonlight';
-  return (firstQuarter===0?'0h':shortHours(firstQuarter))+'–'+shortHours(finalQuarter)+' in';
-}
-
 export function describeMoonNight(night,formatRise) {
-  if(!night)return {summary:'Moon visibility unavailable.',watches:[],markers:[]};
+  if(!night)return {summary:'Moon visibility unavailable.',overview:'Moon visibility unavailable.',watches:[],markers:[]};
   const markers=[];
   if(night.newMoonNight)markers.push({kind:'new',label:'New Moon · Night '+night.newMoonNight});
   for(const rise of night.rises) {
@@ -128,10 +105,17 @@ export function describeMoonNight(night,formatRise) {
   else if(spans.length===1)summary='A '+spans[0].phase+' is up from sunset through sunrise.';
   else summary=[skyDescription(spans[0],true),...events,
     spans.at(-1).phase?'Up through sunrise.':'Moonless thereafter.'].join(' ');
+  let overview=summary;
+  if(!night.visible.length)overview='Moonless all night.';
+  else if(spans.length===2 && !spans[0].phase) {
+    overview=describeChange(spans[0],spans[1],night).slice(0,-1)+' and stays up through dawn.';
+  }else if(spans.length===2 && !spans[1].phase && isHorizonCrossing(night,'set',spans[1].start)) {
+    overview='A '+spans[0].phase+' is up at sunset and sets '+relativeTime(spans[1].start.minutesAfterSunset)+'.';
+  }
   return {
     phase:night.visible[0]?.name,
-    cue:night.newMoonNight?'New Moon':moonlightCue(night),
     summary,
+    overview,
     watches:summarizeWatches(night,spans,changes),
     markers,
   };

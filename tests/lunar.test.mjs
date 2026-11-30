@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createCampaignCalendar} from '../src/campaign-calendar.mjs';
-import {createCalendarBackend} from '../src/calendar-engine.mjs';
 import {createLunarCalendar} from '../src/lunar.mjs';
 import {backend,data} from './helpers/calendar.mjs';
 
@@ -11,8 +10,6 @@ const day=date=>calendar.parseDate(date).start;
 const startDay=day('1748-07-01');
 const start=startDay+16/24;
 const peak=day('1748-07-03');
-const rebirth='Festival of Rebirth';
-const scepter='Scepter ritual';
 const aprilWindows=()=>lunar.windows(day('1748-04-01'),day('1748-05-01'));
 
 test('the full window anchor yields a peak that repeats every 708 hours in both directions',()=>{
@@ -181,38 +178,7 @@ test('full rises are numbered within their phase, including rises before sunset'
   assert.deepEqual(dates.map(date=>lunar.nightVisibility(day(date)).rises[0].fullMoonriseNumber),[1,2,3,1]);
 });
 
-test('the December scepter vigil fits the extended ritual window from dawn to dawn',()=>{
-  const dawn=day('1748-12-24')+0.25;
-  const nextDawn=dawn+1;
-  const [ritual]=lunar.ritualWindows(scepter,dawn,nextDawn);
-  const [full]=lunar.windows(day('1748-12-25'),day('1748-12-29'));
-  assert.equal(ritual.kind,'full');
-  assert.equal(lunar.dateTime(ritual.start),'1748-12-24 00:00');
-  assert.equal(lunar.dateTime(ritual.endExclusive),'1748-12-30 00:00');
-  assert.equal(lunar.dateTime(full.start),'1748-12-25 16:00');
-  assert.equal(lunar.dateTime(full.endExclusive),'1748-12-28 08:00');
-  assert.deepEqual(ritual.crossing,full.crossing);
-  assert.ok(ritual.start.instant<=dawn && nextDawn<ritual.endExclusive.instant);
-  assert.deepEqual(lunar.windows(dawn,nextDawn),[]);
-  assert.equal(lunar.phase(dawn).kind,'waxing-gibbous');
-  assert.equal(lunar.phase(nextDawn).kind,'waxing-gibbous');
-  assert.deepEqual(lunar.firstMoonrise(ritual),lunar.firstMoonrise(full));
-  assert.deepEqual(lunar.ritualWindows(scepter,ritual.start.instant-1,ritual.start.instant),[]);
-  assert.deepEqual(lunar.ritualWindows(scepter,ritual.endExclusive.instant,ritual.endExclusive.instant+1),[]);
-  assert.deepEqual(lunar.ritualWindows(scepter,ritual.start.instant,ritual.start.instant+1),[ritual]);
-  assert.deepEqual(lunar.ritualWindows(scepter,ritual.endExclusive.instant-1,ritual.endExclusive.instant),[ritual]);
-});
-
-test('daily icons sample noon independently of the exact crossings',()=>{
-  assert.equal(lunar.dailySampleTime,'12:00');
-  const firstDay=lunar.day(startDay+1);
-  assert.equal(firstDay.instant,startDay+1.5);
-  assert.equal(firstDay.name,'Full moon');
-  assert.equal(firstDay.illumination,1);
-  assert.deepEqual(firstDay.crossings,[]);
-  assert.equal(lunar.day(startDay+2).crossings[0].time,'00:00');
-  assert.equal(lunar.day(startDay+2).kind,'full');
-  assert.equal(lunar.day(startDay+3).kind,'waning-gibbous');
+test('the principal quarters are half lit and DR has no leap day',()=>{
   assert.equal(lunar.phase(peak+7.375).name,'Last quarter');
   assert.equal(lunar.phase(peak-7.375).name,'First quarter');
   assert.ok(Math.abs(lunar.phase(peak+7.375).illumination-0.5)<1e-12);
@@ -220,8 +186,8 @@ test('daily icons sample noon independently of the exact crossings',()=>{
   assert.equal(lunar.phase(day('1748-03-01')).phase,lunar.phase(day('1748-02-28')+1).phase);
 });
 
-test('window widths and sample time come from the vault definition',()=>{
-  const moon={...data.moon,fullWindowHours:65,newWindowHours:63,dailySampleHour:5};
+test('window widths come from the vault definition',()=>{
+  const moon={...data.moon,fullWindowHours:65,newWindowHours:63};
   const updated=createLunarCalendar(backend,{...data,moon},calendar);
   const [full,fresh]=updated.windows(start,day('1748-07-29'));
   assert.equal(updated.dateTime(full.start),'1748-07-01 16:00');
@@ -230,7 +196,6 @@ test('window widths and sample time come from the vault definition',()=>{
   assert.equal(updated.dateTime(fresh.start),'1748-07-16 11:00');
   assert.equal(updated.dateTime(fresh.crossing),'1748-07-17 18:30');
   assert.equal(updated.dateTime(fresh.endExclusive),'1748-07-19 02:00');
-  assert.equal(updated.day(startDay).instant,startDay+5/24);
 });
 
 test('a known opposition can calibrate both full and dark windows',()=>{
@@ -242,7 +207,6 @@ test('a known opposition can calibrate both full and dark windows',()=>{
 
 test('invalid lunar inputs and competing anchors are rejected',()=>{
   for(const bad of [NaN,Infinity,-Infinity,'1748-04-06'])assert.throws(()=>lunar.phase(bad),/finite day/);
-  assert.throws(()=>lunar.day(startDay+0.5),/integer day/);
   assert.throws(()=>lunar.crossings(start,start-1),/end precedes/);
   assert.throws(()=>lunar.windows(start,start-1),/end precedes/);
   assert.throws(()=>lunar.firstMoonrise(aprilWindows()[0],Infinity),/finite number/);
@@ -252,98 +216,4 @@ test('invalid lunar inputs and competing anchors are rejected',()=>{
   assert.throws(()=>create({fullWindowHours:0}),/full moon window/);
   assert.throws(()=>create({newWindowHours:undefined}),/new moon window/);
   assert.throws(()=>create({newWindowHours:354}),/new moon window/);
-});
-
-test('the annual Rebirth lookup reproduces Karawa in 1748 and gives the following spring',()=>{
-  const examples=[
-    [1748,'1748-04-05 12:00','1748-04-05 18:00','1748-04-06'],
-    [1749,'1749-03-25 12:00','1749-03-25 18:00','1749-03-26'],
-    [1752,'1752-03-22 00:00','1752-03-21 18:00','1752-03-22'],
-  ];
-  for(const [year,crossing,vigil,feast] of examples) {
-    const observance=lunar.observanceInYear(rebirth,year);
-    assert.equal(lunar.dateTime(observance.window.crossing),crossing);
-    assert.equal(lunar.dateTime(observance.vigil),vigil);
-    assert.equal(calendar.dateString(observance.feastDay),feast);
-  }
-  const result=lunar.observanceInYear(rebirth,1752);
-  const equinox=day('1752-03-21');
-  assert.ok(result.window.start.instant<equinox && result.window.crossing.instant>equinox);
-  assert.throws(()=>lunar.observanceInYear(rebirth,1748.5),/positive integer/);
-});
-
-test('the annual date uses the configured reckoning',()=>{
-  const rule={...data.lunarObservances[rebirth],afterAnnualDate:{calendar:'CY',month:1,day:5}};
-  const alternate={...data,lunarObservances:{alternate:rule}};
-  const local=createLunarCalendar(createCalendarBackend(alternate),alternate,calendar);
-  assert.deepEqual(local.observanceInYear('alternate',5881),lunar.observanceInYear(rebirth,1748));
-});
-
-test('the midpoint must be strictly between the bounds and the vigil uses the local clock',()=>{
-  const [full]=aprilWindows();
-  const {instant:midpoint}=full.crossing;
-  const after=day('1748-04-04')+19/24;
-  const before=midpoint+1/86400;
-  const observance=lunar.observanceAfter(rebirth,after,before);
-  assert.deepEqual(observance.window,full);
-  assert.ok(observance.vigil.instant>before);
-  assert.equal(lunar.dateTime(observance.vigil),'1748-04-05 18:00');
-  assert.equal(lunar.firstObservanceAfter(rebirth,after,before),day('1748-04-06'));
-  assert.equal(lunar.observanceAfter(rebirth,midpoint,before),null);
-  assert.equal(lunar.observanceAfter(rebirth,after,midpoint),null);
-  assert.equal(lunar.observanceAfter(rebirth,midpoint,midpoint),null);
-  const local=lunar.observanceAfter(rebirth,after,before,{localOffsetHours:16,sunsetHour:18.5});
-  assert.equal(lunar.dateTime(local.vigil),'1748-04-06 18:30');
-  assert.equal(local.vigil.instant,day('1748-04-06')+2.5/24);
-  assert.equal(local.feastDay,day('1748-04-07'));
-  assert.throws(()=>lunar.observanceAfter(rebirth,after,before,{sunsetHour:24}),/Sunset/);
-});
-
-test('sunset counts at window opening and an unavailable second sunset does not select another moon',()=>{
-  const moon={...data.moon,fullWindowHours:37};
-  const shortened=createLunarCalendar(backend,{...data,moon},calendar);
-  const end=day('1748-08-03');
-  const atOpening=shortened.observanceAfter(rebirth,startDay,end,{sunsetHour:16});
-  assert.equal(shortened.dateTime(atOpening.vigil),'1748-07-02 16:00');
-  assert.equal(shortened.observanceAfter(rebirth,startDay,end,{sunsetHour:5}),null);
-  const next=shortened.observanceAfter(rebirth,day('1748-07-20'),end,{sunsetHour:5});
-  assert.equal(shortened.dateTime(next.vigil),'1748-08-01 05:00');
-});
-
-test('the configured phase, sunset number and offset determine the observance date',()=>{
-  const lunarObservances={custom:{phase:'new',sunsetOrdinal:1,daysAfterSunset:0}};
-  const local=createLunarCalendar(backend,{...data,lunarObservances},calendar);
-  const from=day('1748-04-10'),to=day('1748-04-27');
-  const result=local.observanceAfter('custom',from,to);
-  assert.equal(result.window.kind,'new');
-  assert.equal(local.dateTime(result.vigil),'1748-04-19 18:00');
-  assert.equal(result.feastDay,result.vigil.day);
-  assert.throws(()=>local.observanceAfter('missing',from,to),/Unknown lunar observance/);
-  assert.throws(()=>local.observanceInYear('custom',1748),/has no annual date/);
-});
-
-test('older moonrise rules still select the first qualifying rise and apply their local offset',()=>{
-  const moonriseObservances={custom:{phase:'new',daysAfterMoonrise:0}};
-  const legacy={clock:data.clock,defaultCalendar:data.defaultCalendar,calendars:data.calendars,moon:data.moon,moonriseObservances};
-  const local=createLunarCalendar(createCalendarBackend(legacy),legacy,calendar);
-  const from=day('1748-04-10'),to=day('1748-04-27');
-  const [window]=local.windows(from,to);
-  assert.equal(window.kind,'new');
-  const rise=local.firstMoonrise(window,-8);
-  assert.equal(local.firstObservanceAfter('custom',from,to,-8),rise.day);
-  assert.equal(local.firstObservanceAfter('custom',rise.instant,to,-8),null);
-  assert.equal(local.firstObservanceAfter('custom',from,rise.instant,-8),null);
-  assert.throws(()=>local.firstObservanceAfter('missing',from,to),/Unknown moonrise observance/);
-});
-
-test('the registry rejects malformed annual dates, sunset rules and ritual windows',()=>{
-  const rule=data.lunarObservances[rebirth];
-  const validate=override=>createCalendarBackend({...data,lunarObservances:{[rebirth]:{...rule,...override}}});
-  assert.throws(()=>validate({phase:'waxing-gibbous'}),/full or new phase/);
-  assert.throws(()=>validate({sunsetOrdinal:0}),/positive sunset ordinal/);
-  assert.throws(()=>validate({daysAfterSunset:-1}),/nonnegative whole-day offset/);
-  assert.throws(()=>validate({afterAnnualDate:{calendar:'DR',month:2,day:29}}),/annual date is invalid/);
-  assert.throws(()=>validate({afterAnnualDate:{calendar:'SR',month:3,day:21}}),/fixed calendar/);
-  assert.throws(()=>createCalendarBackend({...data,lunarRitualWindows:{[scepter]:{phase:'full',extensionHours:-1}}}),
-    /nonnegative whole-hour extension/);
 });

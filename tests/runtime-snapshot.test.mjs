@@ -16,6 +16,8 @@ import {Navigation} from '../src/navigation.mjs';
 import {validatePublicationUploads,prunePublication} from '../scripts/content-retention.mjs';
 import {headerFixture} from './helpers/header-fixture.mjs';
 import {indexSources,featureIndexNotes} from './fixtures/indexes.mjs';
+import {calendarDefinitionsPath} from '../src/calendar-engine.mjs';
+import {data as calendarData} from './helpers/calendar.mjs';
 
 let directory,report,objects,settings;
 class Bucket {
@@ -55,6 +57,8 @@ before(async()=>{
   fs.mkdirSync(path.join(directory,'.obsidian'));fs.mkdirSync(path.join(directory,'_scripts'));fs.mkdirSync(path.join(directory,'_website'));
   const {input}=headerFixture();
   fs.writeFileSync(path.join(directory,'.obsidian/metadata.json'),JSON.stringify(input.coreMeta));
+  fs.mkdirSync(path.dirname(path.join(directory,calendarDefinitionsPath)),{recursive:true});
+  fs.writeFileSync(path.join(directory,calendarDefinitionsPath),JSON.stringify(calendarData));
   writeCampaignIndex(directory,{campaigns:{
     frontier:{code:'dufr',name:'Frontier',campaignRoot:'Campaigns/Frontier'},
     adder:{code:'adma',name:'Adder'},
@@ -77,6 +81,8 @@ before(async()=>{
   Object.assign(notes,JSON.parse(fs.readFileSync(new URL('./fixtures/backlinks.json',import.meta.url),'utf8')));
   Object.assign(notes,indexSources(featureIndexNotes),{
     'Timeline.md':'# Timeline\n\n```taelgar-events\nyearStart: 1730\nyearEnd: 1760\nincludeLifecycle: true\nincludeTravel: true\n```',
+    'Harvest Timeline.md':'# Harvest Timeline\n\n```taelgar-events\nyearStart: 1770\ndateCalendar: DN\nsources: [{ folder: Harvest }]\n```',
+    'Harvest/Record.md':'---\ntags: [event]\nDR: 1770-11-16\nDR_end: 1770-11-17\n---\n- ((DR:: 1770-11-18)) Morning: Harvest record.',
     'History/Chronicle.md':'---\ntags: [background]\n---\n- (DR:: 1730-03-01): **Public record** [[./Witness|witness]].\n- (DR:: 1760): Future record.\n\n%%^Campaign:dufr%%\n- (DR:: 1731-01-01): Frontier record.\n%%^End%%\n\n%%^Campaign:none%%\n- (DR:: 1731-01-01): Private record.\n%%^End%%',
     'History/Witness.md':'A witness.',
     'History/Hidden Event.md':'---\nnoPublish: true\nDR: 1731\n---\nUnpublished event.',
@@ -351,4 +357,20 @@ test('Worker loads the event artifact only for timelines and isolates reader con
   earlier.objects.set(key,JSON.stringify(manifest));
   const response=await request(createWorker({},{log:()=>{}}),earlier,'/api/page?page=Timeline&date=1750-01-01');
   assert.match((await response.json()).html,/Timeline data is unavailable/);
+});
+
+test('local and published timelines use the requested calendar for dates authored in DR',async()=>{
+  const local=new Engine(settings).render('Harvest Timeline','1771-01-01','custom');
+  const response=await request(createWorker(),new Bucket(),'/api/page?page=Harvest%20Timeline&date=1771-01-01');
+  assert.equal(response.status,200);
+  const published=await response.json();
+  for(const {html} of [local,published]) {
+    assert.match(html,/<th scope="col">Date \(DN\)<\/th>/);
+    assert.match(html,/<td>Nayan 213 · November 1–2<\/td>/);
+    assert.match(html,/<td>\(Nayan 213 · November 3\), Morning<\/td>/);
+    assert.doesNotMatch(html,/November 16th|November 17th/);
+  }
+  const earlier=recompiledBucket();
+  const withoutDefinitions=await request(createWorker(),earlier,'/api/page?page=Harvest%20Timeline&date=1771-01-01');
+  assert.match((await withoutDefinitions.json()).html,/Calendar definitions are unavailable/);
 });

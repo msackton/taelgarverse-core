@@ -12,6 +12,8 @@ import {LocalSearch} from './local-search.mjs';
 import {readCampaignHomes} from './website-sources.mjs';
 import {readWebsiteMarkdown} from './website-secrets.mjs';
 import {readInteractionBundles} from './session-interactions.mjs';
+import {loadCalendarDefinitions} from './calendar-backend.mjs';
+import {createCalendarLabels} from './calendar-labels.mjs';
 export {document} from './render-engine.mjs';
 
 export class Engine extends RenderEngine {
@@ -26,7 +28,15 @@ export class Engine extends RenderEngine {
       coreMeta: JSON.parse(fs.readFileSync(path.join(settings.vault_dir, '.obsidian/metadata.json'), 'utf8')),
       registry,
     });
+    let eventDateLabels;
     super({settings,store,headers,
+      getEventDateLabels:()=>{
+        if(eventDateLabels===undefined){
+          const calendar=loadCalendarDefinitions(settings.vault_dir,{optional:true});
+          eventDateLabels=calendar?createCalendarLabels(calendar.backend,calendar.data):null;
+        }
+        return eventDateLabels;
+      },
       navigationSource:settings.nav_source ? readWebsiteMarkdown(settings.nav_source) : null,
       homeSource:settings.home_source ? readWebsiteMarkdown(settings.home_source) : null,
       campaignHomes:readCampaignHomes(settings),interactionBundles:interactions.bundles,

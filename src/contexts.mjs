@@ -14,9 +14,14 @@ function sessionRank(entry, validateCalendarDate) {
   const metadata = entry.note.metadata;
   return [String(metadata.realWorldDate ?? ''), Number(metadata.sessionNumber) || 0, sessionDate(entry,validateCalendarDate) || '', entry.id];
 }
-function compareSessions(a,b,validateCalendarDate) {
+function compareSessions(a,b,validateCalendarDate,compareCalendarDates) {
   const left = sessionRank(a,validateCalendarDate), right = sessionRank(b,validateCalendarDate);
   for (let i = 0; i < left.length; i++) {
+    if (i === 2 && left[i] && right[i]) {
+      const order = compareCalendarDates(left[i],right[i]);
+      if (order) return order;
+      continue;
+    }
     if (left[i] !== right[i]) return left[i] < right[i] ? -1 : 1;
   }
   return 0;
@@ -26,7 +31,8 @@ export class Contexts {
     return new Contexts(store,registry,settings,{website:true});
   }
 
-  constructor(store, registry, settings, {website=false,validateCalendarDate=validateDate} = {}) {
+  constructor(store, registry, settings, {website=false,validateCalendarDate=validateDate,
+    compareCalendarDates=(a,b)=>a.localeCompare(b)} = {}) {
     this.settings = settings;
     this.validateCalendarDate = validateCalendarDate;
     this.warnings = [];
@@ -49,7 +55,7 @@ export class Contexts {
       list.push(entry); sessions.set(code,list);
     }
     const latest = code => {
-      const candidates = [...(sessions.get(code) || [])].sort((a,b)=>compareSessions(a,b,validateCalendarDate));
+      const candidates = [...(sessions.get(code) || [])].sort((a,b)=>compareSessions(a,b,validateCalendarDate,compareCalendarDates));
       const entry = candidates.at(-1);
       return entry ? {date:sessionDate(entry,validateCalendarDate),source:entry.id} : {date:null,source:null};
     };
@@ -62,7 +68,7 @@ export class Contexts {
       });
     }
     const dated = [...this.byId.values()].filter(context => context.available);
-    dated.sort((a,b) => a.date.localeCompare(b.date));
+    dated.sort((a,b) => compareCalendarDates(a.date,b.date));
     const latestContext = dated.at(-1);
     const modern = {id:'modern',label:'Modern',kind:'modern',date:latestContext?.date || settings.default_date,
       campaigns:[],available:true,dateSource:latestContext ? 'latest-campaign' : 'configured-fallback',

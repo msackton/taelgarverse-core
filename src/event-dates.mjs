@@ -21,16 +21,24 @@ export function eventDate(value) {
   return {start,end,label,precision:day?'day':month?'month':'year'};
 }
 
-export function eventDateRange(value,endValue,{uncertainStart=false,uncertainEnd=false}={}) {
+export function eventDateBounds(value,endValue) {
   const split=typeof value==='string'?value.split(/\s+to\s+/i):[value];
   if(split.length>2 || split.length===2 && endValue!=null && endValue!=='')return null;
-  const first=eventDate(split[0]);
-  const last=split.length===2 ? eventDate(split[1]) : endValue!=null && endValue!=='' ? eventDate(endValue) : first;
+  if(split.length===2)return split;
+  return [value,endValue==null || endValue==='' ? value : endValue];
+}
+
+export function eventDateRange(value,endValue,{uncertainStart=false,uncertainEnd=false}={}) {
+  const bounds=eventDateBounds(value,endValue);
+  if(!bounds)return null;
+  const first=eventDate(bounds[0]);
+  const last=bounds[0]===bounds[1]?first:eventDate(bounds[1]);
   if(!first || !last || last.end<first.start)return null;
   const firstLabel=uncertainStart?'('+first.label+')':first.label;
   const lastLabel=uncertainEnd?'('+last.label+')':last.label;
   const label=first.label===last.label ? (uncertainStart || uncertainEnd?'('+first.label+')':first.label) : firstLabel+' - '+lastLabel;
-  return {start:first.start,end:last.end,label,precision:first.precision};
+  return {start:first.start,end:last.end,label,precision:first.precision,
+    ...(uncertainStart?{uncertainStart:true}:{}),...(uncertainEnd?{uncertainEnd:true}:{})};
 }
 
 export function eventWindow(value,endValue=value) {

@@ -85,8 +85,9 @@ function extractInlineRows(body,path,rows,warnings,lineOffset) {
       const prefix=/^([^:]{1,40}):\s*(.+)$/.exec(prose),qualifier=prefix && eventQualifier(prefix[1]);
       if(qualifier)prose=prefix[2];
       if(!prose)continue;
+      const qualifierText=qualifier?prefix[1].trim():null;
       rows.push({...range,sort:eventSort(range.start,range.precision,qualifier),kind:'inline',text:prose,line:item.line,
-        ...(qualifier?{label:range.label+', '+prefix[1].trim()}:{}),
+        ...(qualifierText?{label:range.label+', '+qualifierText,qualifier:qualifierText}:{}),
         ...(item.conditions.size?{when:[...item.conditions]}:{})});
     }
   }
@@ -99,7 +100,8 @@ export function extractEventSource(path,note) {
     const period=eventDate(value);
     if(!period){warnings.push(path+': Invalid date for '+kind+'.');return;}
     const day=isEnd?period.end:period.start;
-    rows.push({kind,start:day,end:day,sort:eventSort(day,period.precision),label:period.label,...details});
+    rows.push({kind,start:day,end:day,sort:eventSort(day,period.precision),label:period.label,...details,
+      ...(period.start===period.end?{}:{dateStart:period.start,dateEnd:period.end})});
   };
   if(metadata.DR!=null && metadata.DR!=='' && !/^unknown$/i.test(metadata.DR)) {
     const range=eventDateRange(metadata.DR,metadata.DR_end);

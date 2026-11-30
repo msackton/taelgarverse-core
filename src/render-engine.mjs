@@ -20,13 +20,14 @@ import {compileInteractionIndex,campaignInteractions} from './campaign-interacti
 import {interactionSummary,interactionView} from './interaction-view.mjs';
 
 export class RenderEngine {
-  constructor({settings,store,headers,navigationSource,homeSource = null,campaignHomes = {},backlinkIndex,prepared,interactionIndex,interactionBundles,campaignSource,loadEvents}) {
+  constructor({settings,store,headers,navigationSource,homeSource = null,campaignHomes = {},backlinkIndex,prepared,interactionIndex,interactionBundles,campaignSource,loadEvents,getEventDateLabels}) {
     this.settings = settings;
     this.store = store;
     this.store.settings = settings;
     this.headers = headers;
     this.campaignSource = campaignSource;
     this.loadEvents = loadEvents;
+    this.getEventDateLabels = getEventDateLabels;
     this.contexts = prepared?.contexts || Contexts.forWebsite(this.store,this.headers.registry,settings);
     this.campaignSites = prepared?.campaignSites || new CampaignSites(campaignHomes,this.contexts);
     this.markdown = createMarkdown();
@@ -136,7 +137,7 @@ export class RenderEngine {
     }
     const warnings = [];
     const noteEmbeds = [], env = {store:this.store,entry,date,context,headers:this.headers,warnings,dmNotes,
-      notesMarkdown:this.notesMarkdown,noteEmbeds,noteLoading:embedLoading,campaignSource:this.campaignSource};
+      notesMarkdown:this.notesMarkdown,noteEmbeds,noteLoading:embedLoading,campaignSource:this.campaignSource,getEventDateLabels:this.getEventDateLabels};
     env.getEvents=()=>{
       if(!this.loadEvents)return this.eventIndex ??= createEventIndex(collectEventSources(this.store.entries));
       if(!embedLoading)return null;

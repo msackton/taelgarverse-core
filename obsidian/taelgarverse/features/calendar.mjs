@@ -1,7 +1,8 @@
 import {Component,ItemView,Setting} from 'obsidian';
-import {calendarContext} from '../../../src/campaign-calendar-context.mjs';
+import {calendarContext,calendarEvents} from '../../../src/campaign-calendar-context.mjs';
 import {createCampaignCalendar} from '../../../src/campaign-calendar.mjs';
 import {calendarDefinitionsPath,readVaultCalendar} from '../../../src/calendar-engine.mjs';
+import {createCalendarLabels} from '../../../src/calendar-labels.mjs';
 import {readCampaignRegistry, registryPath} from '../services/campaign-registry.mjs';
 import {mountCampaignCalendar} from '../../../src/browser/campaign-calendar.mjs';
 import {readFolderExclusions} from '../../../src/folder-exclusions.mjs';
@@ -21,6 +22,8 @@ export class CalendarView extends ItemView {
     this.calendar=mountCampaignCalendar(this.contentEl,{
       initialDate:this.feature.state?.context?.date??this.feature.state?.contexts?.resolve('modern').date,
       loadCalendar:()=>this.feature.data(),
+      saveCalendar:(campaign,calendar)=>this.feature.setCampaignCalendar(campaign,calendar,this),
+      openEvent:(path,newTab)=>this.feature.app.workspace.openLinkText(path,path,newTab),
     });
     await this.calendar.ready;
   }
@@ -56,22 +59,6 @@ export class CalendarFeature extends Component {
         const {start,precision}=civil.parseDate(date);
         if(precision!=='day')throw new Error('Use a complete DR date for the night');
         return {date:civil.dateString(start),...lunar.nightVisibility(start)};
-      },
-      observanceInYear:(name,year,options)=>{
-        const {civil,lunar}=getCalendar();
-        const event=lunar.observanceInYear(name,year,options);
-        return event && {...event,vigilDate:civil.dateString(event.vigil.day),feastDate:civil.dateString(event.feastDay)};
-      },
-      ritualWindows:(name,from,to)=>{
-        const {backend,civil,lunar}=getCalendar();
-        const boundary=value=>{
-          const date=backend.resolveDate(value);
-          if(date.uncertain || !Number.isSafeInteger(date.startHour))throw new Error('Use an unambiguous date for the interval boundary');
-          return (date.startHour-civil.firstHour)/24;
-        };
-        return lunar.ritualWindows(name,boundary(from),boundary(to)).map(window=>({
-          ...window,startDateTime:lunar.dateTime(window.start),endDateTimeExclusive:lunar.dateTime(window.endExclusive)
-        }));
       },
     };
     this.activate(this.plugin.settings.calendarEnabled===true);
@@ -122,7 +109,7 @@ export class CalendarFeature extends Component {
       const notes=vault.getMarkdownFiles().filter(file=>!excluded.some(folder=>!folder || file.path.startsWith(folder+'/')))
         .map(file=>({path:file.path,metadata:this.app.metadataCache.getFileCache(file)?.frontmatter??{}}));
       const context=calendarContext(notes,registry,this.plugin.settings.calendarCampaign??'modern',this.plugin.settings.calendarCustomDate,civil);
-      state={...context,backend,civil,lunar,definitionSignature:JSON.stringify(data)};
+      state={...context,backend,civil,lunar,dateLabels:createCalendarLabels(backend,data),definitionSignature:JSON.stringify(data)};
     }catch(error){state={error:error.message};}
     if(this.disposed || !this.enabled || sequence!==this.sequence)return;
     const previous=this.state;this.state=state;
@@ -159,7 +146,21 @@ export class CalendarFeature extends Component {
       const campaign=this.state.registry.campaigns[context.id];
       return {...context,mainCampaign:campaign?.campaignType==='full' && campaign.mainContinuity===true};
     });
-    return {context:this.api.getContext(),campaigns,error:this.state.error,civil:this.state.civil,lunar:this.state.lunar};
+    const {error,civil,lunar,dateLabels,notes}=this.state;
+    const context=this.api.getContext();
+    const campaignId=context?.id??this.plugin.settings.calendarCampaign??'modern';
+    const displayCalendar=this.plugin.settings.campaignDisplayCalendars?.[campaignId]??'';
+    const dayEvents=this.state.dayEvents??=calendarEvents(notes,civil);
+    return {context,campaigns,error,civil,lunar,dateLabels,campaignId,displayCalendar,dayEvents};
+  }
+  async setCampaignCalendar(campaign,calendar,sourceView){
+    const settings=this.plugin.settings;
+    settings.campaignDisplayCalendars={...settings.campaignDisplayCalendars,[campaign]:calendar};
+    const save=(this.displayCalendarSave??Promise.resolve()).catch(()=>{}).then(()=>this.plugin.saveData(settings));
+    this.displayCalendarSave=save;
+    await save;
+    if(!this.enabled || this.disposed)return;
+    for(const view of this.views)if(view!==sourceView)void view.calendar?.refresh();
   }
   async open(){
     if(!this.enabled || this.disposed)return;
@@ -181,9 +182,9 @@ export class CalendarFeature extends Component {
       dropdown.setValue(this.plugin.settings.calendarCampaign??'modern').onChange(async value=>{await this.selectCampaign(value);redisplay();});
     });
     if(this.plugin.settings.calendarCampaign==='custom'){
-      const hint='DR date in YYYY-MM-DD format. Taelgar has no leap days.';
+      const hint='Use a DR date in YYYY-MM-DD or year/day-of-year format.';
       const custom=new Setting(container).setName('Custom date').setDesc(hint);let input;
-      custom.addText(text=>{input=text;text.setPlaceholder('YYYY-MM-DD')
+      custom.addText(text=>{input=text;text.setPlaceholder('YYYY-MM-DD or year/day-of-year')
         .setValue(this.plugin.settings.calendarCustomDate??this.state.context?.date??'')
         .onChange(()=>custom.setDesc(hint));});
       custom.addButton(button=>button.setButtonText('Set date').onClick(async()=>{

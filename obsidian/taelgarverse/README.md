@@ -69,15 +69,16 @@ containment metadata, limitations, and the offline synthetic demo.
 
 ## Campaign calendar prototype
 
-The optional calendar marks campaign dates and shows the first visible moon
-phase on each night. Hover over an icon for the night summary or select it for
-the watch details. A filled dot marks a full Moon at moonrise. A hollow dot
-marks a moonless night of the new Moon, dated by its evening. Hover or select
-a marked night to see its number within that phase.
+The optional DR month grid marks campaign dates, dated events, and the first
+visible moon phase each night. Hover over a moon icon for a preview. Select
+a day for the campaign date, DR reference, linked event notes, and sky summary.
+Expand **Moon watches** for dusk, midnight, and dawn. A filled dot marks a full
+Moon at moonrise. A hollow dot marks a moonless new-Moon night on its evening date.
 Turn on **Settings → Taelgarverse → Enable campaign calendar**, then choose
 **Active campaign**. Open it with the calendar icon in the left ribbon or
-**Taelgarverse: Open campaign calendar**. Click a campaign in the legend to browse
-its month. Browsing changes only the view.
+**Taelgarverse: Open campaign calendar**. Click a campaign in the legend to jump
+to its date. The **Campaign calendar** selector remembers the panel's primary
+date reckoning for the active campaign.
 
 The whole feature is disabled by default. Turning it off immediately closes its
 views, removes its ribbon icon, hides its command, stops metadata listeners, and
@@ -99,18 +100,24 @@ the open view and starts unchecked in a new view; active-campaign settings and
 query dates remain available for all campaigns.
 
 To set a date manually, choose **Custom** as the active campaign, enter a DR date
-as **YYYY-MM-DD** in **Custom date**, and click **Set date**. Custom starts at the
+as **YYYY-MM-DD** or **year/day-of-year** in **Custom date**, and click **Set date**. Custom starts at the
 current date on first selection and remembers its date across campaign changes
 and plugin reloads. Invalid dates, including leap days, leave the saved date
 unchanged. While Custom is active, its dot appears alongside the campaign dots.
 Open the calendar from the ribbon or command palette; configure it in the regular
 plugin settings.
 
+Give an event note an `event` tag and a complete `DR` date. Use `DR_end` for
+an inclusive end date. Events of up to seven days get a tick each day. Longer
+events get a tick and a **Begins** or **Ends** label on their first and last days.
+Between those dates, they appear under a collapsed **Ongoing** section in the
+day panel. In a `taelgar-events` timeline, set `dateCalendar: DN`
+or another calendar ID to choose the reckoning for the Date column.
+
 The active vault's `Background/Calendar Definitions.json` supplies the calendars,
 reign starts, month and weekday labels, and lunar settings. Its `moon` entry
 sets the **708-hour cycle**, the start of the full phase, and the **64-hour
-full and dark periods**. Vault rules determine the Festival of Rebirth from the
-second full sunset and give the scepter its extended ritual window. See the
+full and dark periods**. See the
 [calendar reference](../../docs/vault.md#campaign-calendar-prototype) for selection
 rules, the uncommitted CustomJS hook, and the lunar convention.
 

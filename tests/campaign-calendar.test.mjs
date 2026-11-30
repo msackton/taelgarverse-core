@@ -42,16 +42,17 @@ test('DR dates round-trip across month and year boundaries without leap days',()
 });
 
 test('a fixed calendar can show a cycle longer than 99 days with its own weekday names',()=>{
-  const config={clock:'AE',defaultCalendar:'AE',calendars:{AE:{type:'fixed',firstHour:0,monthLengths:[365],
-    monthNames:['Whole year'],weekdays:['A','B','C'],weekdayAnchor:{date:'1-01-100',weekday:2}}}};
+  const config={clock:'AE',defaultCalendar:'AE',calendars:{AE:{type:'fixed',monthLengths:[365],
+    monthNames:['Whole year'],weekdays:['A','B','C'],weekdayAnchor:{date:'1-01-100',weekday:'C'}}}};
   const backend=createCalendarBackend(config),calendar=createCampaignCalendar(backend,config);
   assert.equal(calendar.month(1,1).days,365);
   assert.equal(calendar.weekday(calendar.parseDate('1-01-100').start),2);
   assert.equal(calendar.dateString(calendar.parseDate('1-1-365').start),'0001-01-365');
   const invalid=structuredClone(config);invalid.calendars.AE.monthNames.push('Unexpected');
-  assert.throws(()=>createCampaignCalendar(backend,invalid),/one name per month/);
+  assert.throws(()=>createCalendarBackend(invalid),/one name per month/);
+  invalid.calendars.AE.monthNames.pop();
   invalid.calendars.AE.weekdays[0]='   ';
-  assert.throws(()=>createCampaignCalendar(backend,invalid),/weekdays and a weekday anchor/);
+  assert.throws(()=>createCalendarBackend(invalid),/unique weekdays/);
 });
 
 test('custom date resolution remains independent of session dates and validates full DR dates',()=>{

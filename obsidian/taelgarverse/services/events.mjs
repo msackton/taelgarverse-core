@@ -2,6 +2,8 @@ import {Component} from 'obsidian';
 import {parseNote} from '../../../src/content-store.mjs';
 import {createEventIndex,queryEvents} from '../../../src/events.mjs';
 import {eligibleEventSource,EVENT_SOURCE_VERSION,extractEventSource} from '../../../src/event-sources.mjs';
+import {calendarDefinitionsPath,readVaultCalendar} from '../../../src/calendar-engine.mjs';
+import {createCalendarLabels} from '../../../src/calendar-labels.mjs';
 
 export class ObsidianEventService extends Component {
   constructor(app) {
@@ -26,16 +28,23 @@ export class ObsidianEventService extends Component {
 
   invalidate(path,oldPath) {
     const paths=[path,oldPath].filter(Boolean);
+    const calendarChanged=paths.includes(calendarDefinitionsPath);
+    if(calendarChanged)this.calendarLabels=null;
     const inScope=value=>paths.some(path=>value===path || value.startsWith(path+'/'));
     let changed=paths.some(path=>/\.md$/i.test(path) && eligibleEventSource(path));
     for(const cached of this.records.keys())if(inScope(cached)) {
       this.records.delete(cached);
       changed=true;
     }
-    if(!changed)return;
-    this.pending=null;
+    if(!changed && !calendarChanged)return;
+    if(changed)this.pending=null;
     clearTimeout(this.timer);
     if(this.listeners.size)this.timer=setTimeout(()=>{for(const listener of this.listeners)listener();},80);
+  }
+
+  getCalendarLabels() {
+    return this.calendarLabels ??= readVaultCalendar(path=>this.app.vault.adapter.read(path))
+      .then(({backend,data})=>createCalendarLabels(backend,data));
   }
 
   read(file) {
@@ -81,6 +90,7 @@ export class ObsidianEventService extends Component {
     this.records.clear();
     this.listeners.clear();
     this.pending=null;
+    this.calendarLabels=null;
   }
 }
 

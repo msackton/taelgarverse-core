@@ -1,41 +1,73 @@
-.taelgar-calendar{--tc-muted:var(--text-muted,#626b72);--tc-border:var(--background-modifier-border,#d5dadd);padding:24px;max-width:1200px;margin:auto;color:var(--text-normal,#282c30)}
-.taelgar-calendar *{box-sizing:border-box}.taelgar-calendar h2{margin:0 0 5px;font-size:1.5em}
-.taelgar-calendar .tc-header{display:flex;align-items:start;justify-content:space-between;gap:16px;margin-bottom:18px}.taelgar-calendar .tc-current{margin:0;color:var(--tc-muted);font-size:.9em}
-.taelgar-calendar .tc-navigation{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:16px}.taelgar-calendar .tc-year{width:6em}.taelgar-calendar .tc-navigation select{min-width:8em}
-.taelgar-calendar .tc-campaigns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
-.taelgar-calendar .tc-campaign-filter{display:flex;align-items:center;gap:6px;width:fit-content;margin-bottom:12px;font-size:.85em;color:var(--tc-muted);cursor:pointer}
-.taelgar-calendar button.tc-campaign{display:flex;align-items:center;gap:9px;height:auto;padding:6px 10px;text-align:left;background:transparent;box-shadow:none;border:1px solid var(--tc-border);color:inherit}
+.taelgar-calendar{--tc-muted:var(--text-muted,#626b72);--tc-border:var(--background-modifier-border,#d5dadd);container-type:inline-size;padding:12px;max-width:1200px;margin:auto;color:var(--text-normal,#282c30)}
+.taelgar-calendar *{box-sizing:border-box}
+.taelgar-calendar .tc-current{margin:0;color:var(--tc-muted);font-size:.9em}
+.taelgar-calendar .tc-navigation{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.taelgar-calendar .tc-year{width:6em}.taelgar-calendar .tc-navigation select{min-width:8em}
+.taelgar-calendar .tc-campaign-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.taelgar-calendar .tc-campaigns{display:flex;flex-wrap:wrap;gap:6px}
+.taelgar-calendar .tc-date-label-picker{display:inline-flex;align-items:center;gap:6px;font-size:.85em}
+.taelgar-calendar .tc-date-label-picker[hidden]{display:none}
+.taelgar-calendar .tc-date-label-picker select{min-width:4em}
+.taelgar-calendar .tc-campaign-filter{display:inline-flex;align-items:center;gap:5px;font-size:.85em;color:var(--tc-muted);cursor:pointer}
+.taelgar-calendar button.tc-campaign{display:flex;align-items:center;gap:6px;height:auto;padding:4px 8px;text-align:left;background:transparent;box-shadow:none;border:1px solid var(--tc-border);color:inherit}
 .taelgar-calendar button.tc-campaign.is-active{border-color:var(--interactive-accent,#5e8a7c)}.taelgar-calendar button.tc-campaign:disabled{opacity:.55}
-.taelgar-calendar .tc-campaign-name,.taelgar-calendar .tc-campaign-date{display:block;line-height:1.5}.taelgar-calendar .tc-campaign-name{font-size:.85em}.taelgar-calendar .tc-campaign-date{font-size:.75em;color:var(--tc-muted)}
+.taelgar-calendar .tc-campaign-name{font-size:.85em;line-height:1.5}
 .taelgar-calendar .tc-campaign-dot{display:inline-block;width:11px;height:11px;border-radius:50%;background:var(--tc-dot);flex-shrink:0;box-shadow:0 0 0 1px #8884}
 .taelgar-calendar .tc-status{font-size:.9em;color:var(--tc-muted)}.taelgar-calendar .tc-status[hidden]{display:none}
+.taelgar-calendar .tc-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.taelgar-calendar .tc-month{min-width:0}
 .taelgar-calendar table.tc-grid{border-collapse:collapse;table-layout:fixed;width:100%;margin:0;border:1px solid var(--tc-border)}
 .taelgar-calendar .tc-grid th{padding:8px;font-size:.8em;font-weight:500;text-align:center;background:var(--background-secondary,#f4f5f5)}
-.taelgar-calendar .tc-grid td{border:1px solid var(--tc-border);height:84px;vertical-align:top;padding:8px}
+.taelgar-calendar .tc-grid td{border:1px solid var(--tc-border);vertical-align:top;padding:0;min-width:0}
 .taelgar-calendar .tc-grid td.tc-outside{background:var(--background-secondary,#f4f5f5)}
-.taelgar-calendar .tc-day-head{display:flex;align-items:center;justify-content:space-between;gap:3px}.taelgar-calendar .tc-day-number{font-size:.85em}
-.taelgar-calendar .tc-date-dots{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:14px;margin-top:12px}
-.taelgar-calendar .tc-grid td.is-active-date{box-shadow:inset 0 0 0 2px var(--interactive-accent,#5e8a7c)}
-.taelgar-calendar button.tc-night{position:relative;display:grid;place-items:center;width:24px;height:24px;min-width:0;padding:0;flex-shrink:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:var(--tc-muted)}
-.taelgar-calendar button.tc-night:is(:hover,[aria-expanded="true"]){background:var(--background-modifier-hover,#8883)}
-.taelgar-calendar button.tc-night:focus-visible{outline:2px solid var(--interactive-accent,#5e8a7c);outline-offset:2px}
+.taelgar-calendar .tc-grid .tc-special-day td{background:var(--background-secondary,#f4f5f5)}
+.taelgar-calendar .tc-day-head{display:flex;align-items:center;justify-content:space-between;gap:3px;width:100%}
+.taelgar-calendar .tc-day-number{font-size:.85em;line-height:1.35;overflow-wrap:anywhere}
+.taelgar-calendar .tc-date-dots{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.taelgar-calendar .tc-date-dots .tc-campaign-dot{width:7px;height:7px}
+.taelgar-calendar .tc-event-mark{display:inline-block;width:12px;height:3px;border-radius:2px;background:var(--interactive-accent,#5e8a7c)}
+.taelgar-calendar .tc-grid td.is-active-date .tc-day-number{font-weight:700}
+.taelgar-calendar button.tc-night{position:relative;display:flex;flex-direction:column;justify-content:space-between;width:100%;min-width:0;min-height:56px;height:auto;padding:6px;border:0;border-radius:0;background:transparent;box-shadow:none;color:inherit;text-align:start;white-space:normal}
+.taelgar-calendar .tc-special-day button.tc-night{min-height:38px}
+.taelgar-calendar button.tc-night:hover{background:var(--background-modifier-hover,#8883)}
+.taelgar-calendar button.tc-night[aria-pressed="true"]{background:var(--background-modifier-hover,#8883);box-shadow:inset 0 0 0 1px var(--interactive-accent,#5e8a7c)}
+.taelgar-calendar button.tc-night:focus-visible{outline:2px solid var(--interactive-accent,#5e8a7c);outline-offset:-2px}
 .taelgar-calendar :is(.tc-night-label,.tc-grid-caption){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.taelgar-calendar .tc-moon-symbol{position:relative;display:block;width:24px;height:24px;flex:none;color:var(--tc-muted)}
 .taelgar-calendar .tc-moon-icon{display:grid;place-items:center;width:100%;height:100%;line-height:1}
 .taelgar-calendar .tc-moon-icon svg{width:100%;height:100%}
 .taelgar-calendar .tc-moon-shadow{fill:#303747}.taelgar-calendar .tc-moon-light{fill:#e9dfb4}.taelgar-calendar .tc-moon-outline{fill:none;stroke:#8c969f;stroke-width:.65}
 .taelgar-calendar .tc-moon-marker{display:inline-block;width:8px;height:8px;flex-shrink:0;border:1.5px solid var(--text-normal,#282c30);border-radius:50%;background:var(--background-primary,#fff)}
 .taelgar-calendar .tc-moon-marker[data-phase="full"]{background:var(--text-normal,#282c30)}
-.taelgar-calendar .tc-night .tc-moon-marker{position:absolute;right:0;bottom:0;box-shadow:0 0 0 1px var(--background-primary,#fff)}
-.taelgar-calendar .tc-night .tc-moon-marker + .tc-moon-marker{right:10px}
-.taelgar-calendar .tc-moon-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:8px;font-size:.8em;color:var(--tc-muted)}
+.taelgar-calendar .tc-moon-symbol .tc-moon-marker{position:absolute;right:0;bottom:0;box-shadow:0 0 0 1px var(--background-primary,#fff)}
+.taelgar-calendar .tc-moon-symbol .tc-moon-marker + .tc-moon-marker{right:10px}
+.taelgar-calendar .tc-moon-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:.8em;color:var(--tc-muted)}
 .taelgar-calendar .tc-moon-key{display:inline-flex;align-items:center;gap:5px}
-.taelgar-calendar .tc-moon-cue{margin:4px 0 0;color:var(--tc-muted);font-size:.72em;line-height:1.2;overflow-wrap:anywhere}
-.taelgar-calendar .tc-moon-details{margin:0 0 12px;padding:12px;border:1px solid var(--tc-border);border-radius:6px;font-size:.9em}
-.taelgar-calendar .tc-moon-details header{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.taelgar-calendar .tc-moon-details h3{margin:0;font-size:1em}
-.taelgar-calendar .tc-moon-details dl{display:grid;grid-template-columns:minmax(5em,auto) 1fr;gap:6px 12px;margin:8px 0 0}
-.taelgar-calendar .tc-moon-details dt{font-weight:600}.taelgar-calendar .tc-moon-details dd{margin:0}
-.taelgar-calendar .tc-moon-marker-detail{font-size:.9em;color:var(--tc-muted);margin:8px 0 0}
+.taelgar-calendar .tc-day-panel{min-width:0;padding-block-start:12px;border-block-start:1px solid var(--tc-border);font-size:.9em;overflow-wrap:anywhere}
+.taelgar-calendar .tc-day-panel h3{margin:0;font-size:1.15em}
+.taelgar-calendar .tc-reference-date{margin:3px 0 0;font-size:.85em;color:var(--tc-muted)}
+.taelgar-calendar .tc-day-section{margin-block-start:12px;padding-block-start:10px;border-block-start:1px solid var(--tc-border)}
+.taelgar-calendar .tc-day-section h4{margin:0 0 5px;font-size:1em}
+.taelgar-calendar .tc-day-events ul{margin:0;padding-inline-start:1.2em}
+.taelgar-calendar .tc-day-events li + li{margin-block-start:5px}
+.taelgar-calendar .tc-ongoing-events:not([hidden]){margin-block-start:6px}
+.taelgar-calendar .tc-ongoing-events ul{margin-block-start:5px}
+.taelgar-calendar .tc-event-span{display:block}
+.taelgar-calendar :is(.tc-event-span,.tc-empty-events,.tc-moon-marker-detail){font-size:.9em;color:var(--tc-muted)}
+.taelgar-calendar :is(.tc-sky-overview,.tc-empty-events){margin:0}
+.taelgar-calendar .tc-moon-marker-detail{margin:5px 0 0}
+.taelgar-calendar .tc-watch-details{margin-top:6px}
+.taelgar-calendar .tc-watch-details dl{margin:6px 0 0}
+.taelgar-calendar .tc-watch-details dt{font-weight:600}
+.taelgar-calendar .tc-watch-details dd{margin:0 0 6px}
 .taelgar-calendar-tooltip{position:fixed;z-index:var(--layer-tooltip,1000);box-sizing:border-box;max-width:min(24em,calc(100vw - 16px));padding:7px 9px;border:1px solid var(--background-modifier-border,#d5dadd);border-radius:6px;background:var(--background-primary,#fff);color:var(--text-normal,#282c30);box-shadow:0 2px 8px #0002;font-size:.82em;pointer-events:none}
-.taelgar-calendar-tooltip[hidden],.taelgar-calendar :is(.tc-moon-legend,.tc-moon-details,.tc-moon-marker-detail)[hidden]{display:none}
-@media(max-width:650px){.taelgar-calendar{padding:12px}.taelgar-calendar .tc-grid td{height:66px;padding:4px}.taelgar-calendar button.tc-night{width:20px;height:22px}.taelgar-calendar .tc-moon-cue{font-size:.65em}.taelgar-calendar .tc-moon-details dl{grid-template-columns:6.5em 1fr}.taelgar-calendar .tc-date-dots{gap:4px;margin-top:6px}.taelgar-calendar .tc-campaign-dot{width:9px;height:9px}}
+.taelgar-calendar-tooltip[hidden],.taelgar-calendar .tc-moon-legend[hidden]{display:none}
+@container (min-width:680px){
+  .taelgar-calendar .tc-day-panel:not([hidden]){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:24px;align-items:start}
+  .taelgar-calendar .tc-day-panel > header{grid-column:1 / -1}
+}
+@container (max-width:420px){
+  .taelgar-calendar button.tc-night{min-height:48px;padding:4px}
+  .taelgar-calendar .tc-moon-symbol{width:18px;height:18px}
+  .taelgar-calendar .tc-moon-symbol .tc-moon-marker{width:6px;height:6px}
+  .taelgar-calendar .tc-grid th{padding-inline:2px}
+}

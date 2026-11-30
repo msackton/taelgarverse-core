@@ -4,6 +4,7 @@ import {setTimeout as pause} from 'node:timers/promises';
 import {mountCampaignCalendar} from '../src/browser/campaign-calendar.mjs';
 import {parseVaultCalendar} from '../src/calendar-engine.mjs';
 import {createCampaignCalendar} from '../src/campaign-calendar.mjs';
+import {createCalendarLabels} from '../src/calendar-labels.mjs';
 import {createLunarCalendar} from '../src/lunar.mjs';
 import {backend,data as definitions} from './helpers/calendar.mjs';
 import {imageDOM} from './helpers/image-dom.mjs';
@@ -17,6 +18,112 @@ const campaigns=[
 const civil=createCampaignCalendar(backend,definitions);
 const lunar=createLunarCalendar(backend,definitions,civil);
 const data={context:campaigns[0],campaigns,civil,lunar};
+
+test('campaign and DR dates are shown together in the selected day panel',async()=>{
+  const h=imageDOM(),root=h.document.createElement('div');h.document.body.append(root);
+  const context={...campaigns[0],date:'1749-11-16'};
+  const calendarData={...data,context,campaigns:[context],dateLabels:createCalendarLabels(backend,definitions)};
+  const calendar=mountCampaignCalendar(root,{initialDate:context.date,loadCalendar:async()=>calendarData});
+  try{
+    await calendar.ready;
+    const select=root.querySelector('[data-calendar-field="date-labels"]');
+    assert.deepEqual([...select.options].map(option=>option.value),['','CY','SR','DN']);
+    assert.ok(select.closest('.tc-navigation'));
+    const details=root.querySelector('.tc-day-panel');
+    const day=()=>root.querySelector('[data-calendar-date="1749-11-16"]');
+    assert.equal(day().querySelector('.tc-day-number').textContent,'16');
+    assert.equal(details.querySelector('h3').textContent,'Monday, 16 November 1749 DR');
+    const choose=id=>{
+      [...select.options].find(option=>option.value===id).selected=true;
+      h.event(select,'change');
+    };
+    choose('DN');
+    assert.equal(details.querySelector('h3').textContent,'Nayan 192 · November 1');
+    assert.equal(details.querySelector('.tc-reference-date').textContent,'Monday, 16 November 1749 DR');
+    assert.equal(day().querySelector('.tc-day-number').textContent,'16');
+    assert.equal(day().querySelectorAll('.tc-day-number').length,1);
+    assert.equal(root.querySelector('.tc-grid caption').textContent,'November 1749 DR');
+    h.click(root.querySelector('[data-night-date="1749-11-17"] .tc-day-number'));
+    assert.equal(details.querySelector('h3').textContent,'Nayan 192 · November 2');
+    choose('SR');
+    assert.equal(day().querySelector('.tc-day-number').textContent,'16');
+    assert.equal(details.querySelector('h3').textContent,'November 17 · 5 Arryn III');
+    await calendar.refresh();
+    assert.equal(select.value,'SR');
+    choose('');
+    assert.equal(details.querySelector('h3').textContent,'Tuesday, 17 November 1749 DR');
+    assert.equal(details.querySelector('.tc-reference-date').hidden,true);
+  }finally{calendar.dispose();}
+});
+
+test('short events mark every day and long events mark only their boundaries',async()=>{
+  const h=imageDOM(),root=h.document.createElement('div');h.document.body.append(root);
+  const short={title:'Festival',path:'Festival.md',start:civil.parseDate('1748-07-04').start,end:civil.parseDate('1748-07-10').start};
+  const long={title:'War',path:'War.md',start:civil.parseDate('1748-07-08').start,end:civil.parseDate('1748-07-15').start};
+  const opened=[];
+  const calendar=mountCampaignCalendar(root,{
+    initialDate:'1748-07-08',
+    loadCalendar:async()=>({...data,dayEvents:[short,long]}),
+    openEvent:(...args)=>opened.push(args),
+  });
+  try{
+    await calendar.ready;
+    const day=number=>root.querySelector('[data-night-date="1748-07-'+String(number).padStart(2,'0')+'"]');
+    const regular=root.querySelector('.tc-dated-events');
+    const ongoing=root.querySelector('details.tc-ongoing-events');
+    for(const number of [4,5,6,7,8,9,10,15])assert.ok(day(number).querySelector('.tc-event-mark'),String(number));
+    for(const number of [3,11,12,13,14,16])assert.equal(day(number).querySelector('.tc-event-mark'),null,String(number));
+    assert.equal(regular.querySelector('[data-event-path="War.md"]').parentNode.querySelector('.tc-event-span').textContent,'Begins');
+    assert.equal(ongoing.hidden,true);
+    h.click(day(9));
+    assert.ok(regular.querySelector('[data-event-path="Festival.md"]'));
+    assert.equal(regular.querySelector('[data-event-path="War.md"]'),null);
+    assert.equal(ongoing.hidden,false);
+    assert.equal(ongoing.hasAttribute('open'),false);
+    assert.equal(ongoing.querySelector('summary').textContent,'Ongoing (1)');
+    ongoing.setAttribute('open','');
+    h.click(ongoing.querySelector('[data-event-path="War.md"]'));
+    assert.equal(opened[0][0],'War.md');
+    h.click(day(11));
+    assert.equal(regular.querySelector('li'),null);
+    assert.equal(ongoing.hasAttribute('open'),false);
+    assert.equal(ongoing.hidden,false);
+    assert.match(day(11).querySelector('.tc-night-label').textContent,/1 ongoing event/);
+    h.click(day(15));
+    assert.equal(regular.querySelector('[data-event-path="War.md"]').parentNode.querySelector('.tc-event-span').textContent,'Ends');
+    assert.equal(ongoing.hidden,true);
+    h.click(day(16));
+    assert.equal(regular.querySelector('.tc-empty-events').textContent,'No dated events');
+  }finally{calendar.dispose();}
+});
+
+test('standalone and weekless dates render with labels and usable moon details',async()=>{
+  const edited=structuredClone(definitions),dr=edited.calendars.DR;
+  dr.monthLengths[0]=30;
+  dr.daysOutsideMonths=[31];
+  dr.daysOutsideWeek=[5,31];
+  dr.dayLabels={'5':'Rest Day','31':'New Year Market Day'};
+  const {backend:freshBackend}=parseVaultCalendar(JSON.stringify(edited));
+  const civil=createCampaignCalendar(freshBackend,edited);
+  const lunar=createLunarCalendar(freshBackend,edited,civil);
+  const context={...campaigns[0],date:civil.validateFullDate('DR 1748/31')};
+  const h=imageDOM(),root=h.document.createElement('div');h.document.body.append(root);
+  const calendar=mountCampaignCalendar(root,{initialDate:context.date,loadCalendar:async()=>({context,campaigns:[context],civil,lunar})});
+  try{
+    await calendar.ready;
+    assert.deepEqual(calendar.state,{year:1748,month:1});
+    assert.equal(civil.validateFullDate('1748/3'),'1748-01-03');
+    assert.equal(civil.weekday(civil.parseDate('1748/5').start),null);
+    assert.equal((civil.weekday(civil.parseDate('1748/4').start)+1)%7,civil.weekday(civil.parseDate('1748/6').start));
+    const rows=[...root.querySelectorAll('.tc-special-day .tc-day-number')];
+    assert.deepEqual(rows.map(cell=>cell.textContent),['5 · Rest Day','New Year Market Day']);
+    assert.equal(root.querySelector('[data-calendar-date="1748/31"]').classList.contains('is-active-date'),true);
+    h.click(root.querySelector('[data-night-date="1748/31"]'));
+    assert.equal(root.querySelector('.tc-day-panel h3').textContent,'New Year Market Day 1748 DR');
+    h.click(root.querySelector('[data-calendar-action="next"]'));
+    assert.equal(root.querySelector('[data-calendar-date="1748/31"]'),null);
+  }finally{calendar.dispose();}
+});
 
 test('Show all campaigns switches cards and dots locally and survives refreshes and month browsing',async()=>{
   const h=imageDOM(),root=h.document.createElement('div');h.document.body.append(root);let reads=0;
@@ -57,7 +164,8 @@ test('minimal calendar shows one moon per day and separate campaign dots; browsi
     assert.equal(root.querySelector('.tc-agenda'),null);assert.equal(root.querySelector('.tc-layers'),null);
     h.click(root.querySelector('.tc-campaign[data-calendar-campaign="old"]'));
     assert.deepEqual(calendar.state,{year:1715,month:5});assert.equal(root.querySelectorAll('.tc-date-dots .tc-campaign-dot').length,1);
-    assert.match(root.querySelector('.tc-current').textContent,/Alpha.*1748-07-23/);
+    assert.match(root.querySelector('.tc-current').textContent,/Alpha/);
+    assert.match(root.querySelector('.tc-day-panel h3').textContent,/2 May 1715 DR/);
     h.click(root.querySelector('[data-calendar-action="today"]'));assert.deepEqual(calendar.state,{year:1748,month:7});
     h.click(root.querySelector('[data-calendar-action="previous"]'));assert.deepEqual(calendar.state,{year:1748,month:6});assert.equal(root.querySelectorAll('.tc-moon-icon').length,30);
     assert.equal(root.querySelector('[data-calendar-action="settings"]'),null);assert.equal(reads,1);
@@ -109,25 +217,27 @@ test('the first visible phase drives the glyph and full-rise dots use the civil 
     assert.notEqual(icon('1748-04-07').innerHTML,icon('1748-04-06').innerHTML);
     for(const date of ['1748-04-18','1748-04-19','1748-04-20'])assert.equal(marker(date),'new');
     assert.equal(marker('1748-04-21'),undefined);
-    assert.equal(icon('1748-04-20').textContent,'—');
+    assert.ok(icon('1748-04-20').querySelector('.tc-moon-shadow'));
+    assert.equal(icon('1748-04-20').querySelector('.tc-moon-light'),null);
     assert.match(label('1748-04-21'),/waxing crescent moon is up at sunset/i);
   }finally{calendar.dispose();}
 });
 
-test('mouse and keyboard previews describe the sky and click opens grouped watch details',async()=>{
+test('the moon tooltip and expandable watches describe the selected evening',async()=>{
   const h=imageDOM(),root=h.document.createElement('div');h.document.body.append(root);
   const calendar=mountCampaignCalendar(root,{initialDate:'1748-04-06',loadCalendar:async()=>data});
   try{
     await calendar.ready;
     const april6=root.querySelector('[data-night-date="1748-04-06"]');
     const tooltip=h.document.body.querySelector('.taelgar-calendar-tooltip');
-    const details=root.querySelector('.tc-moon-details');
+    const details=root.querySelector('.tc-day-panel');
+    const moon=april6.querySelector('.tc-moon-symbol');
     assert.equal(tooltip.parentElement,h.document.body,'a clipped workspace pane cannot contain the tooltip');
     assert.equal(april6.closest('[aria-label], [title]'),null,'Obsidian also reads aria-label from ancestors');
-    h.event(april6,'mousemove');
+    h.event(moon,'mousemove');
     assert.equal(tooltip.hidden,false);
     assert.match(tooltip.textContent,/full moon rises about 1 hour after sunset.*waning gibbous.*2 hours after sunset/i);
-    h.event(april6,'mouseout');
+    h.event(moon,'mouseout');
     assert.equal(tooltip.hidden,true);
     h.event(april6,'focusin');
     assert.equal(tooltip.hidden,false);
@@ -135,20 +245,25 @@ test('mouse and keyboard previews describe the sky and click opens grouped watch
     h.click(april6);
     assert.equal(tooltip.hidden,true);
     assert.equal(details.hidden,false);
-    assert.equal(april6.getAttribute('aria-expanded'),'true');
-    assert.equal(details.querySelector('h3').textContent,'Night of April 6–7, 1748 DR');
+    assert.equal(april6.getAttribute('aria-pressed'),'true');
+    assert.match(details.querySelector('h3').textContent,/6 April 1748 DR$/);
     assert.deepEqual([...details.querySelectorAll('dt')].map(el=>el.textContent),['Dusk','Midnight through dawn']);
     assert.match(details.querySelector('.tc-moon-marker-detail').textContent,/Full Moon · Night 3 · Rises at 19:03/);
-    h.event(details.querySelector('h3'),'keydown',{key:'Escape'});
-    assert.equal(details.hidden,true);
-    assert.equal(h.document.activeElement,april6);
-    assert.match(root.querySelector('.tc-current').textContent,/Alpha.*1748-07-23/);
-    const cue=date=>root.querySelector('[data-calendar-date="'+date+'"] .tc-moon-cue').textContent;
-    assert.equal(cue('1748-04-09'),'Last 8½h');
-    assert.equal(cue('1748-04-20'),'New Moon');
-    assert.equal(cue('1748-04-21'),'First 1¼h');
+    const watches=details.querySelector('.tc-watch-details');
+    assert.equal(watches.hasAttribute('open'),false);
+    watches.setAttribute('open','');h.event(watches,'keydown',{key:'Escape'});
+    assert.equal(watches.hasAttribute('open'),false);
+    assert.equal(details.hidden,false);
+    assert.match(root.querySelector('.tc-current').textContent,/Alpha/);
+    const sky=date=>{
+      h.click(root.querySelector('[data-night-date="'+date+'"]'));
+      return details.querySelector('.tc-sky-overview').textContent;
+    };
+    assert.match(sky('1748-04-09'),/rises.*stays up through dawn/);
+    assert.equal(sky('1748-04-20'),'Moonless all night.');
+    assert.match(sky('1748-04-21'),/waxing crescent.*up at sunset.*sets/);
     h.click(root.querySelector('[data-calendar-action="today"]'));
-    assert.equal(cue('1748-07-02'),'All night');
+    assert.equal(sky('1748-07-02'),'A full moon is up from sunset through sunrise.');
     calendar.dispose();
     assert.equal(tooltip.isConnected,false);
   }finally{calendar.dispose();}
@@ -165,16 +280,16 @@ test('hollow dots number each moonless new-Moon evening and a dawn rise keeps it
     for(const [index,date] of ['1747-09-24','1747-09-25','1747-09-26'].entries()) {
       const control=root.querySelector('[data-night-date="'+date+'"]');
       assert.equal(control.querySelector('.tc-moon-marker').dataset.phase,'new');
-      h.event(control,'mousemove');
+      h.event(control.querySelector('.tc-moon-symbol'),'mousemove');
       assert.match(tooltip.textContent,new RegExp('New Moon · Night '+(index+1)));
     }
-    assert.equal(root.querySelector('[data-calendar-date="1747-09-24"] .tc-moon-cue').textContent,'New Moon');
-    h.event(evening,'mousemove');
+    h.event(evening.querySelector('.tc-moon-symbol'),'mousemove');
     assert.match(tooltip.textContent,
       /Moonless all night\. The new Moon rises about 25 minutes before sunrise \(1747-09-25 05:35\), while dark\. New Moon · Night 1/);
     h.click(evening);
-    const details=root.querySelector('.tc-moon-details');
-    assert.equal(details.querySelector('h3').textContent,'Night of September 24–25, 1747 DR');
+    const details=root.querySelector('.tc-day-panel');
+    assert.match(details.querySelector('h3').textContent,/24 September 1747 DR$/);
+    assert.equal(details.querySelector('.tc-sky-overview').textContent,'Moonless all night.');
     assert.deepEqual([...details.querySelectorAll('dt')].map(el=>el.textContent),['Dusk through midnight','Dawn']);
     assert.match(details.querySelector('dd:last-child').textContent,/new Moon rises.*1747-09-25 05:35/);
     assert.equal(details.querySelector('.tc-moon-marker-detail').textContent,'New Moon · Night 1');
@@ -195,7 +310,8 @@ test('a refreshed vault calendar updates the phases and calendar labels',async()
     const edited=structuredClone(definitions);
     edited.calendars.DR.monthNames[3]='Bloom';
     edited.calendars.DR.weekdays[0]='Restday';
-    edited.moon={periodHours:240,fullMoon:'CY 5881-01-23 06:00',fullWindowHours:30,newWindowHours:30,dailySampleHour:18};
+    edited.calendars.DR.weekdayAnchor.weekday='Restday';
+    edited.moon={periodHours:240,fullMoon:'CY 5881-01-23 06:00',fullWindowHours:30,newWindowHours:30};
     const fresh=parseVaultCalendar(JSON.stringify(edited));
     const freshCivil=createCampaignCalendar(fresh.backend,fresh.data);
     value={...data,civil:freshCivil,lunar:createLunarCalendar(fresh.backend,fresh.data,freshCivil)};

@@ -1,6 +1,6 @@
 import {hoursPerYear} from './fixed-year-calendar.mjs';
+import {hoursPerDay} from './calendar-date.mjs';
 
-const hoursPerDay = 24;
 const precisions = ['year', 'month', 'day', 'hour'];
 const civilDateDefaults = [1, 1, 0];
 
@@ -15,11 +15,11 @@ export class RegnalCalendar {
       throw new RangeError('A regnal calendar requires at least one reign');
     }
     this.#civilCalendar = civilCalendar;
-    this.#civilFirstHour = civilCalendar.hourRange({year: 1, precision: 'hour'}).startHour;
-    this.#reigns = reignStarts.map(({monarch, year, month, day}) => {
-      const civilYearStart = civilCalendar.hourRange({year, precision: 'hour'}).startHour;
-      const precision = day !== undefined ? 'day' : month !== undefined ? 'month' : 'year';
-      const possible = civilCalendar.hourRange({year, month, day, precision});
+    this.#civilFirstHour = civilCalendar.hourRange({year: 1, dayOfYear: 1, precision: 'hour'}).startHour;
+    this.#reigns = reignStarts.map(({monarch, year, month, day, dayOfYear}) => {
+      const civilYearStart = civilCalendar.hourRange({year, dayOfYear: 1, precision: 'hour'}).startHour;
+      const precision = day !== undefined || dayOfYear !== undefined ? 'day' : month !== undefined ? 'month' : 'year';
+      const possible = civilCalendar.hourRange({year, month, day, dayOfYear, precision});
       // Each civil midnight in the recorded period is a possible accession.
       const lastDayOffset = Math.floor((possible.endHourExclusive - possible.startHour - 1) / hoursPerDay);
       return {
@@ -41,6 +41,8 @@ export class RegnalCalendar {
   dateCandidatesAtHour(cyHour) {
     const civilDate = this.#civilCalendar.dateAtHour(cyHour);
     if (civilDate === null) return [];
+    const label = civilDate.dayOfYear === undefined ? civilDate
+      : {civilDayOfYear: civilDate.dayOfYear, hour: civilDate.hour};
 
     const candidates = [];
     for (const [index, {monarch, earliestAccession, latestAccession}] of this.#reigns.entries()) {
@@ -50,7 +52,7 @@ export class RegnalCalendar {
       const earliestYear = Math.max(1, Math.floor((cyHour - latestAccession) / hoursPerYear) + 1);
       const latestYear = Math.floor((cyHour - earliestAccession) / hoursPerYear) + 1;
       for (let year = earliestYear; year <= latestYear; year++) {
-        candidates.push({...civilDate, year, monarch});
+        candidates.push({...label, year, monarch});
       }
     }
     return candidates;
@@ -100,7 +102,8 @@ export class RegnalCalendar {
     return {status, first, last, coveredHours};
   }
 
-  resolveRegnal({year, monarch, month, day, hour, precision}) {
+  resolveRegnal({year, monarch, month, day, dayOfYear, hour, precision}) {
+    if (dayOfYear !== undefined) throw new RangeError('Regnal dates use the month and day of their civil calendar');
     const reignIndex = this.#reigns.findIndex(reign => reign.monarch === monarch);
     if (reignIndex < 0 || !Number.isSafeInteger(year) || year < 1) {
       throw new RangeError('Invalid regnal year or monarch');

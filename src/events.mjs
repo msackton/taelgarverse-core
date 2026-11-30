@@ -4,13 +4,34 @@ import {dateKey} from './common.mjs';
 import {eventISO,eventWindow} from './event-dates.mjs';
 import {EVENT_SOURCE_VERSION,eligibleEventSource} from './event-sources.mjs';
 import {createHeaderContext} from './header-core/index.mjs';
+import {createCalendarBackend} from './calendar-engine.mjs';
+import {createCalendarLabels} from './calendar-labels.mjs';
 
 export const eventColumns=['Date','Event','File'];
+
+export function usesAlternateEventCalendar(calendar) {
+  return calendar!==undefined && calendar!=='DR';
+}
+
+export function eventDateDisplay(calendar,labels) {
+  if(!usesAlternateEventCalendar(calendar))return {columns:eventColumns,label:event=>event.label};
+  if(!labels)throw new Error('Calendar definitions are unavailable.');
+  if(!labels.ids.includes(calendar))throw new Error('Unknown calendar: '+calendar);
+  return {
+    columns:['Date ('+calendar+')',...eventColumns.slice(1)],
+    label:event=>{
+      const date=labels.formatRange(
+        'DR '+eventISO(event.dateStart??event.start),'DR '+eventISO(event.dateEnd??event.end),calendar,event);
+      if(date && event.qualifier)return date+', '+event.qualifier;
+      return date;
+    },
+  };
+}
 
 const types=new Set(['person','power','place','event','object','group','ancestry','creature','session-note','story','source','background','meta']);
 const typeAliases={item:'object',organization:'group','primary-source':'source'};
 const selectorFields=new Set(['folder','note','type','knownTo','campaign']);
-const blockFields=new Set(['yearStart','yearEnd','includeLifecycle','includeTravel','heading','show','sources','excludeSources']);
+const blockFields=new Set(['yearStart','yearEnd','includeLifecycle','includeTravel','heading','show','sources','excludeSources','dateCalendar']);
 const mapping=value=>value && typeof value==='object' && !Array.isArray(value);
 const list=value=>Array.isArray(value)?value:value==null?[]:[value];
 const normalize=value=>String(value).trim().toLowerCase();
@@ -54,9 +75,12 @@ export function parseEvents(source) {
   for(const key of ['includeLifecycle','includeTravel','heading'])
     if(value[key]!==undefined && typeof value[key]!=='boolean')throw new Error(key+' must be true or false.');
   if(value.show!==undefined && !['obsidian','website','both'].includes(value.show))throw new Error('show must be obsidian, website, or both.');
+  if(value.dateCalendar!==undefined && (typeof value.dateCalendar!=='string' || !/^[A-Z]+$/.test(value.dateCalendar)))
+    throw new Error('dateCalendar must be an uppercase calendar ID.');
   return {...eventWindow(value.yearStart,value.yearEnd),
     includeLifecycle:value.includeLifecycle ?? false,includeTravel:value.includeTravel ?? false,heading:value.heading ?? false,show:value.show ?? 'both',
-    sources:sourceSelectors(value.sources,'sources'),excludeSources:sourceSelectors(value.excludeSources,'excludeSources') ?? []};
+    sources:sourceSelectors(value.sources,'sources'),excludeSources:sourceSelectors(value.excludeSources,'excludeSources') ?? [],
+    ...(value.dateCalendar===undefined?{}:{dateCalendar:value.dateCalendar})};
 }
 
 const byStart=(a,b)=>a.start-b.start;
@@ -65,7 +89,9 @@ export function createEventIndex(data) {
   const rows=data.notes.flatMap(([path,events])=>events.map((event,order)=>({...event,path,order}))).sort(byStart);
   const latestEnd=[];let end=0;
   for(const row of rows){end=Math.max(end,row.end);latestEnd.push(end);}
-  return {rows,latestEnd,warnings:data.warnings ?? []};
+  const {calendarDefinitions}=data;
+  const dateLabels=calendarDefinitions?createCalendarLabels(createCalendarBackend(calendarDefinitions),calendarDefinitions):undefined;
+  return {rows,latestEnd,warnings:data.warnings ?? [],dateLabels};
 }
 
 function lowerBound(values,target) {

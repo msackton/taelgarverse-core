@@ -1,5 +1,3 @@
-import {hoursPerYear} from './fixed-year-calendar.mjs';
-
 export const lunarPhaseNames=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'];
 const modulo=(value,base)=>(value%base+base)%base;
 const hoursPerDay=24,ticksPerHour=4,ticksPerDay=hoursPerDay*ticksPerHour;
@@ -34,14 +32,10 @@ function validateInterval(from,to) {
 
 export function createLunarCalendar(backend,data,calendar) {
   if(!data.moon)throw new Error('The vault calendar needs a moon definition');
-  const {periodHours,fullMoon,fullWindowStart,fullWindowHours,newWindowHours,dailySampleHour}=data.moon;
-  const {lunarObservances={},lunarRitualWindows={}}=data;
+  const {periodHours,fullMoon,fullWindowStart,fullWindowHours,newWindowHours}=data.moon;
   const cycleTicks=periodHours*ticksPerHour;
   if(!Number.isSafeInteger(periodHours) || periodHours<1 || !Number.isSafeInteger(cycleTicks)) {
     throw new Error('The lunar period must be a positive whole number of hours within the supported range');
-  }
-  if(!Number.isInteger(dailySampleHour) || dailySampleHour<0 || dailySampleHour>=hoursPerDay) {
-    throw new Error('The daily moon sample hour must be an integer from 0 through 23');
   }
 
   function windowHalfWidth(hours,name) {
@@ -143,25 +137,6 @@ export function createLunarCalendar(backend,data,calendar) {
       const start=center-halfWidth,end=center+halfWidth;
       if(start/ticksPerDay>=to)break;
       if(end/ticksPerDay<=from)continue;
-      result.push(windowAtTick(center,index,halfWidth));
-    }
-    return result;
-  }
-
-  function ritualWindows(ruleName,from,to) {
-    if(!Object.hasOwn(lunarRitualWindows,ruleName))throw new Error('Unknown lunar ritual window: '+ruleName);
-    validateInterval(from,to);
-    if(from===to)return [];
-    const {phase,extensionHours}=lunarRitualWindows[ruleName];
-    const index=phaseIds.indexOf(phase);
-    const origin=index===fullIndex ? fullTick : newTick;
-    const halfWidth=(index===fullIndex ? fullHalfWidth : newHalfWidth)+extensionHours*ticksPerHour;
-    validateInstant(halfWidth/ticksPerDay);
-    const result=[];
-    for(let n=Math.floor((from*ticksPerDay-origin-halfWidth)/cycleTicks);;n++) {
-      const center=origin+n*cycleTicks;
-      if((center-halfWidth)/ticksPerDay>=to)break;
-      if((center+halfWidth)/ticksPerDay<=from)continue;
       result.push(windowAtTick(center,index,halfWidth));
     }
     return result;
@@ -294,75 +269,6 @@ export function createLunarCalendar(backend,data,calendar) {
     };
   }
 
-  function observanceRule(ruleName) {
-    if(!Object.hasOwn(lunarObservances,ruleName))throw new Error('Unknown lunar observance: '+ruleName);
-    return lunarObservances[ruleName];
-  }
-
-  // The bounds select a midpoint. The vigil and feast can fall outside them.
-  function observanceAfter(ruleName,after,before,{localOffsetHours=0,sunsetHour=referenceSunsetHour}={}) {
-    const rule=observanceRule(ruleName);
-    validateInterval(after,before);
-    if(!Number.isFinite(localOffsetHours))throw new Error('The local clock offset must be a finite number of hours');
-    if(!Number.isFinite(sunsetHour) || sunsetHour<0 || sunsetHour>=hoursPerDay) {
-      throw new RangeError('Sunset must be a local clock hour from 0 up to 24');
-    }
-    const index=phaseIds.indexOf(rule.phase);
-    const origin=index===fullIndex ? fullTick : newTick;
-    const nearest=nearestTick(after,origin);
-    const center=nearest/ticksPerDay>after ? nearest : nearest+cycleTicks;
-    if(center/ticksPerDay>=before)return null;
-    const halfWidth=index===fullIndex ? fullHalfWidth : newHalfWidth;
-    const window=windowAtTick(center,index,halfWidth);
-
-    // Convert local sunset to reference time before comparing it with the window.
-    const sunsetOffset=(sunsetHour-localOffsetHours)/hoursPerDay;
-    const dayAtStart=Math.floor(window.start.instant-sunsetOffset);
-    validateInstant(dayAtStart);
-    const firstSunsetDay=dayAtStart+Number(dayAtStart+sunsetOffset<window.start.instant);
-    const vigilDay=firstSunsetDay+rule.sunsetOrdinal-1;
-    const instant=vigilDay+sunsetOffset;
-    if(instant>=window.endExclusive.instant)return null;
-
-    const minutes=Math.min(1439,Math.round(sunsetHour*60));
-    const feastDay=vigilDay+rule.daysAfterSunset;
-    validateInstant(feastDay);
-    return {window,vigil:{instant,day:vigilDay,time:timeString(minutes)},feastDay};
-  }
-
-  function observanceInYear(ruleName,year,options) {
-    const {afterAnnualDate}=observanceRule(ruleName);
-    if(!afterAnnualDate)throw new Error('Lunar observance has no annual date: '+ruleName);
-    if(!Number.isSafeInteger(year) || year<1)throw new RangeError('The observance year must be a positive integer');
-    const {calendar:dateCalendar,month,day}=afterAnnualDate;
-    const monthDay=[month,day].map(value=>String(value).padStart(2,'0')).join('-');
-    const {startHour}=backend.resolveDate(dateCalendar+' '+year+'-'+monthDay+' 00:00');
-    const relativeHour=startHour-calendar.firstHour;
-    return observanceAfter(ruleName,relativeHour/hoursPerDay,(relativeHour+hoursPerYear)/hoursPerDay,options);
-  }
-
-  // Older definitions select by first moonrise. Both forms return a local civil day.
-  function firstObservanceAfter(ruleName,after,before,localOffsetHours=0) {
-    if(Object.hasOwn(lunarObservances,ruleName)) {
-      return observanceAfter(ruleName,after,before,{localOffsetHours})?.feastDay??null;
-    }
-    const rules=data.moonriseObservances;
-    if(!rules || !Object.hasOwn(rules,ruleName))throw new Error('Unknown moonrise observance: '+ruleName);
-    const rule=rules[ruleName];
-    for(const window of windows(after,before)) {
-      if(window.kind!==rule.phase)continue;
-      const rise=firstMoonrise(window,localOffsetHours);
-      if(rise && rise.instant>after && rise.instant<before)return rise.day+rule.daysAfterMoonrise;
-    }
-    return null;
-  }
-
-  function day(day) {
-    if(!Number.isInteger(day))throw new Error('A lunar day must be an integer day');
-    return {...phase(day+dailySampleHour/hoursPerDay),day,crossings:crossings(day,day+1)};
-  }
-
   const dateTime=point=>calendar.dateString(point.day)+' '+point.time;
-  return {anchorLabel,cycleDays:periodHours/hoursPerDay,dailySampleTime:timeString(dailySampleHour*60),
-    phase,crossings,windows,ritualWindows,firstMoonrise,nightVisibility,firstObservanceAfter,observanceAfter,observanceInYear,day,dateTime};
+  return {anchorLabel,cycleDays:periodHours/hoursPerDay,phase,crossings,windows,firstMoonrise,nightVisibility,dateTime};
 }

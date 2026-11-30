@@ -12,7 +12,7 @@ import {compileEvents} from './compile-events.mjs';
 
 // Only immutable data is compiled here. HTML, generated biographies, Markdown
 // rendering and reader-specific choices remain request-time work.
-export function compileRuntime(index,sourceStore,{noteShardBytes=65536,backlinkShardBytes=32768,eventData}={}) {
+export function compileRuntime(index,sourceStore,{noteShardBytes=65536,backlinkShardBytes=32768,eventData,calendarDefinitions}={}) {
   const objects=new Map();
   const add=(file,value)=>{const json=JSON.stringify(value);objects.set(file,json);return {file,sha256:hash(json)};};
   const entries=index.entries.filter(entry=>!entry.generatedImageVariant && !entry.generatedMapTile).map(entry=>entry.note ?
@@ -46,7 +46,8 @@ export function compileRuntime(index,sourceStore,{noteShardBytes=65536,backlinkS
   const search=add('runtime/search-metadata.json',compact);
   const maps=add('runtime/maps.json',compileMapSources(sourceStore));
   const {version,notes}=eventData ?? compileEvents(sourceStore);
-  const events=add('runtime/events.json',{version,notes});
+  const {clock,defaultCalendar,calendars}=calendarDefinitions??{};
+  const events=add('runtime/events.json',{version,notes,...(calendars?{calendarDefinitions:{clock,defaultCalendar,calendars}}:{})});
   const nav=add('runtime/navigation.json',navigation.compile(presets));
   const headers=add('runtime/headers.json',compileHeaderIndexes({pages:entries.filter(entry=>entry.note).map(entry=>({path:entry.id,metadata:entry.note.metadata})),coreMeta:index.coreMeta,registry:index.registry}));
   // IDs are positions in this revision's entry table, never public URL IDs.

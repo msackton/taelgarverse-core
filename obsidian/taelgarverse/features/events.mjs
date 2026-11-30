@@ -1,5 +1,5 @@
 import {Component,MarkdownRenderChild,MarkdownRenderer} from 'obsidian';
-import {eventColumns,parseEvents} from '../../../src/events.mjs';
+import {eventDateDisplay,parseEvents,usesAlternateEventCalendar} from '../../../src/events.mjs';
 import {obsidianEvents} from '../services/events.mjs';
 
 class EventChild extends MarkdownRenderChild {
@@ -24,8 +24,13 @@ class EventChild extends MarkdownRenderChild {
       const options=parseEvents(this.source);
       element.hidden=options.show==='website';
       if(element.hidden)return;
-      const [index,snapshot]=await Promise.all([this.plugin.events.getIndex(),this.plugin.snapshots.getSnapshot()]);
+      const {dateCalendar}=options;
+      const [index,snapshot,labels]=await Promise.all([
+        this.plugin.events.getIndex(),this.plugin.snapshots.getSnapshot(),
+        usesAlternateEventCalendar(dateCalendar) ? this.plugin.events.getCalendarLabels() : null,
+      ]);
       if(sequence!==this.sequence)return;
+      const display=eventDateDisplay(dateCalendar,labels);
       const rows=obsidianEvents(app,index,snapshot,options,this.sourcePath);
       const section=doc.createElement('section');
       section.className='taelgar-index taelgar-events';
@@ -42,7 +47,7 @@ class EventChild extends MarkdownRenderChild {
         scroll.className='taelgar-index-table-scroll';table.className='taelgar-index-table';
         const head=doc.createElement('thead'),headerRow=doc.createElement('tr'),body=doc.createElement('tbody');
         head.append(headerRow);table.append(head,body);
-        for(const title of eventColumns) {
+        for(const title of display.columns) {
           const column=doc.createElement('th');
           column.scope='col';column.textContent=title;headerRow.append(column);
         }
@@ -51,7 +56,9 @@ class EventChild extends MarkdownRenderChild {
           await Promise.all(rows.slice(start,start+24).map(async event=>{
             const row=doc.createElement('tr'),date=doc.createElement('td'),cell=doc.createElement('td'),file=doc.createElement('td');
             const link=doc.createElement('a');
-            date.textContent=event.label;
+            const label=display.label(event);
+            date.textContent=label??'—';
+            if(label===null)date.title='No certain '+dateCalendar+' date';
             row.append(date,cell,file);body.append(row);
             link.className='internal-link';link.href=event.path;link.dataset.href=event.path;link.textContent=event.file;
             link.addEventListener('click',click=>{

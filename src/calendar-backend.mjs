@@ -6,9 +6,20 @@ import {calendarDefinitionsPath, parseVaultCalendar} from './calendar-engine.mjs
 
 export {createCalendarBackend} from './calendar-engine.mjs';
 
-export function loadCalendarBackend(vaultDir = loadSettings(undefined, {vaultOnly: true}).vault_dir) {
+export function loadCalendarDefinitions(vaultDir, {optional = false} = {}) {
   const file = path.join(vaultDir, calendarDefinitionsPath);
-  return parseVaultCalendar(readFileSync(file, 'utf8')).backend;
+  let text;
+  try {
+    text = readFileSync(file, 'utf8');
+  } catch (error) {
+    if (optional && error.code === 'ENOENT') return undefined;
+    throw error;
+  }
+  return parseVaultCalendar(text);
+}
+
+export function loadCalendarBackend(vaultDir = loadSettings(undefined, {vaultOnly: true}).vault_dir) {
+  return loadCalendarDefinitions(vaultDir).backend;
 }
 
 let activeBackend;

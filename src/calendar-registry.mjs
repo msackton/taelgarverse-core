@@ -1,13 +1,16 @@
 import {FixedYearCalendar} from './fixed-year-calendar.mjs';
 import {RegnalCalendar} from './regnal-calendar.mjs';
+import {DynasticCalendar} from './dynastic-calendar.mjs';
+import {daysPerYear, hoursPerDay, parseCalendarDate, validateYearDays} from './calendar-date.mjs';
 
 const idPattern = /^[A-Z]+$/;
-const datePattern = /^(\d+)(?:-(\d{2}|[1-9]\d{2})(?:-(\d{2}|[1-9]\d{2}))?)?$/;
-const monarchPattern = /^\p{L}[\p{L}\p{M}\p{N}\p{P}]*(?: [\p{L}\p{M}\p{N}\p{P}]+)*$/u;
+const namePattern = /^\p{L}[\p{L}\p{M}\p{N}\p{P}]*(?: [\p{L}\p{M}\p{N}\p{P}]+)*$/u;
 
 const fieldsByType = new Map([
-  ['fixed', ['type', 'monthLengths', 'firstHour', 'anchor', 'endHourExclusive', 'monthNames', 'weekdays', 'weekdayAnchor']],
+  ['fixed', ['type', 'monthLengths', 'anchor', 'lastDate', 'monthNames', 'weekdays', 'weekdayAnchor',
+    'daysOutsideMonths', 'daysOutsideWeek', 'dayLabels']],
   ['regnal', ['type', 'civilCalendar', 'reigns']],
+  ['dynastic', ['type', 'monthLengths', 'monthNames', 'dynasties']],
 ]);
 
 function isRecord(value) {
@@ -21,17 +24,12 @@ function validateFields(value, allowed, field) {
 }
 
 function parseDate(value, field, requireDay = false) {
-  const match = typeof value === 'string' ? datePattern.exec(value) : null;
-  if (!match || match[0] !== value || (requireDay && match[3] === undefined)) {
-    const format = requireDay ? 'year-month-day' : 'year, year-month, or year-month-day';
-    throw new RangeError(`${field} must use ${format}`);
+  const date = typeof value === 'string' ? parseCalendarDate(value) : null;
+  if (!date || date.calendar || date.monarch || date.precision === 'hour' || (requireDay && date.precision !== 'day')) {
+    const format = requireDay ? 'a complete local date' : 'a local year, month, or day';
+    throw new RangeError(`${field} must give ${format} (use year-month-day or year/day-of-year for a day)`);
   }
-  const [, year, month, day] = match;
-  return {
-    year: Number(year),
-    month: month === undefined ? undefined : Number(month),
-    day: day === undefined ? undefined : Number(day),
-  };
+  return date;
 }
 
 function midnight(calendar, date, field) {
@@ -42,29 +40,67 @@ function midnight(calendar, date, field) {
   }
 }
 
-function compileFixed(entry, resolveFixed) {
-  const {firstHour, anchor, endHourExclusive, monthLengths} = entry;
-  if (!Array.isArray(monthLengths)) throw new TypeError('monthLengths must be an array');
-  const hasFirstHour = Object.hasOwn(entry, 'firstHour');
-  if (hasFirstHour === Object.hasOwn(entry, 'anchor')) {
-    throw new RangeError('Specify exactly one of firstHour and anchor');
-  }
-  if (hasFirstHour) return new FixedYearCalendar({firstHour, endHourExclusive, monthLengths});
+function referencedMidnight(reference, resolveFixed, field) {
+  validateFields(reference, ['calendar', 'date'], field);
+  const date = parseDate(reference.date, field + '.date', true);
+  const calendar = resolveFixed(reference.calendar, field + '.calendar');
+  return midnight(calendar, date, field + '.date');
+}
 
-  validateFields(anchor, ['date', 'equals'], 'anchor');
-  const localDate = parseDate(anchor.date, 'anchor.date', true);
-  const target = typeof anchor.equals === 'string' && /^([A-Z]+) (\S+)$/.exec(anchor.equals);
-  if (!target || target[0] !== anchor.equals) {
-    throw new RangeError('anchor.equals must give a calendar ID followed by a complete date');
+function validNames(names) {
+  return Array.isArray(names) && names.length > 0 &&
+    names.every(name => typeof name === 'string' && name.trim() === name && name.length);
+}
+
+function validateMonthNames({monthLengths, monthNames}) {
+  if (monthNames !== undefined && (!validNames(monthNames) || monthNames.length !== monthLengths.length)) {
+    throw new RangeError('monthNames must give one name per month');
   }
-  const [, targetId, targetValue] = target;
-  const targetDate = parseDate(targetValue, 'anchor.equals date', true);
-  const targetHour = midnight(resolveFixed(targetId, 'anchor.equals'), targetDate, 'anchor.equals');
-  const offset = midnight(new FixedYearCalendar({firstHour: 0, monthLengths}), localDate, 'anchor.date');
-  const calendar = new FixedYearCalendar({firstHour: targetHour - offset, endHourExclusive, monthLengths});
-  if (midnight(calendar, localDate, 'anchor.date') !== targetHour) {
+}
+
+function validatePresentation(entry, calendar, firstHour) {
+  const {weekdays, weekdayAnchor, daysOutsideMonths = [], daysOutsideWeek = [], dayLabels = {}} = entry;
+  validateMonthNames(entry);
+  validateYearDays(daysOutsideWeek, 'daysOutsideWeek');
+  if (!isRecord(dayLabels)) throw new TypeError('dayLabels must be an object');
+  const specialDays = new Set([...daysOutsideMonths, ...daysOutsideWeek].map(String));
+  for (const [day, label] of Object.entries(dayLabels)) {
+    if (!specialDays.has(day) || typeof label !== 'string' || !label.trim()) {
+      throw new RangeError('Each day label must name a day outside a month or week');
+    }
+  }
+  if (weekdays === undefined && weekdayAnchor === undefined) return;
+  validateFields(weekdayAnchor, ['date', 'weekday'], 'weekdayAnchor');
+  if (!validNames(weekdays) || new Set(weekdays).size !== weekdays.length || !weekdays.includes(weekdayAnchor.weekday)) {
+    throw new RangeError('A calendar needs unique weekdays and a weekdayAnchor naming one of them');
+  }
+  const weekdayDate = parseDate(weekdayAnchor.date, 'weekdayAnchor.date', true);
+  const weekdayHour = midnight(calendar, weekdayDate, 'weekdayAnchor.date');
+  const dayOfYear = (weekdayHour - firstHour) / hoursPerDay % daysPerYear + 1;
+  if (daysOutsideWeek.includes(dayOfYear)) throw new RangeError('weekdayAnchor.date must have a weekday');
+}
+
+function compileFixed(entry, resolveFixed, isClock) {
+  const {anchor, lastDate, monthLengths, daysOutsideMonths} = entry;
+  if (isClock && (anchor !== undefined || lastDate !== undefined)) {
+    throw new RangeError('The clock starts at hour zero and cannot have an anchor or lastDate');
+  }
+  const layout = {monthLengths, daysOutsideMonths};
+  const template = new FixedYearCalendar({firstHour: 0, ...layout});
+  let localDate, targetHour, firstHour = 0;
+  if (!isClock) {
+    validateFields(anchor, ['date', 'equals'], 'anchor');
+    localDate = parseDate(anchor.date, 'anchor.date', true);
+    targetHour = referencedMidnight(anchor.equals, resolveFixed, 'anchor.equals');
+    firstHour = targetHour - midnight(template, localDate, 'anchor.date');
+  }
+  const endHourExclusive = lastDate === undefined ? undefined :
+    firstHour + template.hourRange(parseDate(lastDate, 'lastDate', true)).endHourExclusive;
+  const calendar = isClock ? template : new FixedYearCalendar({firstHour, endHourExclusive, ...layout});
+  if (localDate && midnight(calendar, localDate, 'anchor.date') !== targetHour) {
     throw new RangeError('Anchor dates must resolve to the same hour');
   }
+  validatePresentation(entry, calendar, firstHour);
   return calendar;
 }
 
@@ -76,37 +112,51 @@ function compileRegnal({civilCalendar, reigns}, resolveFixed) {
     const field = `Reign ${index + 1}`;
     validateFields(reign, ['monarch', 'start'], field);
     const {monarch, start} = reign;
-    if (typeof monarch !== 'string' || monarch !== monarch.trim() || !monarchPattern.test(monarch)) {
+    if (typeof monarch !== 'string' || monarch !== monarch.trim() || !namePattern.test(monarch)) {
       throw new RangeError(`${field} must have a valid monarch name`);
     }
     if (names.has(monarch)) throw new RangeError(`Duplicate monarch "${monarch}"`);
     names.add(monarch);
-    return {monarch, ...parseDate(start, `Start of reign for "${monarch}"`)};
+    return {...parseDate(start, `Start of reign for "${monarch}"`), monarch};
   });
   return new RegnalCalendar(civil, starts);
 }
 
+function compileDynastic(entry, resolveFixed) {
+  if (!Array.isArray(entry.dynasties) || !entry.dynasties.length) throw new TypeError('dynasties must be a nonempty array');
+  const names = new Set();
+  const starts = entry.dynasties.map((dynasty, index) => {
+    const field = `Dynasty ${index + 1}`;
+    validateFields(dynasty, ['name', 'yearOne'], field);
+    const {name, yearOne} = dynasty;
+    if (typeof name !== 'string' || name !== name.trim() || !namePattern.test(name)) {
+      throw new RangeError(`${field} must have a valid dynasty name`);
+    }
+    if (names.has(name)) throw new RangeError(`Duplicate dynasty "${name}"`);
+    names.add(name);
+    return {name, startHour: referencedMidnight(yearOne, resolveFixed, `${field}.yearOne`)};
+  });
+  const calendar = new DynasticCalendar(entry.monthLengths, starts);
+  validateMonthNames(entry);
+  return calendar;
+}
+
+function addOwner(owners, name, id) {
+  const ids = owners.get(name) ?? [];
+  ids.push(id);
+  owners.set(name, ids);
+}
+
 /** Validate calendar definitions and resolve their fixed-calendar dependencies. */
 export function compileCalendarRegistry(data) {
-  validateFields(data, [
-    'clock', 'defaultCalendar', 'calendars', 'moon', 'moonriseObservances', 'lunarObservances', 'lunarRitualWindows'
-  ], 'Calendar registry');
-  if (data.moonriseObservances !== undefined) {
-    if (!isRecord(data.moonriseObservances)) throw new TypeError('moonriseObservances must be an object');
-    for (const [name, rule] of Object.entries(data.moonriseObservances)) {
-      validateFields(rule, ['phase', 'daysAfterMoonrise'], name);
-      if (!['full', 'new'].includes(rule.phase) || !Number.isSafeInteger(rule.daysAfterMoonrise)) {
-        throw new RangeError(`Moonrise observance "${name}" requires a full or new phase and a whole-day offset`);
-      }
-    }
-  }
+  validateFields(data, ['clock', 'defaultCalendar', 'calendars', 'moon'], 'Calendar registry');
   const {clock, defaultCalendar} = data;
   if (!isRecord(data.calendars)) throw new TypeError('calendars must be an object');
   const entries = new Map(Object.entries(data.calendars));
   for (const [id, entry] of entries) {
     if (id !== id.trim() || !idPattern.test(id)) throw new RangeError(`Invalid calendar ID "${id}"`);
     const allowed = fieldsByType.get(entry?.type);
-    if (!allowed) throw new RangeError(`Calendar ${id} must have type fixed or regnal`);
+    if (!allowed) throw new RangeError(`Calendar ${id} must have type fixed, regnal, or dynastic`);
     validateFields(entry, allowed, `Calendar ${id}`);
   }
 
@@ -129,7 +179,12 @@ export function compileCalendarRegistry(data) {
     const entry = entries.get(id);
     resolving.add(id);
     try {
-      const calendar = entry.type === 'fixed' ? compileFixed(entry, resolveFixed) : compileRegnal(entry, resolveFixed);
+      let calendar;
+      switch (entry.type) {
+        case 'fixed': calendar = compileFixed(entry, resolveFixed, id === clock); break;
+        case 'regnal': calendar = compileRegnal(entry, resolveFixed); break;
+        case 'dynastic': calendar = compileDynastic(entry, resolveFixed); break;
+      }
       calendars.set(id, calendar);
       return calendar;
     } catch (error) {
@@ -145,46 +200,12 @@ export function compileCalendarRegistry(data) {
   }
   resolveFixed(defaultCalendar, 'defaultCalendar');
 
-  if (data.lunarObservances !== undefined) {
-    if (!isRecord(data.lunarObservances)) throw new TypeError('lunarObservances must be an object');
-    for (const [name, rule] of Object.entries(data.lunarObservances)) {
-      const field = `Lunar observance "${name}"`;
-      validateFields(rule, ['phase', 'sunsetOrdinal', 'daysAfterSunset', 'afterAnnualDate'], field);
-      if (!['full', 'new'].includes(rule.phase) || !Number.isSafeInteger(rule.sunsetOrdinal) ||
-          rule.sunsetOrdinal < 1 || !Number.isSafeInteger(rule.daysAfterSunset) || rule.daysAfterSunset < 0) {
-        throw new RangeError(`${field} requires a full or new phase, a positive sunset ordinal, and a nonnegative whole-day offset`);
-      }
-      if (rule.afterAnnualDate === undefined) continue;
-      const annualField = field + ' annual date';
-      validateFields(rule.afterAnnualDate, ['calendar', 'month', 'day'], annualField);
-      const {calendar, month, day} = rule.afterAnnualDate;
-      if (!Number.isSafeInteger(month) || !Number.isSafeInteger(day)) {
-        throw new RangeError(`${annualField} requires a whole-number month and day`);
-      }
-      midnight(resolveFixed(calendar, annualField), {year: 1, month, day}, annualField);
-    }
-  }
-
-  if (data.lunarRitualWindows !== undefined) {
-    if (!isRecord(data.lunarRitualWindows)) throw new TypeError('lunarRitualWindows must be an object');
-    for (const [name, rule] of Object.entries(data.lunarRitualWindows)) {
-      const field = `Lunar ritual window "${name}"`;
-      validateFields(rule, ['phase', 'extensionHours'], field);
-      if (!['full', 'new'].includes(rule.phase) || !Number.isSafeInteger(rule.extensionHours) || rule.extensionHours < 0) {
-        throw new RangeError(`${field} requires a full or new phase and a nonnegative whole-hour extension`);
-      }
-    }
-  }
-
   const regnalOwners = new Map();
+  const dynastyOwners = new Map();
   for (const [id, entry] of entries) {
     resolve(id);
-    if (entry.type !== 'regnal') continue;
-    for (const {monarch} of entry.reigns) {
-      const owners = regnalOwners.get(monarch) ?? [];
-      owners.push(id);
-      regnalOwners.set(monarch, owners);
-    }
+    for (const {monarch} of entry.reigns ?? []) addOwner(regnalOwners, monarch, id);
+    for (const {name} of entry.dynasties ?? []) addOwner(dynastyOwners, name, id);
   }
-  return {calendars, clock, defaultCalendar, regnalOwners};
+  return {calendars, clock, defaultCalendar, regnalOwners, dynastyOwners};
 }
