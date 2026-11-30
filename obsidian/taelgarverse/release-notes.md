@@ -1,7 +1,6 @@
-Taelgarverse 3.3.1
+Taelgarverse 3.4.0
 
-- The campaign calendar shows the first visible moon phase each night and when there will be moonlight. Hover for a summary or click for dusk, midnight, and dawn details. Rise and set times are described relative to sunset or sunrise.
-- Filled dots mark full moonrises. Hollow dots mark moonless nights of the new Moon, dated by the evening they begin. Hover or click to see the night number within the phase.
-- The optional campaign calendar now reads `Background/Calendar Definitions.json`. Update your Taelgar vault to include that file. Scripts can convert DR, CY, and modern Sembaran regnal dates and look up the Festival of Rebirth and scepter ritual windows.
-
-Requires Obsidian 1.8.0 or newer.
+- Keep the full-width DR month grid and select a day to see its campaign date, DR reference date, linked events, and sky forecast below. Choose a campaign calendar in the toolbar.
+- Show event ticks each day for events up to seven days long. For longer events, label the first and last days **Begins** and **Ends**, and list the event under a collapsed **Ongoing** section on the days in between.
+- Use Dunmari dynastic dates, convert DR-dated events with `dateCalendar` in timelines, and enter fixed-calendar dates as a year and day of year.
+- If your vault uses calendar definitions from 3.3.1, update `Background/Calendar Definitions.json` to the new format. Event dates come from note frontmatter. The Festival of Rebirth and Scepter ritual lookup helpers have been removed.
