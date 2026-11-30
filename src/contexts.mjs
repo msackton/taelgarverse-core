@@ -1,21 +1,21 @@
-import {RenderError, dateKey, validateDate} from './common.mjs';
+import {RenderError, validateDate} from './common.mjs';
 import {noteCampaignResolver} from './campaign-ownership.mjs';
 
 const normalize = value => String(value ?? '').trim().toLowerCase();
 const asList = value => Array.isArray(value) ? value : value ? [value] : [];
-function fullDate(value) {
+function fullDate(value, validateCalendarDate) {
   const date = String(value ?? '');
-  try { return validateDate(date); } catch { return null; }
+  try { return validateCalendarDate(date); } catch { return null; }
 }
-function sessionDate(entry) {
-  return fullDate(entry.note.metadata.DR_end) || fullDate(entry.note.metadata.DR);
+function sessionDate(entry, validateCalendarDate) {
+  return fullDate(entry.note.metadata.DR_end,validateCalendarDate) || fullDate(entry.note.metadata.DR,validateCalendarDate);
 }
-function sessionRank(entry) {
+function sessionRank(entry, validateCalendarDate) {
   const metadata = entry.note.metadata;
-  return [String(metadata.realWorldDate ?? ''), Number(metadata.sessionNumber) || 0, sessionDate(entry) || '', entry.id];
+  return [String(metadata.realWorldDate ?? ''), Number(metadata.sessionNumber) || 0, sessionDate(entry,validateCalendarDate) || '', entry.id];
 }
-function compareSessions(a,b) {
-  const left = sessionRank(a), right = sessionRank(b);
+function compareSessions(a,b,validateCalendarDate) {
+  const left = sessionRank(a,validateCalendarDate), right = sessionRank(b,validateCalendarDate);
   for (let i = 0; i < left.length; i++) {
     if (left[i] !== right[i]) return left[i] < right[i] ? -1 : 1;
   }
@@ -26,8 +26,9 @@ export class Contexts {
     return new Contexts(store,registry,settings,{website:true});
   }
 
-  constructor(store, registry, settings, {website=false} = {}) {
+  constructor(store, registry, settings, {website=false,validateCalendarDate=validateDate} = {}) {
     this.settings = settings;
+    this.validateCalendarDate = validateCalendarDate;
     this.warnings = [];
     this.byId = new Map();
     const resolver = noteCampaignResolver(registry), campaigns = new Map();
@@ -48,9 +49,9 @@ export class Contexts {
       list.push(entry); sessions.set(code,list);
     }
     const latest = code => {
-      const candidates = [...(sessions.get(code) || [])].sort(compareSessions);
+      const candidates = [...(sessions.get(code) || [])].sort((a,b)=>compareSessions(a,b,validateCalendarDate));
       const entry = candidates.at(-1);
-      return entry ? {date:sessionDate(entry),source:entry.id} : {date:null,source:null};
+      return entry ? {date:sessionDate(entry,validateCalendarDate),source:entry.id} : {date:null,source:null};
     };
     for (const campaign of campaigns.values()) {
       const state = latest(campaign.code);
@@ -61,7 +62,7 @@ export class Contexts {
       });
     }
     const dated = [...this.byId.values()].filter(context => context.available);
-    dated.sort((a,b) => dateKey(a.date) - dateKey(b.date));
+    dated.sort((a,b) => a.date.localeCompare(b.date));
     const latestContext = dated.at(-1);
     const modern = {id:'modern',label:'Modern',kind:'modern',date:latestContext?.date || settings.default_date,
       campaigns:[],available:true,dateSource:latestContext ? 'latest-campaign' : 'configured-fallback',
@@ -75,7 +76,7 @@ export class Contexts {
   compile() { return {contexts:this.list(),identities:[...this.campaignIdentities],codes:this.campaignCodes,warnings:this.warnings}; }
 
   static hydrate(compiled,settings) {
-    return Object.assign(Object.create(Contexts.prototype),{settings,warnings:compiled.warnings,
+    return Object.assign(Object.create(Contexts.prototype),{settings,validateCalendarDate:validateDate,warnings:compiled.warnings,
       byId:new Map(compiled.contexts.map(context=>[context.id,context])),campaignIdentities:new Map(compiled.identities),campaignCodes:compiled.codes});
   }
 
@@ -93,7 +94,7 @@ export class Contexts {
         if (!code) throw new RenderError(400,'Unknown campaign selection');
         campaigns.add(code);
       }
-      return {...context,date:validateDate(date ?? this.byId.get('modern').date),
+      return {...context,date:this.validateCalendarDate(date ?? this.byId.get('modern').date),
         campaigns:allCampaigns ? [...this.campaignCodes] : [...campaigns].sort(),...(allCampaigns ? {allCampaigns:true} : {})};
     }
     if (selectedCampaigns !== undefined) throw new RenderError(400,'Use Custom to select campaigns');

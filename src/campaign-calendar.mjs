@@ -1,38 +1,71 @@
-export const drMonthNames=['January','February','March','April','May','June','July','August','September','October','November','December'];
-export const drWeekdays=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-export const weekdayAnchor={date:'1715-05-02',weekday:0,source:'Campaigns/Addermarch Campaign/Addermarch - Session 03.md',corroboration:'Campaigns/Dunmari Frontier Campaign/Session Notes/Session 95 (DuFr).md'};
-const months=[31,28,31,30,31,30,31,31,30,31,30,31];
 const modulo=(value,base)=>(value%base+base)%base;
+const pad=(value,width=2)=>String(value).padStart(width,'0');
+const hoursPerDay=24;
+const civilDatePattern=/^(\d{1,4})(?:-(\d{1,2}|[1-9]\d{2})(?:-(\d{1,2}|[1-9]\d{2}))?)?$/;
+const validNames=names=>Array.isArray(names) && names.length>0 && names.every(name=>typeof name==='string' && name.trim());
 
-// Engineering epoch: day 0 is DR 1-01-01. No creation-date or year-zero claim.
-export function parseDRDate(value) {
-  if(typeof value!=='string' && typeof value!=='number')throw new Error('Use a DR year, YYYY-MM, or YYYY-MM-DD date');
-  const match=/^(\d{1,4})(?:-(\d{1,2})(?:-(\d{1,2}))?)?$/.exec(String(value).trim());
-  if(!match)throw new Error('Invalid DR date: '+String(value));
-  const year=Number(match[1]),month=Number(match[2]||1),day=Number(match[3]||1);
-  if(year<1 || year>9999 || month<1 || month>12 || day<1 || day>months[month-1])throw new Error('Invalid DR date: '+String(value)+' (DR has no leap days)');
-  const precision=match[3]?'day':match[2]?'month':'year';
-  const start=(year-1)*365+months.slice(0,month-1).reduce((a,b)=>a+b,0)+day-1;
-  const endExclusive=start+(precision==='year'?365:precision==='month'?months[month-1]:1);
-  return {year,month,day,precision,original:value,start,endExclusive};
-}
+// Day 0 is the first day of the selected civil calendar. The backend owns the
+// mapping between that calendar and the shared clock.
+export function createCampaignCalendar(backend,data,id=data.defaultCalendar) {
+  const definition=data.calendars[id];
+  if(definition?.type!=='fixed')throw new Error('Month browsing requires a fixed calendar');
+  const {weekdayAnchor}=definition;
+  const weekdays=definition.weekdays;
+  if(!validNames(weekdays) || !Number.isInteger(weekdayAnchor?.weekday) || weekdayAnchor.weekday<0 || weekdayAnchor.weekday>=weekdays.length) {
+    throw new Error('The '+id+' calendar needs weekdays and a weekday anchor');
+  }
+  const monthCount=definition.monthLengths.length;
+  const {monthNames=definition.monthLengths.map((_,index)=>String(index+1))}=definition;
+  if(!validNames(monthNames) || monthNames.length!==monthCount) {
+    throw new Error('The '+id+' calendar needs one name per month');
+  }
+  const {startHour:firstHour}=backend.resolveDate(id+' 1-01-01');
 
-export function drDayDate(day) {
-  const absolute=Math.floor(day),year=Math.floor(absolute/365)+1;
-  let rest=absolute-(year-1)*365,month=0;
-  while(month<11 && rest>=months[month])rest-=months[month++];
-  return {year,month:month+1,day:rest+1};
+  function parseDate(value) {
+    const match=(typeof value==='string' || typeof value==='number') && civilDatePattern.exec(String(value).trim());
+    if(!match)throw new Error('Use a '+id+' year, YYYY-MM, or YYYY-MM-DD date');
+    const [,yearText,monthText,dayText]=match;
+    const date=[yearText,...[monthText,dayText].filter(part=>part!==undefined).map(part=>pad(part))].join('-');
+    let range;
+    try{range=backend.resolveDate(id+' '+date);}
+    catch(error){throw new Error(date+' is not a valid '+id+' date (no leap days)',{cause:error});}
+    return {year:Number(yearText),month:Number(monthText??1),day:Number(dayText??1),precision:range.precision,original:value,
+      start:(range.startHour-firstHour)/hoursPerDay,endExclusive:(range.endHourExclusive-firstHour)/hoursPerDay};
+  }
+
+  function validateFullDate(value) {
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(value))throw new Error('Use YYYY-MM-DD for a '+id+' date');
+    parseDate(value);
+    return value;
+  }
+
+  function dateAtDay(day) {
+    const date=backend.dateAtHour(firstHour+Math.floor(day)*hoursPerDay,id);
+    if(!date)throw new RangeError('Day falls outside the '+id+' calendar');
+    return {year:date.year,month:date.month,day:date.day};
+  }
+
+  function dateString(day) {
+    const date=dateAtDay(day);
+    return [pad(date.year,4),pad(date.month),pad(date.day)].join('-');
+  }
+
+  const anchor=parseDate(weekdayAnchor.date);
+  if(anchor.precision!=='day')throw new Error('The '+id+' weekday anchor needs a complete date');
+  const weekday=day=>modulo(day-anchor.start+weekdayAnchor.weekday,weekdays.length);
+
+  function month(year,monthNumber) {
+    const period=parseDate(year+'-'+pad(monthNumber));
+    const days=Math.ceil(period.endExclusive-period.start),offset=weekday(period.start);
+    return {year,month:monthNumber,start:period.start,endExclusive:period.endExclusive,days,offset,
+      weeks:Math.ceil((offset+days)/weekdays.length)};
+  }
+
+  return {id,firstHour,monthNames,monthCount,weekdays,
+    parseDate,validateFullDate,dateAtDay,dateString,weekday,month};
 }
 
 export function calendarSourcePath(source) {
   const normalized=source.replaceAll('\\','/'),parts=normalized.split('/'),folders=parts.slice(0,-1);
   return !parts.some(part=>part.startsWith('.')) && !folders.some(part=>part.startsWith('_') || part.toLowerCase()==='worldbuilding') && parts.at(-1)!=='AGENTS.md' && !/^assets?\/dm(?:\/|$)/i.test(normalized);
-}
-export const drWeekday=day=>modulo(day-parseDRDate(weekdayAnchor.date).start+weekdayAnchor.weekday,7);
-export const drDateString=day=>{const date=drDayDate(day);return String(date.year).padStart(4,'0')+'-'+String(date.month).padStart(2,'0')+'-'+String(date.day).padStart(2,'0');};
-
-export function calendarMonth(year,month) {
-  const period=parseDRDate(String(year)+'-'+String(month).padStart(2,'0'));
-  const days=period.endExclusive-period.start,offset=drWeekday(period.start);
-  return {year,month,start:period.start,endExclusive:period.endExclusive,days,offset,weeks:Math.ceil((offset+days)/7)};
 }

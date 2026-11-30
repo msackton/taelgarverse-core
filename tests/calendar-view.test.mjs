@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {setTimeout as pause} from 'node:timers/promises';
 import {mountCampaignCalendar} from '../src/browser/campaign-calendar.mjs';
+import {parseVaultCalendar} from '../src/calendar-engine.mjs';
+import {createCampaignCalendar} from '../src/campaign-calendar.mjs';
+import {createLunarCalendar} from '../src/lunar.mjs';
+import {backend,data as definitions} from './helpers/calendar.mjs';
 import {imageDOM} from './helpers/image-dom.mjs';
 
 const campaigns=[
@@ -10,12 +14,14 @@ const campaigns=[
   {id:'old',label:'Old campaign',date:'1715-05-02',available:true,mainCampaign:true,source:'Campaigns/Old/Session.md'},
   {id:'undated',label:'Undated',date:null,available:false,unavailableReason:'No published session date'},
 ];
-const data={context:campaigns[0],campaigns};
+const civil=createCampaignCalendar(backend,definitions);
+const lunar=createLunarCalendar(backend,definitions,civil);
+const data={context:campaigns[0],campaigns,civil,lunar};
 
 test('Show all campaigns switches cards and dots locally and survives refreshes and month browsing',async()=>{
   const h=imageDOM(),root=h.document.createElement('div');h.document.body.append(root);let reads=0;
   const side={id:'side',label:'Side adventure',date:'1748-07-23',available:true,mainCampaign:false};
-  let value={context:side,campaigns:[...campaigns.map(c=>c.id==='undated'?{...c,mainCampaign:true}:c),side]};
+  let value={...data,context:side,campaigns:[...campaigns.map(c=>c.id==='undated'?{...c,mainCampaign:true}:c),side]};
   const calendar=mountCampaignCalendar(root,{initialDate:side.date,loadCalendar:async()=>{reads++;return value;}});
   try{
     await calendar.ready;
@@ -83,17 +89,54 @@ test('a custom current date has its own dot without changing registered campaign
   }finally{calendar.dispose();}
 });
 
-test('moon tooltips show the adopted midnight anchor and exact July full moon time without extra panels',async()=>{
+test('days sampled during the full phase share a label and icon',async()=>{
   const h=imageDOM(),root=h.document.createElement('div');h.document.body.append(root);
   const calendar=mountCampaignCalendar(root,{initialDate:'1748-04-06',loadCalendar:async()=>data});
   try{
     await calendar.ready;
-    assert.match(root.querySelector('[data-calendar-date="1748-04-06"] .tc-moon-icon').getAttribute('aria-label'),/Full moon at 00:00/);
-    assert.match(root.querySelector('.tc-lunar-note').textContent,/1748-04-06 at 00:00; 29.5-day/);
-    const select=root.querySelector('[data-calendar-field="month"]');
-    select.querySelector('[value="7"]').selected=true;h.event(select,'change');
-    assert.match(root.querySelector('[data-calendar-date="1748-07-03"] .tc-moon-icon').title,/Full moon at 12:00/);
-    assert.equal(root.querySelector('.tc-lunar-month'),null);
+    const icon=date=>root.querySelector('[data-calendar-date="'+date+'"] .tc-moon-icon');
+    assert.equal(icon('1748-04-03').title,'1748-04-03 · Waxing gibbous');
+    for(const date of ['1748-04-04','1748-04-05','1748-04-06']) {
+      const moon=icon(date);
+      assert.equal(moon.title,date+' · Full moon');
+      assert.equal(moon.getAttribute('aria-label'),moon.title);
+      assert.equal(moon.innerHTML,icon('1748-04-06').innerHTML);
+      assert.equal(moon.className,icon('1748-04-06').className);
+    }
+    assert.equal(icon('1748-04-07').title,'1748-04-07 · Waning gibbous');
+    assert.notEqual(icon('1748-04-07').innerHTML,icon('1748-04-06').innerHTML);
+    assert.equal(icon('1748-04-21').title,'1748-04-21 · New moon');
+    assert.equal(icon('1748-04-20').innerHTML,icon('1748-04-21').innerHTML);
+  }finally{calendar.dispose();}
+});
+
+test('a refreshed vault calendar updates the phases and calendar labels',async()=>{
+  const h=imageDOM(),root=h.document.createElement('div');
+  h.document.body.append(root);
+  let value=data;
+  const calendar=mountCampaignCalendar(root,{initialDate:'1748-04-06',loadCalendar:async()=>value});
+  const moonLabel=date=>root.querySelector('[data-calendar-date="'+date+'"] .tc-moon-icon').getAttribute('aria-label');
+  try{
+    await calendar.ready;
+    assert.equal(moonLabel('1748-04-06'),'1748-04-06 · Full moon');
+    assert.equal(root.querySelector('.tc-grid').getAttribute('aria-label'),'April 1748 DR');
+
+    const edited=structuredClone(definitions);
+    edited.calendars.DR.monthNames[3]='Bloom';
+    edited.calendars.DR.weekdays[0]='Restday';
+    edited.moon={periodHours:240,fullMoon:'CY 5881-01-23 06:00',fullWindowHours:30,newWindowHours:30,dailySampleHour:18};
+    const fresh=parseVaultCalendar(JSON.stringify(edited));
+    const freshCivil=createCampaignCalendar(fresh.backend,fresh.data);
+    value={...data,civil:freshCivil,lunar:createLunarCalendar(fresh.backend,fresh.data,freshCivil)};
+    await calendar.refresh();
+
+    assert.deepEqual(calendar.state,{year:1748,month:4});
+    assert.equal(root.querySelector('.tc-grid').getAttribute('aria-label'),'Bloom 1748 DR');
+    assert.equal(root.querySelector('[data-calendar-field="month"] [value="4"]').textContent,'Bloom');
+    assert.equal(root.querySelector('.tc-weekdays th').title,'Restday');
+    assert.equal(moonLabel('1748-04-06'),'1748-04-06 · Waxing gibbous');
+    assert.equal(moonLabel('1748-04-08'),'1748-04-08 · Full moon');
+    assert.equal(moonLabel('1748-04-18'),'1748-04-18 · Full moon');
   }finally{calendar.dispose();}
 });
 
@@ -102,13 +145,13 @@ test('session-date refresh moves dots and preserves the browsed month even when 
   const calendar=mountCampaignCalendar(root,{initialDate:'1748-07-23',loadCalendar:async()=>value});
   try{
     await calendar.ready;
-    value={context:null,error:'Alpha: latest session has no full DR date',campaigns:[{...campaigns[0],available:false,date:null},campaigns[1]]};
+    value={...data,context:null,error:'Alpha: latest session has no full DR date',campaigns:[{...campaigns[0],available:false,date:null},campaigns[1]]};
     await calendar.refresh();
     assert.match(root.querySelector('.tc-status').textContent,/no full DR date/);
     assert.equal(root.querySelectorAll('.tc-date-dots .tc-campaign-dot').length,1);
     assert.equal(root.querySelectorAll('.tc-moon-icon').length,31);
     assert.equal(root.querySelector('[data-calendar-action="today"]').disabled,true);
-    value={context:{...campaigns[0],date:'1748-07-24'},campaigns:[{...campaigns[0],date:'1748-07-24'},campaigns[1]]};
+    value={...data,context:{...campaigns[0],date:'1748-07-24'},campaigns:[{...campaigns[0],date:'1748-07-24'},campaigns[1]]};
     await calendar.refresh();
     assert.equal(root.querySelectorAll('[data-calendar-date="1748-07-24"] .tc-campaign-dot').length,1);
     assert.deepEqual(calendar.state,{year:1748,month:7});

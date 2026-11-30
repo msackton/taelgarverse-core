@@ -1,5 +1,7 @@
 import {dateKey} from './common.mjs';
-import {drMonthNames,parseDRDate} from './campaign-calendar.mjs';
+import {DateManager} from './header-core/dates.mjs';
+
+const headerDates = new DateManager({});
 
 const list = value => Array.isArray(value) ? value : value == null ? [] : [value];
 const emptyValues = new Set(['','unknown','none','undated','null','—','n/a']);
@@ -76,7 +78,7 @@ export function dateSpan(rows,startField,endField=startField) {
 function displayDateParts(text,calendar) {
   if(!numericDate(text,calendar)) return null;
   const [,year,month,day]=isoDate.exec(text);
-  return {year,month:month && drMonthNames[Number(month)-1].slice(0,3),day:day && Number(day)};
+  return {year,month:month && headerDates.DR_MONTHS[Number(month)].slice(0,3),day:day && Number(day)};
 }
 
 function dateLabel({year,month,day}) {
@@ -85,7 +87,7 @@ function dateLabel({year,month,day}) {
 }
 
 function duration(from,through,calendar) {
-  const ordinal=date=>calendar==='dr' ? parseDRDate(date).start : Date.parse(date)/86_400_000;
+  const ordinal=date=>calendar==='dr' ? headerDates.normalizeDate(date).sort : Date.parse(date)/86_400_000;
   const startYear=Number(from.slice(0,4)),endYear=Number(through.slice(0,4)),monthDay=from.slice(4);
   const anniversary=year=>{
     const prefix=String(year).padStart(4,'0');

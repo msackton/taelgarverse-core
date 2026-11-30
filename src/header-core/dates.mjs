@@ -155,7 +155,11 @@ export class DateManager {
         return days
     }
 
-    #getDisplayForDaysSinceCreation(daysSinceCreation, dateFormat) {
+    toDRDateString(normalized) {
+        return this.#getDisplayForDaysSinceCreation(normalized.sort, "DR", true)
+    }
+
+    #getDisplayForDaysSinceCreation(daysSinceCreation, dateFormat, iso = false) {
 
          let convertedDays = 0
 
@@ -184,6 +188,7 @@ export class DateManager {
                 remaining -= daysInThisMonth
             }
 
+            if (iso) return [String(year).padStart(4, "0"), String(month).padStart(2, "0"), String(day).padStart(2, "0")].join("-")
             let dayString = day + "th"
             if (day % 100 < 11 || day % 100 > 13) {
                 if (day % 10 == 1) dayString = day + "st"

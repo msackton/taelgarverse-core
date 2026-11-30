@@ -16,7 +16,6 @@
 .taelgar-calendar .tc-day-head{display:flex;align-items:center;justify-content:space-between;gap:3px}.taelgar-calendar .tc-day-number{font-size:.85em}
 .taelgar-calendar .tc-date-dots{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:14px;margin-top:12px}
 .taelgar-calendar .tc-grid td.is-active-date{box-shadow:inset 0 0 0 2px var(--interactive-accent,#5e8a7c)}
-.taelgar-calendar .tc-moon-icon{display:inline-flex;width:24px;height:24px;flex-shrink:0;border-radius:50%}.taelgar-calendar .tc-moon-icon svg{width:100%;height:100%}.taelgar-calendar .tc-moon-icon.has-crossing{outline:1px solid var(--tc-muted)}
+.taelgar-calendar .tc-moon-icon{display:inline-flex;width:24px;height:24px;flex-shrink:0;border-radius:50%}.taelgar-calendar .tc-moon-icon svg{width:100%;height:100%}
 .taelgar-calendar .tc-moon-shadow{fill:#303747}.taelgar-calendar .tc-moon-light{fill:#e9dfb4}.taelgar-calendar .tc-moon-outline{fill:none;stroke:#8c969f;stroke-width:.65}
-.taelgar-calendar .tc-lunar-note{font-size:.8em;color:var(--tc-muted);line-height:1.5;margin:12px 0 0}
 @media(max-width:650px){.taelgar-calendar{padding:12px}.taelgar-calendar .tc-grid td{height:66px;padding:4px}.taelgar-calendar .tc-moon-icon{width:18px;height:18px}.taelgar-calendar .tc-date-dots{gap:4px}.taelgar-calendar .tc-campaign-dot{width:9px;height:9px}}

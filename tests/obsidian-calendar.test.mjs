@@ -7,6 +7,10 @@ import {createRequire} from 'node:module';
 import {setTimeout as pause} from 'node:timers/promises';
 import {build} from 'esbuild';
 import {ROOT} from '../src/config.mjs';
+import {calendarDefinitionsPath} from '../src/calendar-engine.mjs';
+import {registryPath} from '../src/campaign-registry.mjs';
+import {data as calendarData} from './helpers/calendar.mjs';
+import {imageDOM} from './helpers/image-dom.mjs';
 
 const require=createRequire(import.meta.url);
 const compiled=await build({absWorkingDir:ROOT,stdin:{contents:"export * from './obsidian/taelgarverse/features/calendar.mjs';"+serviceExports,resolveDir:ROOT},write:false,bundle:true,platform:'node',format:'cjs',external:['obsidian'],logLevel:'silent'});
@@ -35,7 +39,10 @@ function host(saved={}){
     control(kind,callback){const record=this.value,control={addOption(id,label){(record.options??={})[id]=label;return control;},setValue(value){record.value=value;return control;},getValue(){return record.value;},setPlaceholder(){return control;},setButtonText(value){record.button=value;return control;},onChange(fn){record.change=fn;return control;},onClick(fn){record.click=fn;return control;}};record.kind=kind;callback(control);return this;}
     addDropdown(fn){return this.control('dropdown',fn);}addButton(fn){return this.control('button',fn);}addText(fn){return this.control('text',fn);}addToggle(fn){return this.control('toggle',fn);}
   }
-  const module={exports:{}},globals={module,exports:module.exports,console,setTimeout,clearTimeout,setInterval:()=>1,clearInterval:()=>{},require:name=>name==='obsidian'?{Component,ItemView:class{},Setting}:require(name)};
+  class ItemView {
+    constructor(leaf){this.leaf=leaf;this.contentEl=leaf.contentEl;}
+  }
+  const module={exports:{}},globals={module,exports:module.exports,console,setTimeout,clearTimeout,setInterval:()=>1,clearInterval:()=>{},require:name=>name==='obsidian'?{Component,ItemView,Setting}:require(name)};
   vm.runInNewContext(compiled.outputFiles[0].text,globals);
   const cache=emitter(),vault=emitter(),workspace=emitter(),files=[
     {path:'Campaigns/A/Session.md',metadata:{tags:['session-note'],campaign:'Alpha',DR:'1748-07-19',DR_end:'1748-07-23',sessionNumber:43}},
@@ -43,15 +50,26 @@ function host(saved={}){
     {path:'Events/Shared.md',metadata:{tags:['event'],DR:'1748-07-21'}},
   ];
   const commands=[],views=new Map();let saves=0,renders=0,ribbons=0,reads=0,closed=0;
+  let calendarText=JSON.stringify(calendarData);
+  const read=async path=>{
+    reads++;
+    if(path===calendarDefinitionsPath){
+      if(calendarText===undefined)throw new Error('File missing');
+      return calendarText;
+    }
+    assert.equal(path,registryPath);
+    return JSON.stringify(indexed.index);
+  };
   const app={metadataCache:{...cache,getFileCache:file=>({frontmatter:file.metadata})},
-    vault:{...vault,getAbstractFileByPath:path=>indexed.files.get(path),adapter:{read:async()=>{reads++;return JSON.stringify(indexed.index);}},getMarkdownFiles:()=>files,cachedRead(){throw new Error('The minimal calendar must not read event bodies');}},
+    vault:{...vault,getAbstractFileByPath:path=>indexed.files.get(path),adapter:{read},getMarkdownFiles:()=>files,cachedRead(){throw new Error('The minimal calendar must not read event bodies');}},
     workspace:{...workspace,detachLeavesOfType(){closed++;}},setting:{open(){},openTabById(){}}};
   const plugin={app,manifest:{id:'taelgarverse'},settings:{calendarEnabled:true,calendarCampaign:'a',imageViewer:true,...saved},saveData:async()=>{saves++;},registerView:(id,factory)=>views.set(id,factory),addCommand:command=>commands.push(command),
     addRibbonIcon(){ribbons++;return {remove(){ribbons--;}};}};
   const dates=new module.exports.ObsidianDateService(app);dates.onload();dates.subscribe(()=>{renders++;});
   const feature=new module.exports.CalendarFeature(plugin);feature.onload();
   const dispose=()=>{feature.unload();dates.unload();};
-  return {feature,plugin,dates,dispose,globals,files,indexed,cache,vault,workspace,commands,views,settings,get saves(){return saves;},get renders(){return renders;},get ribbons(){return ribbons;},get reads(){return reads;},get closed(){return closed;}};
+  return {feature,plugin,dates,dispose,globals,files,indexed,cache,vault,workspace,commands,views,settings,
+    set calendarText(value){calendarText=value;},get saves(){return saves;},get renders(){return renders;},get ribbons(){return ribbons;},get reads(){return reads;},get closed(){return closed;}};
 }
 
 test('calendar main-campaign flags follow index type and main-only continuity without restricting date settings',async()=>{
@@ -129,13 +147,76 @@ test('turning off during an asynchronous load cannot publish the calendar API af
   const h=host({calendarEnabled:false});let release;
   try{
     const previous={getCurrentDate:()=> '1700-01-01'};h.globals.TaelgarverseCalendar=previous;
-    h.plugin.app.vault.adapter.read=()=>new Promise(resolve=>{release=()=>resolve(JSON.stringify(h.indexed.index));});
+    const read=h.plugin.app.vault.adapter.read;
+    h.plugin.app.vault.adapter.read=path=>path===registryPath
+      ?new Promise(resolve=>{release=()=>resolve(read(path));}):read(path);
     const enabling=h.feature.setEnabled(true);await pause(0);
     await h.feature.setEnabled(false);release();await enabling;
     assert.equal(h.globals.TaelgarverseCalendar,previous);assert.equal(h.ribbons,0);assert.equal(h.feature.state,null);
-    h.plugin.app.vault.adapter.read=async()=>JSON.stringify(h.indexed.index);
+    h.plugin.app.vault.adapter.read=read;
     await h.feature.setEnabled(true);assert.notEqual(h.globals.TaelgarverseCalendar,previous);
     await h.feature.setEnabled(false);assert.equal(h.globals.TaelgarverseCalendar,previous);
+  }finally{h.dispose();}
+});
+
+test('an open Obsidian calendar and its conversion API follow vault definition changes',async()=>{
+  const h=host(),{document}=imageDOM(),root=document.createElement('div');
+  document.body.append(root);
+  const view=h.views.get('taelgar-campaign-calendar')({contentEl:root});
+  const file={path:calendarDefinitionsPath};
+  const dataviewRefreshes=()=>h.workspace.calls.filter(([event])=>event==='dataview:refresh-views').length;
+  try{
+    await view.onOpen();
+    assert.equal(root.querySelectorAll('.tc-moon-icon').length,31);
+    const api=h.globals.TaelgarverseCalendar,refreshes=dataviewRefreshes();
+    assert.equal(api.convertDate('DR 1748-03-17','CY').first.day,1);
+
+    const revised=structuredClone(calendarData),dr=revised.calendars.DR;
+    dr.anchor.equals='CY 5881-01-02';
+    dr.monthNames[6]='Highsun';
+    dr.monthLengths[6]=30;dr.monthLengths[7]=32;
+    dr.weekdays=['Aurora','Dawn','Glint','Day','Evening'];dr.weekdayAnchor.weekday=2;
+    revised.moon={periodHours:720,fullMoon:'DR 1748-07-23 05:00',fullWindowHours:64,newWindowHours:64,dailySampleHour:5};
+    h.calendarText=JSON.stringify(revised);
+    h.vault.trigger('modify',file);await pause(230);await h.feature.ready;
+
+    assert.equal(api.getCurrentDate(),'1748-07-23');
+    assert.equal(api.resolveDate('DR 1748-03-17').startHour,api.resolveDate('CY 5881-01-02').startHour);
+    assert.equal(api.convertDate('DR 1748-03-17','CY').first.day,2);
+    assert.equal(dataviewRefreshes(),refreshes+1);
+    assert.equal(root.querySelector('[data-calendar-field="month"] option[value="7"]').textContent,'Highsun');
+    assert.deepEqual([...root.querySelectorAll('.tc-weekdays th')].map(cell=>cell.title),dr.weekdays);
+    assert.equal(root.querySelectorAll('.tc-moon-icon').length,30);
+    assert.equal(root.querySelector('[data-calendar-date="1748-07-23"] .tc-moon-icon').title,'1748-07-23 · Full moon');
+    await assert.rejects(h.feature.setCustomDate('1748-07-31'),/not a valid DR date/);
+
+    await h.feature.refresh();
+    assert.equal(dataviewRefreshes(),refreshes+1,'unchanged definitions do not trigger another Dataview refresh');
+    h.calendarText=undefined;h.vault.trigger('delete',file);await pause(230);await h.feature.ready;
+    assert.match(root.querySelector('.tc-status').textContent,/Cannot read Background\/Calendar Definitions\.json/);
+    assert.equal(root.querySelectorAll('.tc-moon-icon').length,0);
+    assert.throws(()=>api.resolveDate('1748-03-17'),/File missing/);
+
+    h.calendarText=JSON.stringify(revised);h.vault.trigger('create',file);await pause(230);await h.feature.ready;
+    assert.equal(root.querySelectorAll('.tc-moon-icon').length,30);
+    assert.equal(api.convertDate('DR 1748-03-17','CY').first.day,2);
+  }finally{view.onClose();h.dispose();}
+});
+
+test('vault queries return the vigil, feast, and inclusive ritual dates in the active calendar',async()=>{
+  const h=host();
+  try{
+    await h.feature.ready;
+    const api=h.globals.TaelgarverseCalendar;
+    const event=api.observanceInYear('Festival of Rebirth',1749);
+    assert.equal(event.vigilDate,'1749-03-25');
+    assert.equal(event.feastDate,'1749-03-26');
+    const [ritual]=api.ritualWindows('Scepter ritual','1748-12-22','1749-01-01');
+    assert.equal(ritual.startDateTime,'1748-12-24 00:00');
+    assert.equal(ritual.endDateTimeExclusive,'1748-12-30 00:00');
+    assert.equal(api.ritualWindows('Scepter ritual','1748-12-30','1749-01-01').length,0);
+    await h.feature.setEnabled(false);
+    assert.throws(()=>api.observanceInYear('Festival of Rebirth',1749),/disabled/);
   }finally{h.dispose();}
 });
 

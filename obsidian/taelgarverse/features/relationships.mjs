@@ -8,7 +8,6 @@ import {buildRelationshipGraph,proseMentions} from '../../../src/relationship-gr
 import {mountRelationshipExplorer} from '../../../src/browser/relationship-explorer.mjs';
 import {getPageType} from '../../../src/header-core/metadata.mjs';
 import {DateManager} from '../../../src/header-core/dates.mjs';
-import {drDateString} from '../../../src/campaign-calendar.mjs';
 import {obsidianInternalLink,mountObsidianInternalLinks} from '../services/internal-links.mjs';
 
 export const RELATIONSHIP_VIEW='taelgar-relationship-explorer';
@@ -146,7 +145,7 @@ export class RelationshipsFeature extends Component {
     if(date===undefined){
       const dates=new DateManager({}),selected=dates.normalizeDate(this.plugin.dates.getDate({},snapshot.fallback));
       if(!selected)throw new Error('No active campaign date');
-      date=drDateString(selected.sort-dates.normalizeDate('0001-01-01').sort);
+      date=dates.toDRDateString(selected);
     }
     const source=sourcePath && snapshot.runtime.pages.find(page=>page.path===sourcePath);
     const includeObjects=types?.includes('object') || getPageType(source?.metadata)==='object';

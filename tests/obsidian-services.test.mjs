@@ -5,6 +5,8 @@ import vm from 'node:vm';
 import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {ROOT} from '../src/config.mjs';
+import {calendarDefinitionsPath} from '../src/calendar-engine.mjs';
+import {data as calendarData} from './helpers/calendar.mjs';
 import {headerFixture} from './helpers/header-fixture.mjs';
 import {serviceExports,attachServices} from './helpers/obsidian-services.mjs';
 
@@ -41,7 +43,12 @@ function host(){
   const cache=events(),vault=events(),workspace=events(),reads=[];
   const app={metadataCache:{...cache,getFileCache:file=>({frontmatter:file.metadata}),getFirstLinkpathDest:target=>files.find(file=>file.path===target || file.basename===target)},
     vault:{...vault,configDir:'custom-config',getRoot:()=>({path:''}),getMarkdownFiles:()=>files,getAbstractFileByPath:path=>files.find(file=>file.path===path) || indexed.files.get(path),
-      adapter:{read:async path=>{reads.push(path);return JSON.stringify(path==='custom-config/metadata.json'?input.coreMeta:indexed.index);}},cachedRead:async()=>''},
+      adapter:{read:async path=>{
+        reads.push(path);
+        if(path==='custom-config/metadata.json')return JSON.stringify(input.coreMeta);
+        if(path===calendarDefinitionsPath)return JSON.stringify(calendarData);
+        return JSON.stringify(indexed.index);
+      }},cachedRead:async()=>''},
     workspace:{...workspace,detachLeavesOfType(){}},
   };
   const plugin={app,settings:{relationshipsEnabled:true,calendarEnabled:false},saveData:async()=>{},addCommand(){},registerView(){},registerMarkdownCodeBlockProcessor(){},registerMarkdownPostProcessor(){},addRibbonIcon:()=>({remove(){}})};
@@ -147,7 +154,7 @@ test('relationships survive unloading Headers and calendar changes reach shared 
     await calendar.selectCampaign('custom');await calendar.setCustomDate('1748-04-06');
     assert.ok(changes>0);assert.equal((await relationships.data()).graph.date,'1748-04-06');
     assert.equal(h.reads.filter(path=>path==='custom-config/metadata.json').length,2,'date changes reuse the metadata snapshot');
-    assert.ok(h.reads.length>reads,'Calendar owns its separate metadata-only registry reads');
+    assert.ok(h.reads.slice(reads).includes(calendarDefinitionsPath),'Calendar reads definitions separately from the metadata snapshot');
     await calendar.setEnabled(false);
     assert.equal(h.plugin.dates.getDate({},snapshot.fallback),snapshot.fallback);
   }finally{h.dispose();}

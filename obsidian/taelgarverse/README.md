@@ -69,8 +69,7 @@ containment metadata, limitations, and the offline synthetic demo.
 
 ## Campaign calendar prototype
 
-The local 0.7.0 development build adds a minimal calendar: each campaign has a
-colored dot on its current date, and every day shows the moon's illumination.
+The optional calendar marks campaign dates with colored dots and shows the Moon’s phase each day.
 Turn on **Settings → Taelgarverse → Enable campaign calendar**, then choose
 **Active campaign**. Open it with the calendar icon in the left ribbon or
 **Taelgarverse: Open campaign calendar**. Click a campaign in the legend to browse
@@ -103,9 +102,12 @@ unchanged. While Custom is active, its dot appears alongside the campaign dots.
 Open the calendar from the ribbon or command palette; configure it in the regular
 plugin settings.
 
-The moon uses the confirmed full moon on **1748-04-06 at 00:00**, repeating every
-**29.5 days**, with no leap days. Icons sample noon. Hover a moon for illumination
-and exact new/full/quarter times; a ring marks a crossing day. See the
+The active vault's `Background/Calendar Definitions.json` supplies the calendars,
+reign starts, month and weekday labels, and lunar settings. Its `moon` entry
+sets the **708-hour cycle**, the start of the full phase, and the **64-hour
+full and dark periods**. Vault rules determine the Festival of Rebirth from the
+second full sunset and give the scepter its extended ritual window. Dates in the same phase share an icon and
+phase name. See the
 [calendar reference](../../docs/vault.md#campaign-calendar-prototype) for selection
 rules, the uncommitted CustomJS hook, and the lunar convention.
 

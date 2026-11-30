@@ -1,0 +1,55 @@
+{
+  "clock": "CY",
+  "defaultCalendar": "DR",
+  "calendars": {
+    "CY": {
+      "type": "fixed",
+      "firstHour": 0,
+      "monthLengths": [73, 73, 73, 73, 73]
+    },
+    "DR": {
+      "type": "fixed",
+      "anchor": {
+        "date": "1748-03-17",
+        "equals": "CY 5881-01-01"
+      },
+      "monthLengths": [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31],
+      "monthNames": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+      "weekdays": ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+      "weekdayAnchor": {
+        "date": "1715-05-02",
+        "weekday": 0,
+        "source": "Campaigns/Addermarch Campaign/Addermarch - Session 03.md",
+        "corroboration": "Campaigns/Dunmari Frontier Campaign/Session Notes/Session 95 (DuFr).md"
+      }
+    },
+    "SR": {
+      "type": "regnal",
+      "civilCalendar": "DR",
+      "reigns": [
+        {"monarch": "Cece I", "start": "1648-12-11"},
+        {"monarch": "Robert I", "start": "1713-09-12"},
+        {"monarch": "Elaine II", "start": "1720-03-26"},
+        {"monarch": "Arryn III", "start": "1745-08-06"}
+      ]
+    }
+  },
+  "lunarObservances": {
+    "Festival of Rebirth": {
+      "phase": "full",
+      "sunsetOrdinal": 2,
+      "daysAfterSunset": 1,
+      "afterAnnualDate": {"calendar": "DR", "month": 3, "day": 21}
+    }
+  },
+  "lunarRitualWindows": {
+    "Scepter ritual": {"phase": "full", "extensionHours": 40}
+  },
+  "moon": {
+    "periodHours": 708,
+    "fullWindowStart": "DR 1748-07-01 16:00",
+    "fullWindowHours": 64,
+    "newWindowHours": 64,
+    "dailySampleHour": 12
+  }
+}

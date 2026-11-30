@@ -515,7 +515,7 @@ The website renders explicitly authored `taelgar-events` fences. Legacy
 
 ## Campaign calendar prototype
 
-In the local Taelgarverse 0.7.0 development build, turn on **Settings → Taelgarverse →
+In Obsidian, turn on **Settings → Taelgarverse →
 Enable campaign calendar**, choose **Active campaign**, then click the calendar icon in the left ribbon or run
 **Taelgarverse: Open campaign calendar**. This minimal
 view shows a colored dot on each campaign's current date and a moon icon on every
@@ -560,22 +560,31 @@ gets its own dot alongside the registered campaigns. It supplies the same date
 API used by CustomJS, headers, indexes, and interactions. Settings contain the date
 controls; the calendar opens from the ribbon or command palette.
 
+Edit `Background/Calendar Definitions.json` in the active vault to maintain the calendar. The `calendars` entries hold IDs, month lengths, calibration dates, and regnal successions. DR also defines its month names, weekday names, and weekday anchor here. The `moon` entry holds the lunar period, the start of one full moon, the durations of full and dark, and the daily icon sample hour. Editing this file refreshes the enabled calendar. See [adding calendars](architecture.md#calendar-date-backend) for the accepted definitions.
+
 DR has 365-day years and no leap days. Weekdays use Sunday, 1715-05-02 from
 Addermarch Session 03, corroborated by Saturday, 1749-04-18 in DuFr Session 95.
-Lunar phases use the confirmed **full moon on April 6, 1748 DR at 00:00**
-and an exact **29.5-day cycle**, shared across campaigns. Icons show illumination
-at noon; hover or inspect a moon's accessible label for its phase, illumination,
-and exact new/full/quarter crossings on that date. A ring marks a crossing day.
+The lunar cycle is **708 hours** (29½ days). Full and dark each last **64 hours**. Their midpoints are 354 hours apart. The vault anchors the start of fullness at DR 1748-07-01 16:00, placing its midpoint at midnight opening July 3. The icon samples the current phase at the configured hour, noon in this vault. For a specific instant use `lunar.phase(instant)`. `lunar.windows(from, to)` finds full and dark periods overlapping a half-open interval, and `lunar.crossings(from, to)` returns the principal phase midpoints and quarters.
 
-Phase names round to eight conventional labels, so a full/new appearance can
-span nearby days. Exact crossing times are computed separately in three-hour
-ticks. A midnight crossing belongs to the new date. All times are world time;
-no Earth timezone, DST, or Gregorian leap day is used. For example, July's full
-moon is **1748-07-03 at 12:00**; September's is **1748-09-30 at 00:00**.
+Rebirth begins at the second local sunset inside the first full phase whose midpoint follows the spring equinox. The feast falls on the next local civil day. The named rule in `lunarObservances` supplies the phase, the annual reference date (DR March 21), sunset ordinal, and day offset. The equinox reference uses midnight at the start of that date. On the equinox reference clock, sunset is 18:00. The disk can rise shortly after the vigil starts. Use `lunar.firstMoonrise(window, localOffsetHours)` when an event specifically depends on a geometric moonrise.
+
+The enabled Obsidian calendar exposes the named rules to scripts:
+
+```js
+const calendar = globalThis.TaelgarverseCalendar;
+const rebirth = calendar.observanceInYear('Festival of Rebirth', 1749);
+// rebirth.vigilDate is '1749-03-25', rebirth.feastDate is '1749-03-26'.
+const [ritual] = calendar.ritualWindows('Scepter ritual', '1748-12-01', '1749-01-01');
+// ritual.startDateTime is '1748-12-24 00:00', ritual.endDateTimeExclusive is '1748-12-30 00:00'.
+```
+
+The ritual's vault definition extends the full window by 40 hours on each side. Its wider interval applies only to that named ritual. The query accepts unambiguous dates in registered calendars and uses the start of each supplied date as its boundary. The closing boundary is exclusive. The core lunar API takes day coordinates relative to the civil calendar used to construct it. Its annual observance query also accepts a local clock offset and sunset hour. See [backend interfaces](architecture.md#calendar-date-backend).
 
 The plugin exposes `globalThis.TaelgarverseCalendar.getCurrentDate()` (ISO date),
 `getContext()` (selected campaign, date and source), and `getCampaignDates()`
-(all campaign dates and availability). Native headers, `taelgar-index` blocks,
+(all campaign dates and availability). Its `resolveDate(value)` and
+`convertDate(value, target)` methods use the active vault's definitions.
+Native headers, `taelgar-index` blocks,
 and interactions use the selected date after an explicit CustomJS override and
 `pageTargetDate`. A **local, uncommitted** hook in the experimental vault's
 `_scripts/customJS/dataUtil.js` uses the same API before its legacy Fantasy
@@ -586,8 +595,7 @@ override**; selecting a campaign does not discard it.
 
 Campaign/date changes refresh native headers and indexes and trigger
 `taelgarverse:context-changed` plus Dataview's refresh event. This does not
-rewrite notes or saved headers. The calendar reads metadata only; it does not
-scan event bodies. Website calendar rendering and materializer integration
+rewrite notes or saved headers. The calendar reads the calendar definitions file, campaign registry and note metadata. Website calendar rendering and materializer integration
 remain future work. The shared date/lunar code and DOM renderer are separate
 from the Obsidian adapter.
 

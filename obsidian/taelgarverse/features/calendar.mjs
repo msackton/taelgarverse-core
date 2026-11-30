@@ -1,9 +1,11 @@
 import {Component,ItemView,Setting} from 'obsidian';
 import {calendarContext} from '../../../src/campaign-calendar-context.mjs';
+import {createCampaignCalendar} from '../../../src/campaign-calendar.mjs';
+import {calendarDefinitionsPath,readVaultCalendar} from '../../../src/calendar-engine.mjs';
 import {readCampaignRegistry, registryPath} from '../services/campaign-registry.mjs';
 import {mountCampaignCalendar} from '../../../src/browser/campaign-calendar.mjs';
 import {readFolderExclusions} from '../../../src/folder-exclusions.mjs';
-import {validateDate} from '../../../src/common.mjs';
+import {createLunarCalendar} from '../../../src/lunar.mjs';
 
 export const CALENDAR_VIEW='taelgar-campaign-calendar';
 
@@ -34,6 +36,11 @@ export class CalendarFeature extends Component {
       if(!checking)void this.open();
       return true;
     }});
+    const getCalendar=()=>{
+      if(!this.enabled)throw new Error('Calendar disabled');
+      if(!this.state?.backend)throw new Error(this.state?.error??'Campaign calendar is loading');
+      return this.state;
+    };
     this.api={
       getCurrentDate:()=>{
         if(!this.enabled)throw new Error('Calendar disabled');
@@ -42,6 +49,24 @@ export class CalendarFeature extends Component {
       },
       getContext:()=>this.state?.context?{...this.state.context,campaigns:[...this.state.context.campaigns]}:null,
       getCampaignDates:()=>this.state?.contexts?.list().filter(context=>context.kind==='campaign')??[],
+      resolveDate:value=>getCalendar().backend.resolveDate(value),
+      convertDate:(value,target)=>getCalendar().backend.convertDate(value,target),
+      observanceInYear:(name,year,options)=>{
+        const {civil,lunar}=getCalendar();
+        const event=lunar.observanceInYear(name,year,options);
+        return event && {...event,vigilDate:civil.dateString(event.vigil.day),feastDate:civil.dateString(event.feastDay)};
+      },
+      ritualWindows:(name,from,to)=>{
+        const {backend,civil,lunar}=getCalendar();
+        const boundary=value=>{
+          const date=backend.resolveDate(value);
+          if(date.uncertain || !Number.isSafeInteger(date.startHour))throw new Error('Use an unambiguous date for the interval boundary');
+          return (date.startHour-civil.firstHour)/24;
+        };
+        return lunar.ritualWindows(name,boundary(from),boundary(to)).map(window=>({
+          ...window,startDateTime:lunar.dateTime(window.start),endDateTimeExclusive:lunar.dateTime(window.endExclusive)
+        }));
+      },
     };
     this.activate(this.plugin.settings.calendarEnabled===true);
     this.app.workspace.onLayoutReady?.(()=>{if(this.enabled && !this.disposed)this.ready=this.refresh();});
@@ -58,7 +83,10 @@ export class CalendarFeature extends Component {
       this.ribbon=this.plugin.addRibbonIcon('calendar-days','Open campaign calendar',()=>{void this.open();});
       const invalidate=()=>{if(!this.enabled)return;clearTimeout(this.timer);this.timer=setTimeout(()=>{this.ready=this.refresh();},180);};
       for(const [target,names] of [[this.app.metadataCache,['changed','resolved']],[this.app.vault,['rename','delete']]])if(target?.on)for(const name of names)this.events.registerEvent(target.on(name,invalidate));
-      if(this.app.vault.on)this.events.registerEvent(this.app.vault.on('modify',file=>{if(file.path===registryPath)invalidate();}));
+      if(this.app.vault.on){
+        const sourceChanged=file=>{if(file.path===registryPath || file.path===calendarDefinitionsPath)invalidate();};
+        for(const event of ['create','modify'])this.events.registerEvent(this.app.vault.on(event,sourceChanged));
+      }
       this.ready=this.refresh();
     }else{
       const hadContext=!!this.state;
@@ -74,19 +102,27 @@ export class CalendarFeature extends Component {
   async refresh(){
     if(!this.enabled || this.disposed)return;
     const sequence=++this.sequence;
-    if(!this.app.vault.getMarkdownFiles || !this.app.vault.adapter?.read)return;
+    const {vault}=this.app;
+    if(!vault.getMarkdownFiles || !vault.adapter?.read)return;
     let state;
     try{
-      const registry=await readCampaignRegistry(this.app);
-      const excluded=readFolderExclusions(this.app.vault.adapter.getBasePath?.());
-      const notes=this.app.vault.getMarkdownFiles().filter(file=>!excluded.some(folder=>!folder || file.path.startsWith(folder+'/')))
+      const [registry,{backend,data}]=await Promise.all([
+        readCampaignRegistry(this.app),readVaultCalendar(path=>vault.adapter.read(path)),
+      ]);
+      // Campaign contexts still use DR fields in session frontmatter.
+      const civil=createCampaignCalendar(backend,data,'DR');
+      const lunar=createLunarCalendar(backend,data,civil);
+      const excluded=readFolderExclusions(vault.adapter.getBasePath?.());
+      const notes=vault.getMarkdownFiles().filter(file=>!excluded.some(folder=>!folder || file.path.startsWith(folder+'/')))
         .map(file=>({path:file.path,metadata:this.app.metadataCache.getFileCache(file)?.frontmatter??{}}));
-      state=calendarContext(notes,registry,this.plugin.settings.calendarCampaign??'modern',this.plugin.settings.calendarCustomDate);
+      const context=calendarContext(notes,registry,this.plugin.settings.calendarCampaign??'modern',this.plugin.settings.calendarCustomDate,civil);
+      state={...context,backend,civil,lunar,definitionSignature:JSON.stringify(data)};
     }catch(error){state={error:error.message};}
     if(this.disposed || !this.enabled || sequence!==this.sequence)return;
-    const previous=JSON.stringify(this.state?.context);this.state=state;
+    const previous=this.state;this.state=state;
     if(state.contexts && globalThis.TaelgarverseCalendar!==this.api){this.previousAPI=globalThis.TaelgarverseCalendar;globalThis.TaelgarverseCalendar=this.api;}
-    if(previous!==JSON.stringify(state.context))this.notifyDate();
+    if(JSON.stringify(previous?.context)!==JSON.stringify(state.context))this.notifyDate();
+    else if(previous?.definitionSignature!==state.definitionSignature)this.app.workspace.trigger?.('dataview:refresh-views');
     // A view awaits this.ready, so context readiness must not await the view.
     for(const view of this.views)void view.calendar?.refresh();
   }
@@ -102,7 +138,9 @@ export class CalendarFeature extends Component {
     this.ready=this.refresh();await this.ready;
   }
   async setCustomDate(value){
-    const date=validateDate(String(value).trim());
+    await this.ready;
+    if(!this.state?.civil)throw new Error(this.state?.error??'Campaign calendar is unavailable');
+    const date=this.state.civil.validateFullDate(String(value).trim());
     this.plugin.settings.calendarCustomDate=date;await this.plugin.saveData(this.plugin.settings);
     this.ready=this.refresh();await this.ready;
   }
@@ -115,7 +153,7 @@ export class CalendarFeature extends Component {
       const campaign=this.state.registry.campaigns[context.id];
       return {...context,mainCampaign:campaign?.campaignType==='full' && campaign.mainContinuity===true};
     });
-    return {context:this.api.getContext(),campaigns,error:this.state.error};
+    return {context:this.api.getContext(),campaigns,error:this.state.error,civil:this.state.civil,lunar:this.state.lunar};
   }
   async open(){
     if(!this.enabled || this.disposed)return;
@@ -131,7 +169,7 @@ export class CalendarFeature extends Component {
     if(!this.enabled)return;
     const active=new Setting(container).setName('Active campaign')
       .setDesc('Uses this campaign’s latest session date for CustomJS queries, headers, and indexes. Choose Custom to set a date here. Browsing the calendar leaves dates unchanged.');
-    if(!this.state?.contexts){active.setDesc('Campaign registry unavailable: '+(this.state?.error??'loading…'));return;}
+    if(!this.state?.contexts){active.setDesc(this.state?.error??'Loading the campaign calendar…');return;}
     active.addDropdown(dropdown=>{
       for(const context of this.state.contexts.list())dropdown.addOption(context.id,context.id==='modern'?'Latest campaign date':context.label+(context.available?'':' (date unavailable)'));
       dropdown.setValue(this.plugin.settings.calendarCampaign??'modern').onChange(async value=>{await this.selectCampaign(value);redisplay();});
