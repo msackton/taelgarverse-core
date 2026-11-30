@@ -89,24 +89,95 @@ test('a custom current date has its own dot without changing registered campaign
   }finally{calendar.dispose();}
 });
 
-test('days sampled during the full phase share a label and icon',async()=>{
+test('the first visible phase drives the glyph and full-rise dots use the civil date',async()=>{
   const h=imageDOM(),root=h.document.createElement('div');h.document.body.append(root);
   const calendar=mountCampaignCalendar(root,{initialDate:'1748-04-06',loadCalendar:async()=>data});
   try{
     await calendar.ready;
-    const icon=date=>root.querySelector('[data-calendar-date="'+date+'"] .tc-moon-icon');
-    assert.equal(icon('1748-04-03').title,'1748-04-03 · Waxing gibbous');
-    for(const date of ['1748-04-04','1748-04-05','1748-04-06']) {
-      const moon=icon(date);
-      assert.equal(moon.title,date+' · Full moon');
-      assert.equal(moon.getAttribute('aria-label'),moon.title);
-      assert.equal(moon.innerHTML,icon('1748-04-06').innerHTML);
-      assert.equal(moon.className,icon('1748-04-06').className);
+    const control=date=>root.querySelector('[data-night-date="'+date+'"]');
+    const icon=date=>control(date).querySelector('.tc-moon-icon');
+    const marker=date=>control(date).querySelector('.tc-moon-marker')?.dataset.phase;
+    const label=date=>control(date).querySelector('.tc-night-label').textContent;
+    assert.match(label('1748-04-03'),/waxing gibbous moon is up at sunset/i);
+    assert.equal(marker('1748-04-03'),undefined,'the Moon becomes full after rising');
+    for(const [index,date] of ['1748-04-04','1748-04-05','1748-04-06'].entries()) {
+      assert.equal(icon(date).innerHTML,icon('1748-04-06').innerHTML);
+      assert.equal(marker(date),'full');
+      assert.match(label(date),new RegExp('Full Moon · Night '+(index+1)));
     }
-    assert.equal(icon('1748-04-07').title,'1748-04-07 · Waning gibbous');
+    assert.match(label('1748-04-07'),/waning gibbous moon rises/i);
     assert.notEqual(icon('1748-04-07').innerHTML,icon('1748-04-06').innerHTML);
-    assert.equal(icon('1748-04-21').title,'1748-04-21 · New moon');
-    assert.equal(icon('1748-04-20').innerHTML,icon('1748-04-21').innerHTML);
+    for(const date of ['1748-04-18','1748-04-19','1748-04-20'])assert.equal(marker(date),'new');
+    assert.equal(marker('1748-04-21'),undefined);
+    assert.equal(icon('1748-04-20').textContent,'—');
+    assert.match(label('1748-04-21'),/waxing crescent moon is up at sunset/i);
+  }finally{calendar.dispose();}
+});
+
+test('mouse and keyboard previews describe the sky and click opens grouped watch details',async()=>{
+  const h=imageDOM(),root=h.document.createElement('div');h.document.body.append(root);
+  const calendar=mountCampaignCalendar(root,{initialDate:'1748-04-06',loadCalendar:async()=>data});
+  try{
+    await calendar.ready;
+    const april6=root.querySelector('[data-night-date="1748-04-06"]');
+    const tooltip=h.document.body.querySelector('.taelgar-calendar-tooltip');
+    const details=root.querySelector('.tc-moon-details');
+    assert.equal(tooltip.parentElement,h.document.body,'a clipped workspace pane cannot contain the tooltip');
+    assert.equal(april6.closest('[aria-label], [title]'),null,'Obsidian also reads aria-label from ancestors');
+    h.event(april6,'mousemove');
+    assert.equal(tooltip.hidden,false);
+    assert.match(tooltip.textContent,/full moon rises about 1 hour after sunset.*waning gibbous.*2 hours after sunset/i);
+    h.event(april6,'mouseout');
+    assert.equal(tooltip.hidden,true);
+    h.event(april6,'focusin');
+    assert.equal(tooltip.hidden,false);
+
+    h.click(april6);
+    assert.equal(tooltip.hidden,true);
+    assert.equal(details.hidden,false);
+    assert.equal(april6.getAttribute('aria-expanded'),'true');
+    assert.equal(details.querySelector('h3').textContent,'Night of April 6–7, 1748 DR');
+    assert.deepEqual([...details.querySelectorAll('dt')].map(el=>el.textContent),['Dusk','Midnight through dawn']);
+    assert.match(details.querySelector('.tc-moon-marker-detail').textContent,/Full Moon · Night 3 · Rises at 19:03/);
+    h.event(details.querySelector('h3'),'keydown',{key:'Escape'});
+    assert.equal(details.hidden,true);
+    assert.equal(h.document.activeElement,april6);
+    assert.match(root.querySelector('.tc-current').textContent,/Alpha.*1748-07-23/);
+    const cue=date=>root.querySelector('[data-calendar-date="'+date+'"] .tc-moon-cue').textContent;
+    assert.equal(cue('1748-04-09'),'Last 8½h');
+    assert.equal(cue('1748-04-20'),'New Moon');
+    assert.equal(cue('1748-04-21'),'First 1¼h');
+    h.click(root.querySelector('[data-calendar-action="today"]'));
+    assert.equal(cue('1748-07-02'),'All night');
+    calendar.dispose();
+    assert.equal(tooltip.isConnected,false);
+  }finally{calendar.dispose();}
+});
+
+test('hollow dots number each moonless new-Moon evening and a dawn rise keeps its civil date',async()=>{
+  const h=imageDOM(),root=h.document.createElement('div');
+  h.document.body.append(root);
+  const calendar=mountCampaignCalendar(root,{initialDate:'1747-09-24',loadCalendar:async()=>data});
+  try{
+    await calendar.ready;
+    const evening=root.querySelector('[data-night-date="1747-09-24"]');
+    const tooltip=h.document.body.querySelector('.taelgar-calendar-tooltip');
+    for(const [index,date] of ['1747-09-24','1747-09-25','1747-09-26'].entries()) {
+      const control=root.querySelector('[data-night-date="'+date+'"]');
+      assert.equal(control.querySelector('.tc-moon-marker').dataset.phase,'new');
+      h.event(control,'mousemove');
+      assert.match(tooltip.textContent,new RegExp('New Moon · Night '+(index+1)));
+    }
+    assert.equal(root.querySelector('[data-calendar-date="1747-09-24"] .tc-moon-cue').textContent,'New Moon');
+    h.event(evening,'mousemove');
+    assert.match(tooltip.textContent,
+      /Moonless all night\. The new Moon rises about 25 minutes before sunrise \(1747-09-25 05:35\), while dark\. New Moon · Night 1/);
+    h.click(evening);
+    const details=root.querySelector('.tc-moon-details');
+    assert.equal(details.querySelector('h3').textContent,'Night of September 24–25, 1747 DR');
+    assert.deepEqual([...details.querySelectorAll('dt')].map(el=>el.textContent),['Dusk through midnight','Dawn']);
+    assert.match(details.querySelector('dd:last-child').textContent,/new Moon rises.*1747-09-25 05:35/);
+    assert.equal(details.querySelector('.tc-moon-marker-detail').textContent,'New Moon · Night 1');
   }finally{calendar.dispose();}
 });
 
@@ -115,11 +186,11 @@ test('a refreshed vault calendar updates the phases and calendar labels',async()
   h.document.body.append(root);
   let value=data;
   const calendar=mountCampaignCalendar(root,{initialDate:'1748-04-06',loadCalendar:async()=>value});
-  const moonLabel=date=>root.querySelector('[data-calendar-date="'+date+'"] .tc-moon-icon').getAttribute('aria-label');
+  const moonLabel=date=>root.querySelector('[data-night-date="'+date+'"] .tc-night-label').textContent;
   try{
     await calendar.ready;
-    assert.equal(moonLabel('1748-04-06'),'1748-04-06 · Full moon');
-    assert.equal(root.querySelector('.tc-grid').getAttribute('aria-label'),'April 1748 DR');
+    assert.match(moonLabel('1748-04-06'),/full moon rises/i);
+    assert.equal(root.querySelector('.tc-grid caption').textContent,'April 1748 DR');
 
     const edited=structuredClone(definitions);
     edited.calendars.DR.monthNames[3]='Bloom';
@@ -131,12 +202,12 @@ test('a refreshed vault calendar updates the phases and calendar labels',async()
     await calendar.refresh();
 
     assert.deepEqual(calendar.state,{year:1748,month:4});
-    assert.equal(root.querySelector('.tc-grid').getAttribute('aria-label'),'Bloom 1748 DR');
+    assert.equal(root.querySelector('.tc-grid caption').textContent,'Bloom 1748 DR');
     assert.equal(root.querySelector('[data-calendar-field="month"] [value="4"]').textContent,'Bloom');
     assert.equal(root.querySelector('.tc-weekdays th').title,'Restday');
-    assert.equal(moonLabel('1748-04-06'),'1748-04-06 · Waxing gibbous');
-    assert.equal(moonLabel('1748-04-08'),'1748-04-08 · Full moon');
-    assert.equal(moonLabel('1748-04-18'),'1748-04-18 · Full moon');
+    assert.match(moonLabel('1748-04-06'),/waxing gibbous moon is up at sunset/i);
+    assert.match(moonLabel('1748-04-08'),/full moon rises/i);
+    assert.match(moonLabel('1748-04-18'),/full moon rises/i);
   }finally{calendar.dispose();}
 });
 

@@ -187,7 +187,7 @@ test('an open Obsidian calendar and its conversion API follow vault definition c
     assert.equal(root.querySelector('[data-calendar-field="month"] option[value="7"]').textContent,'Highsun');
     assert.deepEqual([...root.querySelectorAll('.tc-weekdays th')].map(cell=>cell.title),dr.weekdays);
     assert.equal(root.querySelectorAll('.tc-moon-icon').length,30);
-    assert.equal(root.querySelector('[data-calendar-date="1748-07-23"] .tc-moon-icon').title,'1748-07-23 · Full moon');
+    assert.match(root.querySelector('[data-night-date="1748-07-23"] .tc-night-label').textContent,/1748-07-23.*full moon/i);
     await assert.rejects(h.feature.setCustomDate('1748-07-31'),/not a valid DR date/);
 
     await h.feature.refresh();
@@ -217,6 +217,22 @@ test('vault queries return the vigil, feast, and inclusive ritual dates in the a
     assert.equal(api.ritualWindows('Scepter ritual','1748-12-30','1749-01-01').length,0);
     await h.feature.setEnabled(false);
     assert.throws(()=>api.observanceInYear('Festival of Rebirth',1749),/disabled/);
+  }finally{h.dispose();}
+});
+
+test('the Obsidian date API queries a particular night by its DR evening date',async()=>{
+  const h=host();
+  try{
+    await h.feature.ready;
+    const api=h.globals.TaelgarverseCalendar;
+    const activeDate=api.getCurrentDate();
+    const night=api.nightVisibility('1748-07-02');
+    assert.equal(night.date,'1748-07-02');
+    assert.equal(night.aboveHorizon[0].rise.minutesAfterSunset,-13);
+    assert.equal(night.visible[0].kind,'full');
+    assert.equal(night.visible[0].endExclusive.minutesAfterSunset,720);
+    assert.throws(()=>api.nightVisibility('1748-07'),/complete DR date/);
+    assert.equal(api.getCurrentDate(),activeDate);
   }finally{h.dispose();}
 });
 

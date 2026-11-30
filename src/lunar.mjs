@@ -3,6 +3,7 @@ import {hoursPerYear} from './fixed-year-calendar.mjs';
 export const lunarPhaseNames=['New moon','Waxing crescent','First quarter','Waxing gibbous','Full moon','Waning gibbous','Last quarter','Waning crescent'];
 const modulo=(value,base)=>(value%base+base)%base;
 const hoursPerDay=24,ticksPerHour=4,ticksPerDay=hoursPerDay*ticksPerHour;
+const referenceSunriseHour=6,referenceSunsetHour=18;
 const phaseIds=['new','waxing-crescent','first-quarter','waxing-gibbous','full','waning-gibbous','last-quarter','waning-crescent'];
 const newIndex=0,fullIndex=4;
 
@@ -65,7 +66,9 @@ export function createLunarCalendar(backend,data,calendar) {
   const halfCycle=cycleTicks/2,quarterCycle=cycleTicks/4;
   const fullTick=anchorTick+(startsWindow ? fullHalfWidth : 0);
   const newTick=fullTick+halfCycle;
-  validateInstant(fullTick/ticksPerDay);
+  const fullInstant=fullTick/ticksPerDay;
+  const horizonRate=1-hoursPerDay/periodHours;
+  validateInstant(fullInstant);
   const anchorDate=backend.dateAtHour(anchor.startHour,calendar.id);
   const anchorLabel=anchorDate ? calendar.dateString(anchorTick/ticksPerDay)+' at '+timeString(anchorDate.hour*60) : anchorValue;
 
@@ -164,29 +167,131 @@ export function createLunarCalendar(backend,data,calendar) {
     return result;
   }
 
+  function horizonPasses(from,to,localOffsetHours=0) {
+    const clockAtFull=modulo(fullTick,ticksPerDay)/ticksPerDay;
+    // At the full midpoint the Moon's rising hour is 18:00 and its setting
+    // hour is 06:00. Their local clock times drift throughout the lunation.
+    const offset=(referenceSunsetHour-modulo(localOffsetHours,hoursPerDay))/hoursPerDay-clockAtFull;
+    const firstCycle=Math.floor((from-fullInstant)*horizonRate-offset)-1;
+    const result=[];
+    for(let cycle=firstCycle;;cycle++) {
+      const rise=fullInstant+(cycle+offset)/horizonRate;
+      if(rise>=to)break;
+      const set=fullInstant+(cycle+offset+0.5)/horizonRate;
+      if(set>from)result.push({rise,set});
+    }
+    return result;
+  }
+
+  function firstHorizonRise(from,to=Infinity,localOffsetHours=0) {
+    // The next rise is at most one horizon cycle after the lower bound.
+    return horizonPasses(from,Math.min(to,from+2/horizonRate),localOffsetHours)
+      .find(({rise})=>rise>=from)?.rise;
+  }
+
   function firstMoonrise(window,localOffsetHours=0) {
     const index=phaseIds.indexOf(window?.kind);
     if(index!==newIndex && index!==fullIndex)throw new Error('Moonrise requires a full or new moon window');
     if(!Number.isFinite(localOffsetHours))throw new Error('The local clock offset must be a finite number of hours');
-    if(periodHours<=hoursPerDay)return null;
+    if(horizonRate<=0)return null;
 
     const halfWidth=index===fullIndex ? fullHalfWidth : newHalfWidth;
     const origin=index===fullIndex ? fullTick : newTick;
     const startTick=nearestTick(window.crossing.instant,origin)-halfWidth;
-    const startClock=modulo(startTick,ticksPerDay)/ticksPerHour+localOffsetHours;
-    // On the equinox clock, new rises at 06:00 and full rises at 18:00.
-    // The rise hour advances continuously with elongation, including while
-    // waiting for the local clock to reach the horizon crossing.
-    const drift=hoursPerDay/periodHours;
-    const riseClock=(0.25+index/8)*hoursPerDay-drift*halfWidth/ticksPerHour;
-    const elapsed=modulo(riseClock-startClock,hoursPerDay)/(1-drift);
-    const instant=(startTick+elapsed*ticksPerHour)/ticksPerDay;
-    if(instant>=(startTick+2*halfWidth)/ticksPerDay)return null;
-
-    const localHours=startClock+elapsed;
+    const start=startTick/ticksPerDay,endExclusive=(startTick+2*halfWidth)/ticksPerDay;
+    const instant=firstHorizonRise(start,endExclusive,localOffsetHours);
+    if(instant===undefined)return null;
+    const localHours=modulo(startTick,ticksPerDay)/ticksPerHour+localOffsetHours+(instant-start)*hoursPerDay;
     const day=Math.floor(startTick/ticksPerDay)+Math.floor(localHours/hoursPerDay);
     const minutes=Math.min(1439,Math.round(modulo(localHours,hoursPerDay)*60));
     return {instant,day,time:timeString(minutes)};
+  }
+
+  function visiblePhases(from,to) {
+    const bounds=[from,to];
+    const addBoundary=instant=>{if(instant>from && instant<to)bounds.push(instant);};
+    for(const window of windows(from,to)) {
+      addBoundary(window.start.instant);
+      addBoundary(window.endExclusive.instant);
+    }
+    // The six ordinary labels change at the midpoints between adjacent
+    // eighths of the cycle. Full and dark windows can override those cuts.
+    const step=cycleTicks/phaseIds.length,firstCut=newTick+step/2;
+    for(let i=Math.floor((from*ticksPerDay-firstCut)/step);;i++) {
+      const instant=(firstCut+i*step)/ticksPerDay;
+      if(instant>=to)break;
+      addBoundary(instant);
+    }
+    bounds.sort((a,b)=>a-b);
+    const result=[];
+    for(let i=1;i<bounds.length;i++) {
+      const start=bounds[i-1],endExclusive=bounds[i];
+      if(endExclusive===start)continue;
+      const {kind,name}=phase(start+(endExclusive-start)/2);
+      if(kind==='new')continue;
+      const previous=result.at(-1);
+      if(previous?.kind===kind && previous.endExclusive===start)previous.endExclusive=endExclusive;
+      else result.push({start,endExclusive,kind,name});
+    }
+    return result;
+  }
+
+  function visibleDuring(from,to,passes=horizonPasses(from,to)) {
+    return passes.flatMap(({rise,set})=>visiblePhases(Math.max(from,rise),Math.min(to,set)));
+  }
+
+  function newMoonNightNumber(day,sunset,sunrise,visible) {
+    if(visible.length)return null;
+    const window=windows(sunset,sunrise).find(({kind})=>kind==='new');
+    if(!window)return null;
+    const opens=window.start.instant;
+    const firstOverlap=Math.floor(opens-referenceSunriseHour/hoursPerDay);
+    const firstSunset=firstOverlap+referenceSunsetHour/hoursPerDay;
+    // If moonlight preceded the opening of the dark phase that evening,
+    // the first entirely moonless night starts on the following date.
+    const firstNight=firstOverlap+Number(firstSunset<opens && visibleDuring(firstSunset,opens).length>0);
+    return day-firstNight+1;
+  }
+
+  function fullMoonriseNumber(instant) {
+    const start=(nearestTick(instant,fullTick)-fullHalfWidth)/ticksPerDay;
+    const first=firstHorizonRise(start);
+    return Math.round((instant-first)*horizonRate)+1;
+  }
+
+  function nightVisibility(day) {
+    if(!Number.isInteger(day))throw new Error('A lunar night needs a whole civil day for its evening date');
+    if(horizonRate<=0)throw new Error('Night visibility requires a lunar period longer than 24 hours');
+    const sunset=day+referenceSunsetHour/hoursPerDay;
+    const sunrise=day+1+referenceSunriseHour/hoursPerDay;
+    validateInterval(sunset,sunrise);
+    const minutesPerDay=hoursPerDay*60;
+    const point=instant=>{
+      const wholeDay=Math.floor(instant);
+      const minute=Math.round((instant-wholeDay)*minutesPerDay);
+      return {instant,day:wholeDay+Math.floor(minute/minutesPerDay),time:timeString(minute%minutesPerDay),
+        minutesAfterSunset:Math.round((instant-sunset)*minutesPerDay)};
+    };
+    const passes=horizonPasses(sunset,sunrise);
+    const visible=visibleDuring(sunset,sunrise,passes);
+    const newMoonNight=newMoonNightNumber(day,sunset,sunrise,visible);
+    const moonrise=instant=>{
+      const {kind,name}=phase(instant);
+      return {...point(instant),kind,name};
+    };
+    const rises=horizonPasses(day,day+1).filter(({rise})=>rise>=day).map(({rise})=>{
+      const event=moonrise(rise);
+      return event.kind==='full'?{...event,fullMoonriseNumber:fullMoonriseNumber(rise)}:event;
+    });
+    return {
+      sunset:point(sunset),
+      sunrise:point(sunrise),
+      newMoonNight,
+      firstNewMoonNight:newMoonNight===1,
+      rises,
+      aboveHorizon:passes.map(({rise,set})=>({rise:moonrise(rise),set:point(set)})),
+      visible:visible.map(({start,endExclusive,...phase})=>({...phase,start:point(start),endExclusive:point(endExclusive)})),
+    };
   }
 
   function observanceRule(ruleName) {
@@ -195,7 +300,7 @@ export function createLunarCalendar(backend,data,calendar) {
   }
 
   // The bounds select a midpoint. The vigil and feast can fall outside them.
-  function observanceAfter(ruleName,after,before,{localOffsetHours=0,sunsetHour=18}={}) {
+  function observanceAfter(ruleName,after,before,{localOffsetHours=0,sunsetHour=referenceSunsetHour}={}) {
     const rule=observanceRule(ruleName);
     validateInterval(after,before);
     if(!Number.isFinite(localOffsetHours))throw new Error('The local clock offset must be a finite number of hours');
@@ -259,5 +364,5 @@ export function createLunarCalendar(backend,data,calendar) {
 
   const dateTime=point=>calendar.dateString(point.day)+' '+point.time;
   return {anchorLabel,cycleDays:periodHours/hoursPerDay,dailySampleTime:timeString(dailySampleHour*60),
-    phase,crossings,windows,ritualWindows,firstMoonrise,firstObservanceAfter,observanceAfter,observanceInYear,day,dateTime};
+    phase,crossings,windows,ritualWindows,firstMoonrise,nightVisibility,firstObservanceAfter,observanceAfter,observanceInYear,day,dateTime};
 }

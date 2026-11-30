@@ -120,6 +120,67 @@ test('the equinox reference clock gives the first moonrise in each full or dark 
   assert.equal(lunar.phase(localRise.instant).kind,'full');
 });
 
+test('night visibility matches the calibrated late rise, full night, and early set',()=>{
+  const examples=[
+    ['1748-04-09','21:35','10:00','waning-gibbous',215,720],
+    ['1748-07-02','17:47','06:13','full',0,720],
+    ['1749-08-06','06:51','19:16','waxing-crescent',0,76],
+  ];
+  for(const [date,rise,set,kind,startMinute,endMinute] of examples) {
+    const {aboveHorizon,visible,sunset,sunrise}=lunar.nightVisibility(day(date));
+    assert.equal(sunset.time,'18:00');
+    assert.equal(sunrise.day,sunset.day+1);
+    assert.equal(sunrise.time,'06:00');
+    assert.deepEqual(aboveHorizon.map(pass=>[pass.rise.time,pass.set.time]),[[rise,set]]);
+    assert.deepEqual(visible.map(span=>[span.kind,span.start.minutesAfterSunset,span.endExclusive.minutesAfterSunset]),
+      [[kind,startMinute,endMinute]]);
+  }
+});
+
+test('night visibility splits visible phases and leaves a dark Moon out of visible spans',()=>{
+  const beforeFull=lunar.nightVisibility(day('1748-04-03'));
+  assert.equal(beforeFull.rises[0].kind,'waxing-gibbous');
+  assert.equal(lunar.dateTime(beforeFull.visible.find(({kind})=>kind==='full').start),'1748-04-04 04:00');
+  const april=lunar.nightVisibility(day('1748-04-06'));
+  assert.deepEqual(april.visible.map(span=>[span.kind,lunar.dateTime(span.start),lunar.dateTime(span.endExclusive)]),[
+    ['full','1748-04-06 19:03','1748-04-06 20:00'],
+    ['waning-gibbous','1748-04-06 20:00','1748-04-07 06:00'],
+  ]);
+  const dark=lunar.nightVisibility(day('1749-08-05'));
+  assert.equal(dark.aboveHorizon.length,1);
+  assert.deepEqual(dark.visible,[]);
+  assert.deepEqual(dark.rises.map(rise=>[rise.kind,rise.time]),[['new','06:00']]);
+  const crescent=lunar.nightVisibility(day('1749-08-06'));
+  assert.deepEqual(crescent.rises.map(rise=>[rise.kind,rise.time]),[['new','06:51']]);
+  assert.equal(crescent.visible[0].kind,'waxing-crescent');
+  const belowHorizon=lunar.nightVisibility(day('1749-08-04'));
+  assert.deepEqual(belowHorizon.aboveHorizon,[]);
+  assert.deepEqual(belowHorizon.visible,[]);
+  assert.throws(()=>lunar.nightVisibility(peak+0.5),/whole civil day/);
+});
+
+test('new-Moon nights number wholly moonless evenings overlapping a dark phase',()=>{
+  const evening=day('1747-09-24');
+  assert.equal(lunar.nightVisibility(evening-1).newMoonNight,null);
+  const first=lunar.nightVisibility(evening);
+  assert.equal(first.firstNewMoonNight,true);
+  assert.equal(lunar.dateTime(first.aboveHorizon[0].rise),'1747-09-25 05:35');
+  assert.deepEqual([0,1,2,3].map(offset=>lunar.nightVisibility(evening+offset).newMoonNight),[1,2,3,null]);
+  assert.equal(lunar.nightVisibility(evening+1).firstNewMoonNight,false);
+
+  const moon={...data.moon,periodHours:61,fullWindowHours:29,newWindowHours:29};
+  const shortCycle=createLunarCalendar(backend,{...data,moon},calendar);
+  const opening=day('1747-01-05');
+  assert.ok(shortCycle.nightVisibility(opening-1).visible.length);
+  assert.equal(shortCycle.nightVisibility(opening-1).firstNewMoonNight,false);
+  assert.equal(shortCycle.nightVisibility(opening).firstNewMoonNight,true);
+});
+
+test('full rises are numbered within their phase, including rises before sunset',()=>{
+  const dates=['1748-04-04','1748-04-05','1748-04-06','1748-05-03'];
+  assert.deepEqual(dates.map(date=>lunar.nightVisibility(day(date)).rises[0].fullMoonriseNumber),[1,2,3,1]);
+});
+
 test('the December scepter vigil fits the extended ritual window from dawn to dawn',()=>{
   const dawn=day('1748-12-24')+0.25;
   const nextDawn=dawn+1;

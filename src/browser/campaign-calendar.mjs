@@ -1,8 +1,25 @@
 import {lunarPhaseNames} from '../lunar.mjs';
+import {describeMoonNight} from './calendar-moon.mjs';
+
+let nextDetailsId=0;
 
 export function campaignColor(id) {
   let hash=0;for(const letter of id)hash=(Math.imul(hash,31)+letter.charCodeAt(0))>>>0;
   return 'hsl('+hash%360+' 58% 50%)';
+}
+
+function nightTitle(civil,day) {
+  const evening=civil.dateAtDay(day);
+  const label=date=>civil.monthNames[date.month-1]+' '+date.day;
+  const dated=date=>label(date)+', '+date.year+' '+civil.id;
+  let morning;
+  try{morning=civil.dateAtDay(day+1);}catch(error){
+    if(!(error instanceof RangeError))throw error;
+    return 'Night of '+dated(evening);
+  }
+  if(evening.year!==morning.year)return 'Night of '+dated(evening)+' to '+dated(morning);
+  const range=label(evening)+'–'+(evening.month===morning.month?morning.day:label(morning));
+  return 'Night of '+range+', '+evening.year+' '+civil.id;
 }
 
 // Browsing is local view state. Only the normal plugin setting selects the
@@ -10,6 +27,8 @@ export function campaignColor(id) {
 export function mountCampaignCalendar(root,{loadCalendar,initialDate}) {
   const doc=root.ownerDocument;
   let state,data,disposed=false,sequence=0;
+  let selectedNight,tooltipTarget;
+  const moonNights=new Map();
   const el=(tag,cls,text,parent)=>{const node=doc.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;parent?.append(node);return node;};
   const button=(text,action,parent)=>{const node=el('button','',text,parent);node.type='button';node.dataset.calendarAction=action;return node;};
   const dot=(campaign,parent)=>{const node=el('span','tc-campaign-dot',null,parent);node.style.setProperty('--tc-dot',campaignColor(campaign.id));return node;};
@@ -27,14 +46,38 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate}) {
   el('span','','Show all campaigns',filter);
   const legend=el('div','tc-campaigns',null,root);legend.setAttribute('aria-label','Campaign current dates');
   const status=el('p','tc-status','Loading campaign dates…',root);status.setAttribute('aria-live','polite');
+  const moonLegend=el('div','tc-moon-legend',null,root);
+  moonLegend.hidden=true;
+  for(const [kind,label] of [['full','Full at moonrise'],['new','New-Moon night']]) {
+    const item=el('span','tc-moon-key',null,moonLegend);
+    el('span','tc-moon-marker',null,item).dataset.phase=kind;
+    el('span','',label,item);
+  }
+  const details=el('section','tc-moon-details',null,root);
+  details.id='tc-moon-details-'+ ++nextDetailsId;
+  details.hidden=true;
+  const detailsHeader=el('header','',null,details);
+  const detailsTitle=el('h3','',null,detailsHeader);
+  detailsTitle.id=details.id+'-title';
+  detailsTitle.tabIndex=-1;
+  details.setAttribute('aria-labelledby',detailsTitle.id);
+  button('Close','close-night',detailsHeader);
+  const watchList=el('dl','',null,details);
+  const markerDetail=el('p','tc-moon-marker-detail',null,details);
   const grid=el('table','tc-grid',null,root);
+  // Obsidian workspace leaves establish a containing block and clip fixed
+  // descendants. Keep the tooltip in this window's viewport instead.
+  const tooltip=el('div','taelgar-calendar-tooltip',null,doc.body);
+  tooltip.hidden=true;
+  tooltip.setAttribute('aria-hidden','true');
   const controls=[previousMonth,month,year,nextMonth,today];
   for(const control of controls)control.disabled=true;
 
-  function moonIcon(moon,date,parent) {
-    const icon=el('span','tc-moon-icon',null,parent),phase=moon.index/lunarPhaseNames.length;
-    const label=date+' · '+moon.name;
-    icon.title=label;icon.setAttribute('role','img');icon.setAttribute('aria-label',label);icon.tabIndex=0;
+  function moonIcon(name,parent) {
+    const icon=el('span','tc-moon-icon',name?null:'—',parent);
+    icon.setAttribute('aria-hidden','true');
+    if(!name)return;
+    const phase=lunarPhaseNames.indexOf(name)/lunarPhaseNames.length;
     const svg=doc.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');icon.append(svg);
     const shape=(tag,attributes)=>{const node=doc.createElementNS('http://www.w3.org/2000/svg',tag);for(const [key,value] of Object.entries(attributes))node.setAttribute(key,String(value));svg.append(node);};
     shape('circle',{cx:12,cy:12,r:9,class:'tc-moon-shadow'});
@@ -42,10 +85,56 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate}) {
     shape('path',{d:'M12 3 A9 9 0 0 '+outer+' 12 21 A'+Math.max(radius,0.00001).toFixed(5)+' 9 0 0 '+returning+' 12 3 Z',class:'tc-moon-light'});
     shape('circle',{cx:12,cy:12,r:9,class:'tc-moon-outline'});
   }
+  function hideTooltip() {
+    tooltipTarget=null;
+    tooltip.hidden=true;
+  }
+  function showTooltip(control) {
+    if(tooltipTarget===control)return;
+    const {forecast}=moonNights.get(control.dataset.nightDate);
+    tooltipTarget=control;
+    tooltip.textContent=[forecast.summary,...forecast.markers.map(({label})=>label)].join(' ');
+    tooltip.hidden=false;
+    const rect=control.getBoundingClientRect(),view=doc.defaultView;
+    const width=tooltip.offsetWidth??0,height=tooltip.offsetHeight??0;
+    const left=Math.max(8,Math.min(rect.left,(view?.innerWidth??800)-width-8));
+    const below=rect.bottom+6;
+    const top=below+height<=(view?.innerHeight??600)-8?below:Math.max(8,rect.top-height-6);
+    tooltip.style.left=left+'px';
+    tooltip.style.top=top+'px';
+  }
+  function showNight(date,focus=false) {
+    moonNights.get(selectedNight)?.control.setAttribute('aria-expanded','false');
+    selectedNight=date;
+    const night=moonNights.get(date);
+    details.hidden=!night;
+    if(!night)return;
+    const {forecast,control,day}=night;
+    control.setAttribute('aria-expanded','true');
+    detailsTitle.textContent=nightTitle(data.civil,day);
+    watchList.replaceChildren();
+    for(const {watch,text} of forecast.watches) {
+      el('dt','',watch,watchList);
+      el('dd','',text,watchList);
+    }
+    markerDetail.textContent=forecast.watches.length?forecast.markers.map(({label})=>label).join(' · '):forecast.summary;
+    markerDetail.hidden=!markerDetail.textContent;
+    if(focus)detailsTitle.focus();
+  }
   function jump(date){const parsed=data.civil.parseDate(date);state.year=parsed.year;state.month=parsed.month;render();}
   function render() {
     if(!data || disposed)return;
     const {civil,lunar}=data,model=civil.month(state.year,state.month);
+    const formatRise=rise=>{
+      try{return lunar.dateTime(rise);}catch(error){
+        if(!(error instanceof RangeError))throw error;
+        return rise.time;
+      }
+    };
+    const hasForecast=lunar.cycleDays>1;
+    moonLegend.hidden=!hasForecast;
+    hideTooltip();
+    moonNights.clear();
     const visible=data.campaigns.filter(campaign=>showAll.checked || campaign.mainCampaign && campaign.available);
     const campaigns=data.context?.kind==='custom'?[...visible,data.context]:visible;
     for(const option of month.options)option.selected=option.value===String(state.month);year.value=String(state.year);
@@ -58,7 +147,8 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate}) {
       control.title=campaign.available?'Show '+campaign.label+' current date · '+(campaign.kind==='custom'?'set in plugin settings':campaign.source):campaign.unavailableReason;
       control.setAttribute('aria-label',campaign.available?'Show '+campaign.label+' current date, '+campaign.date:campaign.label+': '+campaign.unavailableReason);
     }
-    grid.replaceChildren();grid.setAttribute('aria-label',civil.monthNames[state.month-1]+' '+state.year+' '+civil.id);
+    grid.replaceChildren();
+    el('caption','tc-grid-caption',civil.monthNames[state.month-1]+' '+state.year+' '+civil.id,grid);
     const headings=el('tr','tc-weekdays',null,el('thead','',null,grid));
     for(const name of civil.weekdays){const cell=el('th','',name.slice(0,3),headings);cell.scope='col';cell.title=name;}
     const body=el('tbody','',null,grid),first=model.start-model.offset,columns=civil.weekdays.length;
@@ -68,7 +158,22 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate}) {
         const day=first+week*columns+column,cell=el('td','tc-day',null,row);
         if(day<model.start || day>=model.endExclusive){cell.classList.add('tc-outside');continue;}
         const date=civil.dateString(day),head=el('div','tc-day-head',null,cell);cell.dataset.calendarDate=date;
-        el('span','tc-day-number',String(day-model.start+1),head);moonIcon(lunar.day(day),date,head);
+        el('span','tc-day-number',String(day-model.start+1),head);
+        const forecast=describeMoonNight(hasForecast?lunar.nightVisibility(day):null,formatRise);
+        const control=button('','night',head);
+        control.className='tc-night';
+        control.dataset.nightDate=date;
+        control.setAttribute('aria-controls',details.id);
+        control.setAttribute('aria-expanded','false');
+        // Obsidian treats aria-label as a hover tooltip. Keep the accessible
+        // button name in its content so the shared calendar tooltip shows once.
+        el('span','tc-night-label',[date,forecast.summary,...forecast.markers.map(({label})=>label)].join(' '),control);
+        moonIcon(forecast.phase,control);
+        for(const {kind} of forecast.markers) {
+          el('span','tc-moon-marker',null,control).dataset.phase=kind;
+        }
+        if(forecast.cue)el('div','tc-moon-cue',forecast.cue,cell);
+        moonNights.set(date,{control,forecast,day});
         if(date===data.context?.date)cell.classList.add('is-active-date');
         const markers=el('div','tc-date-dots',null,cell);
         for(const campaign of campaigns.filter(campaign=>campaign.available && campaign.date===date)) {
@@ -76,6 +181,7 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate}) {
         }
       }
     }
+    showNight(moonNights.has(selectedNight)?selectedNight:undefined);
   }
   async function refresh() {
     if(disposed)return;const ticket=++sequence;
@@ -95,6 +201,7 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate}) {
       if(disposed || ticket!==sequence)return;
       data=undefined;for(const control of controls)control.disabled=true;
       status.hidden=false;status.textContent='Campaign calendar unavailable. '+error.message;
+      moonLegend.hidden=true;hideTooltip();showNight();moonNights.clear();
       current.textContent='';legend.replaceChildren();grid.replaceChildren();
     }
   }
@@ -102,6 +209,13 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate}) {
     if(!data)return;
     const control=event.target.closest?.('[data-calendar-action]');if(!control || !root.contains(control))return;
     const action=control.dataset.calendarAction;
+    if(action==='night'){
+      hideTooltip();
+      if(selectedNight===control.dataset.nightDate)closeNight();
+      else showNight(control.dataset.nightDate,true);
+      return;
+    }
+    if(action==='close-night'){closeNight();return;}
     if(action==='today'){if(data.context)jump(data.context.date);return;}
     if(action==='campaign'){const id=control.dataset.calendarCampaign,campaign=id==='custom'?data.context:data.campaigns.find(c=>c.id===id);if(campaign?.available)jump(campaign.date);return;}
     if(action==='previous' || action==='next'){
@@ -117,6 +231,43 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate}) {
     if(target.dataset.calendarField==='month')state.month=Number(target.value);
     if(target.dataset.calendarField)render();
   };
+  function closeNight() {
+    const control=moonNights.get(selectedNight)?.control;
+    showNight();
+    control?.focus();
+    hideTooltip();
+  }
+  const preview=event=>{
+    const control=event.target.closest?.('.tc-night');
+    if(control && root.contains(control) && moonNights.has(control.dataset.nightDate))showTooltip(control);
+  };
+  const stopPreview=event=>{
+    if(tooltipTarget?.contains(event.target) && (!event.relatedTarget || !tooltipTarget.contains(event.relatedTarget)))hideTooltip();
+  };
+  const keydown=event=>{
+    if(event.key!=='Escape')return;
+    if(details.contains(event.target) && !details.hidden)closeNight();
+    else if(!tooltip.hidden)hideTooltip();
+    else return;
+    event.stopPropagation();
+  };
   root.addEventListener('click',click);root.addEventListener('change',change);
-  return {ready:refresh(),refresh,get state(){return state?{...state}:null;},dispose(){disposed=true;sequence++;data=undefined;root.removeEventListener('click',click);root.removeEventListener('change',change);}};
+  // Showing the details shifts the grid under a stationary pointer. Only
+  // actual pointer movement should open a different night's hover preview.
+  root.addEventListener('mousemove',preview);root.addEventListener('focusin',preview);
+  root.addEventListener('mouseout',stopPreview);root.addEventListener('focusout',stopPreview);
+  root.addEventListener('keydown',keydown);
+  doc.addEventListener('scroll',hideTooltip,true);
+  doc.defaultView?.addEventListener('blur',hideTooltip);
+  doc.defaultView?.addEventListener('resize',hideTooltip);
+  return {ready:refresh(),refresh,get state(){return state?{...state}:null;},dispose(){
+    disposed=true;sequence++;data=undefined;hideTooltip();tooltip.remove();showNight();moonNights.clear();
+    root.removeEventListener('click',click);root.removeEventListener('change',change);
+    root.removeEventListener('mousemove',preview);root.removeEventListener('focusin',preview);
+    root.removeEventListener('mouseout',stopPreview);root.removeEventListener('focusout',stopPreview);
+    root.removeEventListener('keydown',keydown);
+    doc.removeEventListener('scroll',hideTooltip,true);
+    doc.defaultView?.removeEventListener('blur',hideTooltip);
+    doc.defaultView?.removeEventListener('resize',hideTooltip);
+  }};
 }

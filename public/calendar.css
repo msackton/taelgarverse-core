@@ -16,6 +16,26 @@
 .taelgar-calendar .tc-day-head{display:flex;align-items:center;justify-content:space-between;gap:3px}.taelgar-calendar .tc-day-number{font-size:.85em}
 .taelgar-calendar .tc-date-dots{display:flex;flex-wrap:wrap;gap:6px;align-items:center;min-height:14px;margin-top:12px}
 .taelgar-calendar .tc-grid td.is-active-date{box-shadow:inset 0 0 0 2px var(--interactive-accent,#5e8a7c)}
-.taelgar-calendar .tc-moon-icon{display:inline-flex;width:24px;height:24px;flex-shrink:0;border-radius:50%}.taelgar-calendar .tc-moon-icon svg{width:100%;height:100%}
+.taelgar-calendar button.tc-night{position:relative;display:grid;place-items:center;width:24px;height:24px;min-width:0;padding:0;flex-shrink:0;border:0;border-radius:50%;background:transparent;box-shadow:none;color:var(--tc-muted)}
+.taelgar-calendar button.tc-night:is(:hover,[aria-expanded="true"]){background:var(--background-modifier-hover,#8883)}
+.taelgar-calendar button.tc-night:focus-visible{outline:2px solid var(--interactive-accent,#5e8a7c);outline-offset:2px}
+.taelgar-calendar :is(.tc-night-label,.tc-grid-caption){position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.taelgar-calendar .tc-moon-icon{display:grid;place-items:center;width:100%;height:100%;line-height:1}
+.taelgar-calendar .tc-moon-icon svg{width:100%;height:100%}
 .taelgar-calendar .tc-moon-shadow{fill:#303747}.taelgar-calendar .tc-moon-light{fill:#e9dfb4}.taelgar-calendar .tc-moon-outline{fill:none;stroke:#8c969f;stroke-width:.65}
-@media(max-width:650px){.taelgar-calendar{padding:12px}.taelgar-calendar .tc-grid td{height:66px;padding:4px}.taelgar-calendar .tc-moon-icon{width:18px;height:18px}.taelgar-calendar .tc-date-dots{gap:4px}.taelgar-calendar .tc-campaign-dot{width:9px;height:9px}}
+.taelgar-calendar .tc-moon-marker{display:inline-block;width:8px;height:8px;flex-shrink:0;border:1.5px solid var(--text-normal,#282c30);border-radius:50%;background:var(--background-primary,#fff)}
+.taelgar-calendar .tc-moon-marker[data-phase="full"]{background:var(--text-normal,#282c30)}
+.taelgar-calendar .tc-night .tc-moon-marker{position:absolute;right:0;bottom:0;box-shadow:0 0 0 1px var(--background-primary,#fff)}
+.taelgar-calendar .tc-night .tc-moon-marker + .tc-moon-marker{right:10px}
+.taelgar-calendar .tc-moon-legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:8px;font-size:.8em;color:var(--tc-muted)}
+.taelgar-calendar .tc-moon-key{display:inline-flex;align-items:center;gap:5px}
+.taelgar-calendar .tc-moon-cue{margin:4px 0 0;color:var(--tc-muted);font-size:.72em;line-height:1.2;overflow-wrap:anywhere}
+.taelgar-calendar .tc-moon-details{margin:0 0 12px;padding:12px;border:1px solid var(--tc-border);border-radius:6px;font-size:.9em}
+.taelgar-calendar .tc-moon-details header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.taelgar-calendar .tc-moon-details h3{margin:0;font-size:1em}
+.taelgar-calendar .tc-moon-details dl{display:grid;grid-template-columns:minmax(5em,auto) 1fr;gap:6px 12px;margin:8px 0 0}
+.taelgar-calendar .tc-moon-details dt{font-weight:600}.taelgar-calendar .tc-moon-details dd{margin:0}
+.taelgar-calendar .tc-moon-marker-detail{font-size:.9em;color:var(--tc-muted);margin:8px 0 0}
+.taelgar-calendar-tooltip{position:fixed;z-index:var(--layer-tooltip,1000);box-sizing:border-box;max-width:min(24em,calc(100vw - 16px));padding:7px 9px;border:1px solid var(--background-modifier-border,#d5dadd);border-radius:6px;background:var(--background-primary,#fff);color:var(--text-normal,#282c30);box-shadow:0 2px 8px #0002;font-size:.82em;pointer-events:none}
+.taelgar-calendar-tooltip[hidden],.taelgar-calendar :is(.tc-moon-legend,.tc-moon-details,.tc-moon-marker-detail)[hidden]{display:none}
+@media(max-width:650px){.taelgar-calendar{padding:12px}.taelgar-calendar .tc-grid td{height:66px;padding:4px}.taelgar-calendar button.tc-night{width:20px;height:22px}.taelgar-calendar .tc-moon-cue{font-size:.65em}.taelgar-calendar .tc-moon-details dl{grid-template-columns:6.5em 1fr}.taelgar-calendar .tc-date-dots{gap:4px;margin-top:6px}.taelgar-calendar .tc-campaign-dot{width:9px;height:9px}}

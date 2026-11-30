@@ -517,11 +517,24 @@ The website renders explicitly authored `taelgar-events` fences. Legacy
 
 In Obsidian, turn on **Settings → Taelgarverse →
 Enable campaign calendar**, choose **Active campaign**, then click the calendar icon in the left ribbon or run
-**Taelgarverse: Open campaign calendar**. This minimal
-view shows a colored dot on each campaign's current date and a moon icon on every
-day. The campaign legend jumps to that campaign's month. Browsing never changes
-the active campaign or a campaign's date. There are no event, holiday, or agenda
-layers in this build.
+**Taelgarverse: Open campaign calendar**. The view shows campaign date markers
+and the first visible moon phase from sunset to the following sunrise. A dash
+and **Dark** mean the night is moonless. Labels such as **First 1¼h** and **Last 8½h**
+describe when moonlight is available, to the nearest quarter hour. First
+counts forward from sunset and last counts back from sunrise.
+Hover over a moon icon or focus it with the
+keyboard for a summary. Select it for the dusk, midnight, and dawn watches.
+The details heading names both civil dates of the night.
+
+A filled dot marks a full Moon at moonrise on the civil date of the rise.
+A hollow dot marks an entirely moonless night that overlaps the dark phase,
+on the evening date of that night. The tooltip and watch details number the
+marked nights within each full or dark phase. The details give the civil date
+and reference time of any dark rise during the night. A first-night observance
+can begin at sunset on Night 1 even when the dark Moon rises the next morning.
+
+The campaign legend jumps to that campaign's month. Browsing never changes
+the active campaign or a campaign's date.
 
 The whole calendar is opt-in and disabled by default. Disabling it immediately
 closes its views, removes the ribbon icon, hides its command, stops its metadata
@@ -560,13 +573,26 @@ gets its own dot alongside the registered campaigns. It supplies the same date
 API used by CustomJS, headers, indexes, and interactions. Settings contain the date
 controls; the calendar opens from the ribbon or command palette.
 
-Edit `Background/Calendar Definitions.json` in the active vault to maintain the calendar. The `calendars` entries hold IDs, month lengths, calibration dates, and regnal successions. DR also defines its month names, weekday names, and weekday anchor here. The `moon` entry holds the lunar period, the start of one full moon, the durations of full and dark, and the daily icon sample hour. Editing this file refreshes the enabled calendar. See [adding calendars](architecture.md#calendar-date-backend) for the accepted definitions.
+Edit `Background/Calendar Definitions.json` in the active vault to maintain the calendar. The `calendars` entries hold IDs, month lengths, calibration dates, and regnal successions. DR also defines its month names, weekday names, and weekday anchor here. The `moon` entry holds the lunar period, the start of one full moon, the durations of full and dark, and the sample hour for the backend's single-day phase query. Editing this file refreshes the enabled calendar. See [adding calendars](architecture.md#calendar-date-backend) for the accepted definitions.
 
 DR has 365-day years and no leap days. Weekdays use Sunday, 1715-05-02 from
 Addermarch Session 03, corroborated by Saturday, 1749-04-18 in DuFr Session 95.
-The lunar cycle is **708 hours** (29½ days). Full and dark each last **64 hours**. Their midpoints are 354 hours apart. The vault anchors the start of fullness at DR 1748-07-01 16:00, placing its midpoint at midnight opening July 3. The icon samples the current phase at the configured hour, noon in this vault. For a specific instant use `lunar.phase(instant)`. `lunar.windows(from, to)` finds full and dark periods overlapping a half-open interval, and `lunar.crossings(from, to)` returns the principal phase midpoints and quarters.
+The lunar cycle is **708 hours** (29½ days). Full and dark each last **64 hours**. Their midpoints are 354 hours apart. The vault anchors the start of fullness at DR 1748-07-01 16:00, placing its midpoint at midnight opening July 3. For a specific instant use `lunar.phase(instant)`. `lunar.windows(from, to)` finds full and dark periods overlapping a half-open interval, and `lunar.crossings(from, to)` returns the principal phase midpoints and quarters.
 
 Rebirth begins at the second local sunset inside the first full phase whose midpoint follows the spring equinox. The feast falls on the next local civil day. The named rule in `lunarObservances` supplies the phase, the annual reference date (DR March 21), sunset ordinal, and day offset. The equinox reference uses midnight at the start of that date. On the equinox reference clock, sunset is 18:00. The disk can rise shortly after the vigil starts. Use `lunar.firstMoonrise(window, localOffsetHours)` when an event specifically depends on a geometric moonrise.
+
+Query the night by its DR evening date with `TaelgarverseCalendar.nightVisibility('1748-07-02')`.
+The reference night runs from sunset to the following sunrise. Each result
+gives those bounds, the geometric rise and set of any pass overlapping the
+night, and the visible phase spans clipped to the night. `newMoonNight` numbers
+entirely moonless nights overlapping a dark phase, with `firstNewMoonNight` true
+on Night 1. The `rises` field gives the moonrises on the specified civil date and
+the phase at each one. Full rises carry a `fullMoonriseNumber` within the phase.
+During the dark phase the Moon can be above the horizon without a visible span. Endpoints
+include the exact reference instant and its time rounded to a minute. Use
+`minutesAfterSunset` to place changes in the timeline's dusk, midnight, and
+dawn watches, which start at 0, 240, and 480 minutes after reference sunset.
+The query uses a level horizon and the equinox clock.
 
 The enabled Obsidian calendar exposes the named rules to scripts:
 

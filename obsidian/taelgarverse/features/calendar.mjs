@@ -51,6 +51,12 @@ export class CalendarFeature extends Component {
       getCampaignDates:()=>this.state?.contexts?.list().filter(context=>context.kind==='campaign')??[],
       resolveDate:value=>getCalendar().backend.resolveDate(value),
       convertDate:(value,target)=>getCalendar().backend.convertDate(value,target),
+      nightVisibility:date=>{
+        const {civil,lunar}=getCalendar();
+        const {start,precision}=civil.parseDate(date);
+        if(precision!=='day')throw new Error('Use a complete DR date for the night');
+        return {date:civil.dateString(start),...lunar.nightVisibility(start)};
+      },
       observanceInYear:(name,year,options)=>{
         const {civil,lunar}=getCalendar();
         const event=lunar.observanceInYear(name,year,options);
@@ -164,7 +170,7 @@ export class CalendarFeature extends Component {
   renderSettings(container,redisplay){
     new Setting(container).setName('Campaign calendar').setHeading();
     new Setting(container).setName('Enable campaign calendar')
-      .setDesc('Show campaign date dots and moon phases, and use the selected date for CustomJS queries, headers, and indexes. Applies immediately.')
+      .setDesc('Show campaign dates and the visible Moon, and use the selected date for CustomJS queries, headers, and indexes. Applies immediately.')
       .addToggle(toggle=>toggle.setValue(this.enabled).onChange(async value=>{await this.setEnabled(value);redisplay();}));
     if(!this.enabled)return;
     const active=new Setting(container).setName('Active campaign')
