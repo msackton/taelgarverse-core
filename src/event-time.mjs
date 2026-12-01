@@ -134,12 +134,16 @@ function nativeLabel(endpoint,{backend,definitions},style) {
   const date=backend.dateAtHour(ranges[0].startHour,calendar);
   if(!date)return calendar+' '+raw;
   const display=targetDefinition(definitions,calendar,style);
+  return dateLabel(date,calendar,precision,display,style);
+}
+
+// Exact dates in a chosen reckoning use one format regardless of the source reckoning.
+function dateLabel(date,calendar,precision,display,style) {
   if(calendar!=='DR')return formatCalendarDate(date,calendar,display,false)+hourLabel(date,precision);
   if(precision==='year')return 'DR '+date.year;
   const month=display.monthNames?.[date.month-1]??fallbackMonths[date.month-1];
-  if(precision==='month')return (style==='short'?month.slice(0,3):month)+' '+date.year;
-  const day=style?date.day:ordinal(date.day);
-  return (style==='short'?month.slice(0,3):month)+' '+day+', '+date.year+(style?' DR':'')+hourLabel(date,precision);
+  if(precision==='month')return month+' '+date.year;
+  return month+' '+(style?date.day:ordinal(date.day))+', '+date.year+(style?' DR':'')+hourLabel(date,precision);
 }
 
 function hourLabel(date,precision) {
@@ -155,9 +159,13 @@ export function formatEventTime(time,target,context,{style,format}={}) {
     if(target && target!==endpoint.calendar && projectionStatus(endpoint,target,backend)==='ok'){
       const display=targetDefinition(definitions,target,style);
       const {first,last}=backend.projectRange(endpoint.ranges[0],target);
-      const a=formatCalendarDate(first,target,display,false)+hourLabel(first,endpoint.precision);
-      const b=formatCalendarDate(last,target,display,false)+hourLabel(last,endpoint.precision);
-      text=a===b?a:'within '+a+' – '+b;
+      if(endpoint.precision==='day' || endpoint.precision==='hour'){
+        text=dateLabel(first,target,endpoint.precision,display,style);
+      }else{
+        const a=formatCalendarDate(first,target,display,false);
+        const b=formatCalendarDate(last,target,display,false);
+        text=a===b?a:'within '+a+' – '+b;
+      }
     }
     return withUncertainty(text,endpoint.uncertain);
   }

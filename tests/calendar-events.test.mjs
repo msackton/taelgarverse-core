@@ -228,3 +228,22 @@ test('a session layer and an explicitly authored observance keep independent ide
   assert.deepEqual(engine.forRange(...bounds).events.map(e=>e.title),['Opening rites']);
   assert.deepEqual(engine.forRange(...bounds,new Set(['dufr'])).events.map(e=>e.title),['Opening rites','The journey']);
 });
+
+test('a bare explicit once on a session follows its session filter, title and identity',()=>{
+  const registry={campaigns:{dufr:{name:'Dunmar'}}};
+  const common={tags:['session-note'],campaign:'dufr',descTitle:'The journey',sessionNumber:15};
+  const dr={DR:'1748-03-17'},cy={calendarEvents:[{once:{calendar:'CY',start:'5881-01-01'}}]};
+  let expected;
+  for(const encoding of [dr,cy,{...dr,...cy}]){
+    const engine=createCalendarEvents([{path:'Recap.md',metadata:{...common,...encoding}}],
+      {backend,definitions,civil,lunar,registry});
+    const bounds=[index('1748-03-17'),index('1748-03-18')];
+    assert.deepEqual(engine.forRange(...bounds).events,[]);
+    const events=engine.forRange(...bounds,new Set(['dufr'])).events;
+    const actual=events.map(e=>[e.key,e.kind,e.campaign,e.title,e.sessionNumber,e.start,e.end]);
+    if(expected)assert.deepEqual(actual,expected);else expected=actual;
+    const timeline=engine.queryHours([backend.resolveDate('1748')],{includeSessions:true});
+    assert.deepEqual(timeline.events.map(e=>e.key),events.map(e=>e.key));
+  }
+  assert.equal(expected.length,1);
+});

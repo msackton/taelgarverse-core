@@ -214,28 +214,33 @@ export function createCalendarEvents(notes,runtime) {
       start,end,startAt:entry.startAt?.label,endAt:entry.endAt?.label};
   }
 
-  function addShortcut(path,metadata,title) {
-    if(metadata.DR==null || metadata.DR==='' || /^unknown$/i.test(metadata.DR))return;
+  function noteDate(path,metadata,title,time) {
     const {type,campaign}=resolver.resolve(path,metadata);
     const isSession=type==='session-note';
-    if(isSession && !campaign)return;
+    const event={path,title,time,kind:isSession?'session':'event',type:'once',source:'shortcut',field:'DR',
+      key:JSON.stringify([path,isSession?'session':'once'])};
+    if(isSession){
+      event.campaign=campaign;
+      event.sessionNumber=sessionNumber(metadata.sessionNumber);
+      if(validText(metadata.descTitle))event.title=metadata.descTitle.trim();
+      if(campaign)sessionCampaigns.add(campaign);
+    }
+    return calendarPlacement(event,civil);
+  }
+
+  function addShortcut(path,metadata,title) {
+    if(metadata.DR==null || metadata.DR==='' || /^unknown$/i.test(metadata.DR))return;
     try{
       const time=resolveEventTime(backend,metadata.DR,metadata.DR_end,{calendar:'DR'});
-      const event={path,title,time,kind:isSession?'session':'event',type:'once',source:'shortcut',
-        key:JSON.stringify([path,'DR'])};
-      if(isSession){
-        event.campaign=campaign;
-        event.sessionNumber=sessionNumber(metadata.sessionNumber);
-        if(validText(metadata.descTitle))event.title=metadata.descTitle.trim();
-        sessionCampaigns.add(campaign);
-      }
-      dated.push(calendarPlacement(event,civil));
+      const shortcut=noteDate(path,metadata,title,time);
+      dated.push(shortcut);
+      return shortcut;
     }catch(error){report(path,'DR',error);}
   }
 
   for(const {path,metadata} of notes){
     const title=validText(metadata.name)?metadata.name:path.split('/').at(-1).replace(/\.md$/i,'');
-    addShortcut(path,metadata,title);
+    const shortcut=addShortcut(path,metadata,title);
     const raw=metadata.calendarEvents;
     if(raw===undefined)continue;
     if(!Array.isArray(raw)){report(path,'calendarEvents',new Error('calendarEvents must be a list'));continue;}
@@ -247,6 +252,22 @@ export function createCalendarEvents(notes,runtime) {
           const {start,end}=calendarPlacement(entry,civil);
           if(entry.time.exactDays)occurrence(entry,start,end);
           entry.start=start;entry.end=end;
+          const unadorned=Object.keys(value).every(field=>field==='once' || field==='kind');
+          if(unadorned && raw.length===1){
+            const primary=noteDate(path,metadata,title,entry.time);
+            if(!shortcut || sameEventTime(shortcut.time,entry.time)){
+              entry.primaryKey=primary.key;
+              if(primary.kind==='session'){
+                Object.assign(primary,{source:'explicit',field});
+                if(shortcut)Object.assign(shortcut,primary,{fields:['DR',field]});
+                else dated.push(primary);
+                continue;
+              }
+            }
+            if(primary.kind==='session' && shortcut){
+              report(path,field,new Error('Unnamed once differs from the session date; identify a separate event or reconcile the dates'));
+            }
+          }
         }
         else if(entry.type==='annual')occurrence(entry,0,entry.length-1);
         entries.push(entry);
@@ -273,8 +294,12 @@ export function createCalendarEvents(notes,runtime) {
           ancestors.add(entry);
           issue=anchorIssue(anchor,ancestors);
           ancestors.delete(entry);
-          if(!issue && anchor.type==='once' && !anchor.time.exactDays)
-            issue='Calendar event anchor '+entry.after+' needs a determinate end date';
+          if(!issue && anchor.type==='once'){
+            const end=anchor.time.last??anchor.time.first;
+            if(anchor.time.endState==='unknown' || !['day','hour'].includes(end.precision) ||
+                end.uncertain || end.ranges.length!==1)
+              issue='Calendar event anchor '+entry.after+' needs a determinate end date';
+          }
           if(!issue)entry.afterEvent=anchor;
         }
       }else{
@@ -357,13 +382,13 @@ export function createCalendarEvents(notes,runtime) {
     return !dependency || permitted(dependency,visible);
   }
 
-  function queryHours(ranges,{includeRecurring=false,includeShorthand=true,selectedSessions,
+  function queryHours(ranges,{includeRecurring=false,includeShorthand=true,includeSessions=false,selectedSessions,
       acceptSource=()=>true,visibleSource=()=>true}={}) {
     const byKey=new Map();
     const issues=diagnostics.filter(issue=>visibleSource(issue.path) && acceptSource(issue.path))
       .map(issue=>issue.path+' · '+issue.field+': '+issue.message);
     for(const event of includeShorthand?shortcuts:[]){
-      if(event.kind==='session' && !selectedSessions?.has(event.campaign))continue;
+      if(event.kind==='session' && !includeSessions && (!event.campaign || !selectedSessions?.has(event.campaign)))continue;
       if(acceptSource(event.path) && visibleSource(event.path) && eventTimeOverlaps(event.time,ranges))
         byKey.set(event.key,event);
     }
@@ -372,7 +397,8 @@ export function createCalendarEvents(notes,runtime) {
       if(entry.type==='once'){
         if(eventTimeOverlaps(entry.time,ranges)){
           const result={path:entry.path,title:entry.title,kind:entry.kind,type:'once',id:entry.id,
-            key:JSON.stringify([entry.path,entry.id??'once',null]),source:'explicit',time:entry.time,
+            key:entry.primaryKey??JSON.stringify([entry.path,entry.id??'once',null]),source:'explicit',
+            field:entry.field,time:entry.time,
             startAt:entry.startAt?.label,endAt:entry.endAt?.label};
           byKey.set(result.key,calendarPlacement(result,civil));
         }

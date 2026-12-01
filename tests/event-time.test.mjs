@@ -12,6 +12,16 @@ test('one-off dates compare across reckonings and retain their authoring precisi
   assert.ok(sameEventTime(day,time('CY 5881-01-01')));
   assert.ok(sameEventTime(day,time('1748/76','1748-03-17')));
   assert.equal(day.first.value,'1748-3-17');
+  for(const source of ['DR 1748-03-17','CY 5881-01-01','DN Nayan 191-02-23']){
+    for(const target of ['DR','CY','DN','SR']){
+      for(const style of [undefined,'short','long']){
+        assert.equal(formatEventTime(time(source),target,runtime,{style}),
+          formatEventTime(day,target,runtime,{style}));
+        assert.equal(formatEventTime(time(source+' 14:00'),target,runtime,{style}),
+          formatEventTime(time('DR 1748-03-17 14:00'),target,runtime,{style}));
+      }
+    }
+  }
   assert.equal(formatEventTime(day,'CY',runtime),'CY 5881-01-01');
   assert.equal(formatEventTime(time('CY 3902'),'DR',runtime),'CY 3902');
   assert.equal(eventProjectionStatus(time('CY 3902'),'DR',runtime),'unavailable');
