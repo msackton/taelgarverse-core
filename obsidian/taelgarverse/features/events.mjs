@@ -142,6 +142,13 @@ function literalFieldText(doc,value) {
 export class EventsFeature extends Component {
   constructor(plugin){super();this.plugin=plugin;}
   onload() {
+    const workspace=this.plugin.app.workspace;
+    if(workspace.on)this.registerEvent(workspace.on('taelgarverse:calendar-definitions-changed',()=>{
+      for(const {view} of workspace.getLeavesOfType('markdown')){
+        if(view.getMode?.()==='preview' && view.containerEl.querySelector('.taelgar-inline-date,[data-taelgar-inline-slot]'))
+          view.previewMode.rerender(true);
+      }
+    }));
     this.plugin.registerMarkdownPostProcessor(async element=>{
       if(!element.textContent.includes('::'))return;
       const walker=element.ownerDocument.createTreeWalker(element,4); // SHOW_TEXT
@@ -163,17 +170,20 @@ export class EventsFeature extends Component {
       if(!candidates.some(parts=>parts.some(part=>part.id)))return;
       // Obsidian starts later processors without awaiting this one. Dataview
       // can replace an entire paragraph while we load calendar definitions.
-      const context=await this.plugin.events.getCalendar();
+      // A broken definitions file leaves authored fields readable and the
+      // surrounding Markdown usable until the next registry update.
+      const context=await this.plugin.events.getCalendar().catch(()=>null);
       const slots=new Map([...element.querySelectorAll('[data-taelgar-inline-slot]')].map(span=>[span.dataset.taelgarInlineSlot,span]));
       for(const parts of candidates){
-        const rendered=inlineDateParts(parts.map(part=>part.text),context);
+        const rendered=context?inlineDateParts(parts.map(part=>part.text),context):undefined;
         for(const [i,{id}] of parts.entries()){
           const span=slots.get(id);
           if(!span)continue;
           delete span.dataset.taelgarInlineSlot;
-          if(rendered[i].some(piece=>piece.date)){
+          if(rendered?rendered[i].some(piece=>piece.date):/[A-Z]+(?:_end)?::/.test(parts[i].text)){
             span.className='taelgar-inline-date';
-            span.replaceChildren(literalFieldText(element.ownerDocument,rendered[i].map(piece=>piece.text).join('')));
+            const value=rendered?rendered[i].map(piece=>piece.text).join(''):parts[i].text;
+            span.replaceChildren(literalFieldText(element.ownerDocument,value));
           }
           else span.replaceWith(...span.childNodes); // Preserve ordinary Dataview fields.
         }

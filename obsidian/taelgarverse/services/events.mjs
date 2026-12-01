@@ -38,6 +38,7 @@ export class ObsidianEventService extends Component {
     }
     if(!changed && !calendarChanged)return;
     this.pending=null;
+    if(calendarChanged)this.app.workspace.trigger?.('taelgarverse:calendar-definitions-changed');
     clearTimeout(this.timer);
     if(this.listeners.size)this.timer=setTimeout(()=>{for(const listener of this.listeners)listener();},80);
   }

@@ -18,7 +18,7 @@ function host(extraFiles=[]) {
   const files=new Map([['History/A.md','- (DR:: 1740): First record.'],['History/B.md','- (DR:: 1740): Second record.'],
     ['History/_generated/Draft.md','- (DR:: 1740): Draft record.'],...extraFiles]);
   let calendarText=JSON.stringify(calendarData);
-  const counts=new Map(),handlers=new Map(),reloads=[];
+  const counts=new Map(),handlers=new Map(),reloads=[],workspaceListeners=new Map(),leaves=[];
   class Component {
     constructor(){this.children=[];this.cleanup=[];}
     addChild(child){this.children.push(child);child.ready=child.onload?.();return child;}
@@ -41,7 +41,11 @@ function host(extraFiles=[]) {
       return calendarText;
     }},
     cachedRead:async({path})=>{counts.set(path,(counts.get(path) || 0)+1);return files.get(path);}
-  },metadataCache:{getFirstLinkpathDest:target=>files.has(target)?{path:target}:null},workspace:{openLinkText(){}}};
+  },metadataCache:{getFirstLinkpathDest:target=>files.has(target)?{path:target}:null},workspace:{
+    openLinkText(){},getLeavesOfType:()=>leaves,
+    on(name,callback){workspaceListeners.set(name,callback);return ()=>workspaceListeners.delete(name);},
+    trigger(name){workspaceListeners.get(name)?.();}
+  }};
   const events=new module.exports.ObsidianEventService(app);
   events.onload();
   const snapshot={runtime:headerFixture({baseNotes:Object.fromEntries([...files.keys()].map(path=>[path,{}]))}).runtime,fallback:'1740-12-31'};
@@ -50,7 +54,7 @@ function host(extraFiles=[]) {
     registerMarkdownPostProcessor:callback=>{inline=callback;},
     registerMarkdownCodeBlockProcessor:(language,callback)=>processors.set(language,callback)});
   feature.onload();
-  return {files,counts,events,handlers,reloads,document,inline,setCalendar(data){calendarText=JSON.stringify(data);},render(source='yearStart: 1740',language='taelgar-events') {
+  return {files,counts,events,handlers,reloads,document,inline,leaves,setCalendar(data){calendarText=JSON.stringify(data);},render(source='yearStart: 1740',language='taelgar-events') {
     const el=document.createElement('div'),parent=new Component();
     const child=processors.get(language)(source,el,{sourcePath:'Timeline.md',addChild:child=>parent.addChild(child)});
     const render=child.render.bind(child);
@@ -128,6 +132,21 @@ test('reading view translates dates in prose and leaves source code alone',async
   await h.inline(element);
   assert.deepEqual([...element.querySelectorAll('p')].map(p=>p.textContent),
     ['(DR:: 1748){as=CY} through (DR:: 1749).','In DR 1748 she left on Apr 2, 1748 DR.']);
+});
+
+test('open reading views refresh inline dates when definitions change or recover',async t=>{
+  const h=host();t.after(()=>h.events.unload());
+  const containerEl=h.document.createElement('div');
+  let pending,redraws=0;
+  const raw='(DR:: 1748-03-17){as=CY}';
+  const redraw=()=>{containerEl.textContent=raw;pending=h.inline(containerEl);redraws++;};
+  h.leaves.push({view:{containerEl,getMode:()=>'preview',previewMode:{rerender:redraw}}});
+  redraw();await pending;assert.equal(containerEl.textContent,'CY 5881-01-01');
+  h.setCalendar({});h.handlers.get('modify')({path:calendarDefinitionsPath});
+  await pending;assert.equal(containerEl.textContent,raw);
+  h.setCalendar(calendarData);h.handlers.get('modify')({path:calendarDefinitionsPath});
+  await pending;assert.equal(containerEl.textContent,'CY 5881-01-01');
+  h.handlers.get('modify')({path:'History/A.md'});assert.equal(redraws,3);
 });
 
 test('reading view retains date source and ordinary fields during concurrent Dataview rendering',async t=>{
