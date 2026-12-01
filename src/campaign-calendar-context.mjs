@@ -6,7 +6,7 @@ export function calendarContext(notes,registry,selected='modern',customDate,civi
   const entries=notes.map(note=>({id:note.path,slug:note.path,note:{metadata:note.metadata}}));
   const store={entries,bySlug:new Map(entries.map(entry=>[entry.slug,entry]))};
   const contexts=new Contexts(store,registry,{default_date:'1750-01-01'},{
-    validateCalendarDate:civil?.validateFullDate,
+    calendarBackend:civil?.backend,validateCalendarDate:civil?.validateFullDate,
     compareCalendarDates:civil?(a,b)=>civil.parseDate(a).start-civil.parseDate(b).start:undefined,
   });
   if(selected!=='modern' && !contexts.byId.has(selected)) {

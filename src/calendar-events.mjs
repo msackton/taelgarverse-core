@@ -19,6 +19,20 @@ function fields(value,allowed,label) {
   return value;
 }
 
+// A sole unadorned one-off may represent the subject of a note or its session.
+export function primaryOnce(rules) {
+  if(!Array.isArray(rules) || rules.length!==1)return;
+  const [entry]=rules;
+  if(entry && (entry.kind===undefined || entry.kind==='event') &&
+      Object.keys(entry).every(key=>key==='once' || key==='kind'))return entry.once;
+}
+
+export function resolveOnceTime(backend,once) {
+  const {calendar,start,end}=fields(once,['calendar','start','end'],'once');
+  if(!validText(calendar))throw new Error('Use a registered calendar ID for once');
+  return resolveEventTime(backend,start,end,{calendar});
+}
+
 function time(value) {
   if(value===undefined)return null;
   if(!validText(value))throw new Error('Use sunrise, sunset, a watch name, or HH:MM for event times');
@@ -173,9 +187,7 @@ export function createCalendarEvents(notes,runtime) {
     const entry={id,title:name.trim(),kind,type,startAt:time(raw.startAt),endAt:time(raw.endAt)};
     if(kind==='solar' && type!=='annual')throw new Error('Solar events use one annual date');
     if(type==='once'){
-      const {calendar,start,end}=fields(raw.once,['calendar','start','end'],'once');
-      if(!validText(calendar))throw new Error('Use a registered calendar ID for once');
-      entry.time=resolveEventTime(backend,start,end,{calendar});
+      entry.time=resolveOnceTime(backend,raw.once);
     }else if(type==='annual'){
       const {calendar,start,end=start}=fields(raw.annual,['calendar','start','end'],'annual');
       entry.anchor=annualDate(calendar,start);
@@ -252,8 +264,7 @@ export function createCalendarEvents(notes,runtime) {
           const {start,end}=calendarPlacement(entry,civil);
           if(entry.time.exactDays)occurrence(entry,start,end);
           entry.start=start;entry.end=end;
-          const unadorned=Object.keys(value).every(field=>field==='once' || field==='kind');
-          if(unadorned && raw.length===1){
+          if(primaryOnce(raw)){
             const primary=noteDate(path,metadata,title,entry.time);
             if(!shortcut || sameEventTime(shortcut.time,entry.time)){
               entry.primaryKey=primary.key;

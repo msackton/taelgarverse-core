@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Contexts} from '../src/contexts.mjs';
 import {calendarContext} from '../src/campaign-calendar-context.mjs';
 import {createCampaignCalendar,calendarSourcePath} from '../src/campaign-calendar.mjs';
 import {createCalendarBackend} from '../src/calendar-engine.mjs';
@@ -28,6 +29,33 @@ test('the calendar uses website session ranking, aliases and latest session end 
   const missing=calendarContext([...notes,session('Campaigns/A/Undated.md',{realWorldDate:'2028-01-01',DR:null})],registry,'alpha');
   assert.equal(missing.context,undefined);assert.match(missing.error,/no full DR date/);
   assert.ok(missing.contexts.byId.has('beta'),'settings remain usable when a campaign has no date');
+});
+
+test('campaign and Modern clocks follow the session span in either calendar encoding',()=>{
+  const path='Campaigns/A/Played.md';
+  const explicit=(start,end)=>({calendarEvents:[{once:{calendar:'CY',start,end}}]});
+  function check(fields,expected) {
+    const notes=[session('Campaigns/A/Older.md',{sessionNumber:1,DR:'1751-04-01'}),
+      session(path,{sessionNumber:2,DR:undefined,...fields})];
+    const entries=notes.map(({path:id,metadata})=>({id,note:{metadata}}));
+    const website=Contexts.forWebsite({entries},registry,{default_date:'1750-01-01'},backend);
+    const calendar=calendarContext(notes,registry,'a',undefined,civil);
+    for(const contexts of [website,calendar.contexts]){
+      const preset=contexts.byId.get('alpha');
+      assert.deepEqual([preset.source,preset.date,preset.available],[path,expected,!!expected]);
+      assert.equal(contexts.resolve('modern').date,expected??'1750-01-01');
+    }
+  }
+  const shorthand={DR:'1748-03-17',DR_end:'1748-03-19'};
+  const once=explicit('5881-01-01','5881-01-03');
+  for(const fields of [shorthand,once,{...shorthand,...once}])check(fields,'1748-03-19');
+  check(explicit('5881-01-01','5881-02'),'1748-03-17');
+  check(explicit('5881-01','5881-01-03'),'1748-03-19');
+  check(explicit('5881-01-01',''),'1748-03-17');
+  check(explicit(5881,''),null);
+  check(explicit('3902-01-01'),null);
+  check({calendarEvents:[{...once.calendarEvents[0],name:'Separate event'}]},null);
+  check({calendarEvents:[{...once.calendarEvents[0],startAt:'sunrise'}]},null);
 });
 
 test('DR dates round-trip across month and year boundaries without leap days',()=>{

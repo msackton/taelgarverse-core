@@ -1,5 +1,7 @@
 import {RenderError, validateDate} from './common.mjs';
 import {noteCampaignResolver} from './campaign-ownership.mjs';
+import {primaryOnce,resolveOnceTime} from './calendar-events.mjs';
+import {eventCalendarRuntime,resolveEventTime} from './event-time.mjs';
 
 const normalize = value => String(value ?? '').trim().toLowerCase();
 const asList = value => Array.isArray(value) ? value : value ? [value] : [];
@@ -7,15 +9,32 @@ function fullDate(value, validateCalendarDate) {
   const date = String(value ?? '');
   try { return validateCalendarDate(date); } catch { return null; }
 }
-function sessionDate(entry, validateCalendarDate) {
-  return fullDate(entry.note.metadata.DR_end,validateCalendarDate) || fullDate(entry.note.metadata.DR,validateCalendarDate);
+function sessionDate(metadata, backend, validate) {
+  const {DR,DR_end}=metadata;
+  const once=primaryOnce(metadata.calendarEvents);
+  try{
+    let time;
+    if(DR!=null && !/^(?:unknown)?$/i.test(String(DR).trim())){
+      time=resolveEventTime(backend,DR,DR_end,{calendar:'DR'});
+    }else if(once){
+      time=resolveOnceTime(backend,once);
+    }
+    for(const endpoint of [time?.last,time?.first]){
+      if(!endpoint || endpoint.uncertain || endpoint.ranges.length!==1 ||
+          !['day','hour'].includes(endpoint.precision))continue;
+      const day=backend.dateAtHour(endpoint.ranges[0].startHour,'DR');
+      if(day){
+        const date=String(day.year).padStart(4,'0')+'-'+String(day.month).padStart(2,'0')+'-'+String(day.day).padStart(2,'0');
+        const valid=fullDate(date,validate);
+        if(valid)return valid;
+      }
+    }
+  }catch{
+    // An independent valid legacy endpoint still supplies its original context.
+  }
+  return fullDate(DR_end,validate) || fullDate(DR,validate);
 }
-function sessionRank(entry, validateCalendarDate) {
-  const metadata = entry.note.metadata;
-  return [String(metadata.realWorldDate ?? ''), Number(metadata.sessionNumber) || 0, sessionDate(entry,validateCalendarDate) || '', entry.id];
-}
-function compareSessions(a,b,validateCalendarDate,compareCalendarDates) {
-  const left = sessionRank(a,validateCalendarDate), right = sessionRank(b,validateCalendarDate);
+function compareRanks(left,right,compareCalendarDates) {
   for (let i = 0; i < left.length; i++) {
     if (i === 2 && left[i] && right[i]) {
       const order = compareCalendarDates(left[i],right[i]);
@@ -27,12 +46,12 @@ function compareSessions(a,b,validateCalendarDate,compareCalendarDates) {
   return 0;
 }
 export class Contexts {
-  static forWebsite(store, registry, settings) {
-    return new Contexts(store,registry,settings,{website:true});
+  static forWebsite(store, registry, settings, calendarBackend=store.calendar?.backend) {
+    return new Contexts(store,registry,settings,{website:true,calendarBackend});
   }
 
   constructor(store, registry, settings, {website=false,validateCalendarDate=validateDate,
-    compareCalendarDates=(a,b)=>a.localeCompare(b)} = {}) {
+    compareCalendarDates=(a,b)=>a.localeCompare(b),calendarBackend=store.calendar?.backend??eventCalendarRuntime().backend} = {}) {
     this.settings = settings;
     this.validateCalendarDate = validateCalendarDate;
     this.warnings = [];
@@ -51,16 +70,14 @@ export class Contexts {
       if (!entry.note) continue;
       const {type,campaign:code} = resolver.resolve(entry.id,entry.note.metadata);
       if (type !== 'session-note' || !campaigns.has(code)) continue;
-      const list = sessions.get(code) || [];
-      list.push(entry); sessions.set(code,list);
+      const metadata=entry.note.metadata,date=sessionDate(metadata,calendarBackend,validateCalendarDate);
+      const rank=[String(metadata.realWorldDate ?? ''),Number(metadata.sessionNumber) || 0,date || '',entry.id];
+      const previous=sessions.get(code);
+      if(!previous || compareRanks(previous.rank,rank,compareCalendarDates)<=0)sessions.set(code,{date,source:entry.id,rank});
     }
-    const latest = code => {
-      const candidates = [...(sessions.get(code) || [])].sort((a,b)=>compareSessions(a,b,validateCalendarDate,compareCalendarDates));
-      const entry = candidates.at(-1);
-      return entry ? {date:sessionDate(entry,validateCalendarDate),source:entry.id} : {date:null,source:null};
-    };
     for (const campaign of campaigns.values()) {
-      const state = latest(campaign.code);
+      const {date=null,source=null}=sessions.get(campaign.code)??{};
+      const state={date,source};
       this.byId.set(campaign.slug,{
         id:campaign.slug,label:campaign.name,kind:'campaign',campaigns:[campaign.code],...state,
         dateSource:'latest-session',available:!!state.date,
