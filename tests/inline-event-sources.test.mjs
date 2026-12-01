@@ -110,7 +110,8 @@ test('prose diagnostics preserve malformed ranges and independent dates remain t
   ].join('\n'));
   assert.deepEqual(record.rows,[]);
   assert.deepEqual(record.diagnostics.map(({line,code,value})=>[line,code,value]),[
-    [4,'duplicate-start',pair],[8,'duplicate-start',pair],[11,'unknown-calendar','(ZZ:: 48)']]);
+    [3,'duplicate-start',pair],[4,'duplicate-start',pair],[8,'duplicate-start',pair],[11,'unknown-calendar','(ZZ:: 48)']]);
+  assert.deepEqual(record.diagnostics.map(issue=>issue.section),['Session header',undefined,undefined,undefined]);
   assert.deepEqual(record.diagnostics.at(-1).when,[{campaign:'none'}]);
   assert.equal(extract('> [!info] Elsewhere\n> *In Taelgar: '+pair+'*').diagnostics[0].line,2);
   const marked=extract('The vigil lasted from **(DR:: 1748)** through _(DR:: 1749)_.\n\n(DR:: 1748) to `another record` (DR:: 1749).');

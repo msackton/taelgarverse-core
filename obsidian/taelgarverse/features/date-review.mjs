@@ -64,7 +64,7 @@ export class DateReviewChild extends MarkdownRenderChild {
           if(file)void workspace.getLeaf(event.ctrlKey||event.metaKey?'tab':false)
             .openFile(file,issue.line?{state:{mode:'source'},eState:{line:issue.line-1}}:{});
         });
-        append(tr,'td',issue.message);
+        append(tr,'td',issue.section?issue.section+' · '+issue.message:issue.message);
         append(tr,'td',issue.value??issue.field??'');
       }
     } catch(error) {

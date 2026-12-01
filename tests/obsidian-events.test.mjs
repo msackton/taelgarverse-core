@@ -102,11 +102,12 @@ test('Obsidian timelines show the selected calendar and preserve uncertain dates
 
 test('date review follows the parser and clears after source corrections',async t=>{
   const path='History/Problems.md';
-  const h=host([[path,'- (DR:: 1740-01-02) - (DR:: 1740-01-04): Wrong range.\n- (ZZ:: 42): Unknown reckoning.']]);
+  const h=host([[path,'- (DR:: 1740-01-02) - (DR:: 1740-01-04): Wrong range.\n- (ZZ:: 42): Unknown reckoning.\n\n> [!info] The company\n> *Featuring: the travelers*\n> *In Taelgar: (DR:: 1748) to (DR:: 1749)*']]);
   const review=h.render('','taelgar-date-review'),timeline=h.render();
   t.after(()=>{review.parent.unload();timeline.parent.unload();h.events.unload();});
   await Promise.all([review.child.ready,timeline.child.ready]);
-  assert.equal(review.el.querySelectorAll('tbody tr').length,2);
+  assert.equal(review.el.querySelectorAll('tbody tr').length,3);
+  assert.match(review.el.textContent,/line 6.*Session header.*Multiple inline start dates/);
   assert.match(review.el.textContent,/line 1/);assert.match(review.el.textContent,/line 2/);
   assert.doesNotMatch(timeline.el.textContent,/Wrong range|Unknown reckoning/);
   h.files.set(path,'- (DR:: 1740-01-02) - (DR_end:: 1740-01-04): Corrected range.');

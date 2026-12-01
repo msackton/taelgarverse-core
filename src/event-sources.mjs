@@ -107,13 +107,13 @@ function extractInlineRows(body,path,rows,report,lineOffset,context) {
   try{filterComments(body,{date:'9999-12-31',source:path,lineOffset,spans});}
   catch(error){report(error.reason??error.message,{code:'invalid-markup',line:Number(/:(\d+):/.exec(error.message)?.[1])||lineOffset+1});return;}
   const mask=scanHeaderCallouts(body).map(({start,end})=>[start,end]);
-  // Older generated session headers put the in-world dateline inside an
-  // info callout. Mask that generated line, leaving authored callout text.
+  // A legacy session dateline lives in the Markdown itself. Review its
+  // source separately from the session's frontmatter timeline occurrence.
+  const sessionDatelines=new Set();
   for(const block of body.matchAll(/^ {0,3}>[ \t]*\[!info\][^\n]*(?:\n {0,3}>[^\n]*)*/gim)) {
     if(!/^ {0,3}>[ \t]*[*_](?:Featuring|On Earth):/im.test(block[0]))continue;
     for(const line of block[0].matchAll(/^ {0,3}>[ \t]*[*_]In Taelgar:[^\n]+[*_][ \t]*\r?$/gim)) {
-      const start=block.index+line.index;
-      mask.push([start,start+line[0].length]);
+      sessionDatelines.add(block.index+line.index);
     }
   }
   const conditions=[];
@@ -142,7 +142,8 @@ function extractInlineRows(body,path,rows,report,lineOffset,context) {
             const sourceLine=token.map[0]+text.slice(0,field.start).split('\n').length-1;
             const when=conditions.filter(span=>span.start<offsets[sourceLine+1] && span.end>offsets[sourceLine]).map(span=>span.condition);
             report(issue.message,{line:lineOffset+sourceLine+1,code:field.errorCode??'invalid-inline-date',field:'inline',
-              value:text.slice(field.start,field.end),...(when.length?{when}:{})});
+              value:text.slice(field.start,field.end),...(sessionDatelines.has(offsets[sourceLine])?{section:'Session header'}:{}),
+              ...(when.length?{when}:{})});
           }
         }
       }
