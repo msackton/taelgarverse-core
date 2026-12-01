@@ -14,6 +14,24 @@ const annual=(calendar,start,end)=>({annual:{calendar,start,end}});
 const anchor=(id,start)=>event(id,{id,kind:'solar',...annual('DR',start)});
 const dates=events=>events.map(({title,start,end})=>[title,civil.dateString(start),civil.dateString(end)]);
 
+test('session filters use campaign identities and complete in-world date ranges',()=>{
+  const registry={campaigns:{dufr:{name:'Dunmari Frontier',campaignRoot:'Campaigns/Dunmar'}}};
+  const session=(path,metadata)=>({path,metadata:{tags:['session-note'],realWorldDate:'2022-03-25',...metadata}});
+  const single=session('Single.md',{campaign:'Dunmari Frontier',DR:'1748-07-23',sessionNumber:'43.5',name:'A short session'});
+  const travel=session('Campaigns/Dunmar/Travel.md',{DR:'1748-07-21',DR_end:'1748-08-01'});
+  const compiled=createCalendarEvents([single,travel,
+    session('Unknown.md',{DR:'1748-07-23',campaign:'unregistered'}),
+    ...[{DR:'1748-07'}, {DR:'1748-07-22',DR_end:'1748-08'}, {DR:'1748-07-24',DR_end:'1748-07-18'},
+      {DR_end:'1748-07-23'}, {}].map((fields,i)=>session('Undated'+i+'.md',{campaign:'dufr',...fields})),
+  ],{backend,definitions,civil,lunar,registry});
+  assert.deepEqual([...compiled.sessionCampaigns],['dufr']);
+  const range=[index('1700-01-01'),index('2023-01-01')];
+  assert.deepEqual(compiled.forRange(...range).events,[]);
+  const {events}=compiled.forRange(...range,new Set(['dufr']));
+  assert.deepEqual(dates(events),[['Travel','1748-07-21','1748-08-01'],['A short session','1748-07-23','1748-07-23']]);
+  assert.equal(events[1].sessionNumber,'43.5');
+});
+
 test('annual dates follow their own year, including ordinals and year-spanning ranges',()=>{
   const events=compile([
     event('Year end',annual('DR','YR-12-31','YR/2')),

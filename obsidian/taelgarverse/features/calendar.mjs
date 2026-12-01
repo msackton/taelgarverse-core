@@ -147,11 +147,11 @@ export class CalendarFeature extends Component {
       const campaign=this.state.registry.campaigns[context.id];
       return {...context,mainCampaign:campaign?.campaignType==='full' && campaign.mainContinuity===true};
     });
-    const {error,civil,lunar,dateLabels,notes,backend,definitions}=this.state;
+    const {error,civil,lunar,dateLabels,notes,backend,definitions,registry}=this.state;
     const context=this.api.getContext();
     const campaignId=context?.id??this.plugin.settings.calendarCampaign??'modern';
     const displayCalendar=this.plugin.settings.campaignDisplayCalendars?.[campaignId]??'';
-    const events=this.state.events??=createCalendarEvents(notes,{backend,definitions,civil,lunar});
+    const events=this.state.events??=createCalendarEvents(notes,{backend,definitions,civil,lunar,registry});
     return {context,campaigns,error,civil,lunar,dateLabels,campaignId,displayCalendar,events};
   }
   async setCampaignCalendar(campaign,calendar,sourceView){

@@ -97,8 +97,9 @@ function selectPhase(lunar,anchor,{phase,compareAt,phaseNumber}) {
   return lunar.windows(midpoint,midpoint+1/hoursPerDay).find(window=>window.kind===phase);
 }
 
-export function createCalendarEvents(notes,{backend,definitions,civil,lunar}) {
-  const dated=calendarEvents(notes,civil);
+export function createCalendarEvents(notes,{backend,definitions,civil,lunar,registry}) {
+  const dated=calendarEvents(notes,civil,registry);
+  const sessionCampaigns=new Set(dated.filter(event=>event.kind==='session').map(event=>event.campaign));
   const issues=[];
   const entries=[];
   const years=new Map();
@@ -248,7 +249,7 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar}) {
     return !issue;
   });
   const explicitSpans=new Set(explicit.filter(entry=>entry.type==='once').map(({path,start,end})=>JSON.stringify([path,start,end])));
-  const shortcuts=dated.filter(({path,start,end})=>!explicitSpans.has(JSON.stringify([path,start,end])));
+  const shortcuts=dated.filter(({kind,path,start,end})=>kind==='session' || !explicitSpans.has(JSON.stringify([path,start,end])));
 
   function entryEvents(entry,from,to,diagnostics) {
     const events=[];
@@ -294,8 +295,9 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar}) {
     return events;
   }
 
-  function forRange(from,to) {
-    const events=shortcuts.filter(event=>event.start<to && event.end>=from);
+  function forRange(from,to,selectedSessions) {
+    const events=shortcuts.filter(event=>event.start<to && event.end>=from &&
+      (event.kind!=='session' || selectedSessions?.has(event.campaign)));
     const diagnostics=[...issues];
     for(const entry of explicit){
       for(const event of entryEvents(entry,from,to,diagnostics))events.push(event);
@@ -303,5 +305,5 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar}) {
     events.sort((a,b)=>a.start-b.start || a.title.localeCompare(b.title) || a.path.localeCompare(b.path));
     return {events,issues:[...new Set(diagnostics)]};
   }
-  return {forRange};
+  return {forRange,sessionCampaigns};
 }

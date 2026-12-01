@@ -543,6 +543,15 @@ Longer events get ticks on their first and last days, labeled **Begins** and
 **Ends** in the day panel. On the days in between, expand **Ongoing** to see
 them. Select an event title to open its note.
 
+Expand **Sessions** and check a campaign to show its session titles on the
+month grid. Each open view starts with sessions hidden and remembers its
+selection as you browse or refresh it. The filter lists registered campaigns
+with dated session notes. Each `session-note` uses its complete in-world `DR`
+date and includes every day through `DR_end`. A start date alone marks one
+day. The grid uses `descTitle` when available, then the note name or filename.
+Select a day to see each session's title, campaign, and number when supplied.
+Each title opens its own source note, including on days shared by several sessions.
+
 A filled dot marks a full Moon at moonrise on the civil date of the rise.
 A hollow dot marks an entirely moonless night that overlaps the dark phase,
 on the evening date of that night. The tooltip and watch details number the

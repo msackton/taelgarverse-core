@@ -203,6 +203,81 @@ test('an open Obsidian calendar and its conversion API follow vault definition c
   }finally{view.onClose();h.dispose();}
 });
 
+test('Dunmar sessions link to their notes on all five days, including the July 23 overlap',async()=>{
+  const h=host(),dom=imageDOM(),root=dom.document.createElement('div');
+  dom.document.body.append(root);
+  const folder='Campaigns/Dunmari Frontier Campaign';
+  const campaignName='Dunmari Frontier Campaign';
+  const indexPath='Campaigns/_Index/Dunmari Frontier Index.md';
+  h.indexed.index.dufr=indexPath;
+  h.indexed.files.set(indexPath,{path:indexPath,metadata:{name:campaignName,campaignDirectory:folder}});
+  const note=(number,title,start,end)=>({
+    path:folder+'/Session Notes/Session '+number+' (DuFr).md',
+    metadata:{tags:['session-note'],campaign:'dufr',sessionNumber:number,descTitle:title,
+      name:'Dunmari Frontier - Session '+number,DR:start,DR_end:end},
+  });
+  const ambush=note(43,'Ambushes and Alliances','1748-07-19','1748-07-23');
+  const charm=note(44,'Charm and Conflict','1748-07-23','1748-07-23');
+  const onward=note(45,'Onward to Darba','1748-07-23','1748-08-08');
+  h.files.push(ambush,charm,onward);
+  const opened=[];
+  h.plugin.app.workspace.openLinkText=path=>opened.push(path);
+  const view=h.views.get('taelgar-campaign-calendar')({contentEl:root});
+  const day=date=>root.querySelector('[data-night-date="'+date+'"]');
+  const titles=date=>[...day(date).querySelectorAll('.tc-session-title')].map(label=>label.textContent);
+  const toggle=(campaign,checked)=>{
+    const checkbox=root.querySelector('.tc-session-options input[value="'+campaign+'"]');
+    checkbox.checked=checked;
+    dom.event(checkbox,'change');
+  };
+  const links=()=>[...root.querySelectorAll('.tc-dated-events a')];
+  try{
+    await h.feature.refresh();
+    await view.onOpen();
+    assert.equal(root.querySelector('.tc-session-filter summary').textContent,'Sessions');
+    assert.deepEqual(titles('1748-07-23'),[]);
+    assert.deepEqual(links(),[]);
+    toggle('dufr',true);
+    assert.deepEqual(titles('1748-07-18'),[]);
+    for(const number of [19,20,21,22,23]) {
+      const date='1748-07-'+number;
+      const sessions=number===23?[ambush,charm,onward]:[ambush];
+      assert.deepEqual(titles(date),sessions.map(session=>session.metadata.descTitle));
+      dom.click(day(date).querySelector('.tc-session-title'));
+      for(const session of sessions) {
+        const link=links().find(link=>link.textContent===session.metadata.descTitle);
+        assert.equal(link.parentNode.querySelector('.tc-event-span').textContent,
+          campaignName+' · Session '+session.metadata.sessionNumber);
+        dom.click(link);
+        assert.equal(opened.at(-1),session.path);
+      }
+    }
+    assert.deepEqual(titles('1748-07-24'),['Onward to Darba']);
+    toggle('a',true);
+    assert.equal(titles('1748-07-23').length,4);
+    toggle('a',false);
+    dom.click(root.querySelector('[data-calendar-action="next"]'));
+    await h.feature.refresh();
+    await view.calendar.refresh();
+    assert.equal(root.querySelector('.tc-session-options input[value="dufr"]').checked,true);
+    for(const date of ['1748-08-01','1748-08-08']) {
+      assert.deepEqual(titles(date),['Onward to Darba']);
+      dom.click(day(date));
+      dom.click(links()[0]);
+      assert.equal(opened.at(-1),onward.path);
+    }
+    assert.deepEqual(titles('1748-08-09'),[]);
+    dom.click(root.querySelector('[data-calendar-action="previous"]'));
+    dom.click(day('1748-07-23'));
+    toggle('dufr',false);
+    assert.equal(root.querySelector('.tc-session-title'),null);
+    assert.deepEqual(links(),[]);
+    assert.equal(h.feature.api.getContext().id,'a');
+    assert.equal(h.feature.api.getCurrentDate(),'1748-07-23');
+    assert.equal(h.saves,0);
+  }finally{view.onClose();h.dispose();}
+});
+
 test('the day panel reads event ranges from frontmatter and saves the second calendar per campaign',async()=>{
   const h=host(),dom=imageDOM(),root=dom.document.createElement('div');
   dom.document.body.append(root);

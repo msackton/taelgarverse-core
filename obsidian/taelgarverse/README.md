@@ -99,6 +99,10 @@ game, including disabled cards for unavailable dates. This checkbox changes only
 the open view and starts unchecked in a new view; active-campaign settings and
 query dates remain available for all campaigns.
 
+Expand **Sessions** and check one or more campaigns to see their session
+titles on every day they cover. Select a day and click a title to open the
+session note. These checkboxes apply to the open view.
+
 To set a date manually, choose **Custom** as the active campaign, enter a DR date
 as **YYYY-MM-DD** or **year/day-of-year** in **Custom date**, and click **Set date**. Custom starts at the
 current date on first selection and remembers its date across campaign changes
