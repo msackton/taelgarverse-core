@@ -26,7 +26,7 @@ export async function buildObsidian(output=path.join(root,'dist/obsidian/taelgar
   const headerTool=await buildHeaderTool();
   await fs.writeFile(path.join(output,'header-tool.cjs'),headerTool,'utf8');
   await build({absWorkingDir:root,entryPoints:['obsidian/taelgarverse/main.mjs'],outfile:path.join(output,'main.js'),
-    bundle:true,platform:'node',format:'cjs',target:'es2022',external:['obsidian','@codemirror/view','@codemirror/state'],legalComments:'inline',
+    bundle:true,platform:'node',format:'cjs',target:'es2022',external:['obsidian','@codemirror/view','@codemirror/state','@codemirror/language'],legalComments:'inline',
     define:{__TAELGAR_MAP_EXPORTER__:JSON.stringify(await readMapExporterBundle()),__TAELGAR_HEADER_TOOL__:JSON.stringify(headerTool)},
     footer:{js:'module.exports = module.exports.default;'},logLevel:'silent'});
   let leaflet=await fs.readFile(path.join(root,'node_modules/leaflet/dist/leaflet.css'),'utf8');

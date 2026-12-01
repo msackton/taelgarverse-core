@@ -15,7 +15,7 @@ const require=createRequire(import.meta.url);
 await fs.mkdir(path.join(ROOT,'.cache'),{recursive:true});
 const compiled=await build({absWorkingDir:ROOT,stdin:{contents:"export {default} from './obsidian/taelgarverse/main.mjs'; export {obsidianMapConfig} from './obsidian/taelgarverse/features/maps.mjs';",resolveDir:ROOT},write:false,bundle:true,
   plugins:[{name:'shared-tools-host',setup(builder){builder.onLoad({filter:/[\\/]browser[\\/]map-tools\.mjs$/},()=>({contents:`export function addMapTools(L,map,canvas,figure,config,bounds,options){globalThis.__mapTools.push(options);return ()=>{globalThis.__mapToolsDisposed++;};}`,loader:'js'}));}}],
-  platform:'node',format:'cjs',external:['obsidian','leaflet','@codemirror/view','@codemirror/state'],logLevel:'silent'});
+  platform:'node',format:'cjs',external:['obsidian','leaflet','@codemirror/view','@codemirror/state','@codemirror/language'],logLevel:'silent'});
 
 function host(){
   let maps=0,removed=0,disconnected=0;
@@ -61,7 +61,7 @@ function host(){
   const module={exports:{}},context={__mapTools:[],__mapToolsDisposed:0,module,exports:module.exports,Buffer,TextDecoder,TextEncoder,structuredClone,crypto:globalThis.crypto,console,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},
     ResizeObserver:class{observe(){}disconnect(){disconnected++;}},
     require:name=>name==='obsidian'?{Plugin,Component,ItemView:class{},PluginSettingTab:class{},Setting:class{},Notice:class{},MarkdownRenderChild,TFile}:name==='leaflet'?L:
-      name==='@codemirror/view'?cm.view:name==='@codemirror/state'?cm.state:require(name)};
+      name==='@codemirror/view'?cm.view:name==='@codemirror/state'?cm.state:name==='@codemirror/language'?{}:require(name)};
   vm.runInNewContext(compiled.outputFiles[0].text,context);
   const file=new TFile('assets/local map.png');let reads=0,fail=false,resolve;
   const app={workspace:{on(){return {};},onLayoutReady(fn){fn();},iterateAllLeaves(){}},
