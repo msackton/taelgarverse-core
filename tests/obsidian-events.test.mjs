@@ -134,7 +134,8 @@ test('reading view retains date source and ordinary fields during concurrent Dat
   const h=host();t.after(()=>h.events.unload());
   const element=h.document.createElement('div');
   element.innerHTML='<p>On (DR:: 1748-03-17){as=CY format=long}; (recharge:: mirror).</p>'
-    +'<p><em>(DR:: 1748)</em> to <strong>(DR:: 1749)</strong> and [ZZ:: 400].</p>';
+    +'<p><em>(DR:: 1748)</em> to <strong>(DR:: 1749)</strong> and [ZZ:: 400].</p>'
+    +'<p>Write <code>(DR:: 1748-03-17){as=CY}</code> to display (DR:: 1748-03-17){as=CY}.</p>';
   function prettyRenderFields(){
     // Dataview's pretty renderer reads serialized HTML and recreates all
     // children of a paragraph where it finds any field, invalidating handles.
@@ -153,5 +154,7 @@ test('reading view retains date source and ordinary fields during concurrent Dat
   assert.equal(element.querySelector('[data-dv-key="recharge"]').textContent,'mirror');
   assert.equal(element.querySelectorAll('p')[1].textContent,'(DR:: 1748) to (DR:: 1749) and [ZZ:: 400].');
   assert.equal(element.querySelector('em').textContent,'(DR:: 1748)');
+  assert.equal(element.querySelector('code').textContent,'(DR:: 1748-03-17){as=CY}');
+  assert.equal(element.querySelectorAll('p')[2].textContent,'Write (DR:: 1748-03-17){as=CY} to display CY 5881-01-01.');
   assert.equal(element.querySelectorAll('[data-taelgar-inline-slot]').length,0);
 });

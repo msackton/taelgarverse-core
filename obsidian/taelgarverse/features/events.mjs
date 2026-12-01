@@ -125,18 +125,18 @@ function markInlineFields(nodes) {
   return parts;
 }
 
-function setInlineDate(span,value) {
-  span.className='taelgar-inline-date';
-  // Dataview also scans innerHTML after DOM updates. A separate element for
-  // the second colon keeps invalid fields readable without interpreting them.
-  span.replaceChildren();
+// Dataview scans serialized HTML, including inline code. Splitting the two
+// colons between elements preserves the exact selectable text of a literal.
+function literalFieldText(doc,value) {
+  const fragment=doc.createDocumentFragment();
   for(const [i,part] of value.split('::').entries()){
     if(i){
-      const colon=span.ownerDocument.createElement('span');
-      colon.textContent=':';span.append(':',colon);
+      const colon=doc.createElement('span');
+      colon.textContent=':';fragment.append(':',colon);
     }
-    span.append(part);
+    fragment.append(part);
   }
+  return fragment;
 }
 
 export class EventsFeature extends Component {
@@ -146,9 +146,11 @@ export class EventsFeature extends Component {
       if(!element.textContent.includes('::'))return;
       const walker=element.ownerDocument.createTreeWalker(element,4); // SHOW_TEXT
       let node,group,block;
-      const groups=[];
+      const groups=[],codeExamples=[];
       while((node=walker.nextNode())){
         if(node.parentElement?.closest('pre,code,script,style,textarea,.taelgar-index,.taelgar-date-review,.taelgar-inline-date,[data-taelgar-inline-slot],.dataview.inline-field')){
+          if(node.nodeValue.includes('::') && node.parentElement.closest('code') && !node.parentElement.closest('pre'))
+            codeExamples.push(node);
           group=undefined;
           continue;
         }
@@ -156,6 +158,7 @@ export class EventsFeature extends Component {
         if(!group || block!==container){group=[];groups.push(group);block=container;}
         group.push(node);
       }
+      for(const example of codeExamples)example.replaceWith(literalFieldText(element.ownerDocument,example.nodeValue));
       const candidates=groups.filter(nodes=>nodes.some(text=>text.nodeValue.includes('::'))).map(markInlineFields);
       if(!candidates.some(parts=>parts.some(part=>part.id)))return;
       // Obsidian starts later processors without awaiting this one. Dataview
@@ -168,7 +171,10 @@ export class EventsFeature extends Component {
           const span=slots.get(id);
           if(!span)continue;
           delete span.dataset.taelgarInlineSlot;
-          if(rendered[i].some(piece=>piece.date))setInlineDate(span,rendered[i].map(piece=>piece.text).join(''));
+          if(rendered[i].some(piece=>piece.date)){
+            span.className='taelgar-inline-date';
+            span.replaceChildren(literalFieldText(element.ownerDocument,rendered[i].map(piece=>piece.text).join('')));
+          }
           else span.replaceWith(...span.childNodes); // Preserve ordinary Dataview fields.
         }
       }

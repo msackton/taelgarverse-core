@@ -515,9 +515,10 @@ values such as `CY 3902`. Plain legacy lifecycle sentinels are omitted.
 Set `dateCalendar: DN` to display the Date column in Dunmari reckoning.
 The source date stays readable if the requested calendar cannot give a certain
 conversion. For a date in prose, `(DR:: 1748-07-23){as=CY format=long}`
-displays that date in CY. `short` and `long` are available. Prose dates format
-in place and dated list entries also appear in timelines. The website reads the
-published revision's calendar definitions.
+displays that date in CY. `short` and `long` are available. Obsidian Reading
+View, Live Preview and the website display the conversion. Move the cursor
+into a field in Live Preview to edit its source. Dated list entries also appear
+in timelines. The website reads the published revision's calendar definitions.
 
 Obsidian uses the full authored window, including dated bullets from local
 campaign and date variants. The note containing the block, `Worldbuilding`, and
