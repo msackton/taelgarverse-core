@@ -8,6 +8,8 @@ import {createEventIndex,parseEvents,queryEvents} from '../src/events.mjs';
 import {collectEventSources,extractEventSource} from '../src/event-sources.mjs';
 import {compileEvents} from '../scripts/compile-events.mjs';
 import {headerFixture} from './helpers/header-fixture.mjs';
+import {data as calendarDefinitions} from './helpers/calendar.mjs';
+import {eventCalendarRuntime} from '../src/event-time.mjs';
 
 const note=(id,source)=>({id,note:parseNote(source)});
 const registry={campaigns:{frontier:{code:'dufr',name:'Dunmari Frontier',aliases:['Frontier']},adder:{code:'adma',name:'Addermarch'}}};
@@ -98,4 +100,61 @@ test('publication caches extracted notes and invalidates changes or removed path
   assert.deepEqual(next.notes.map(([id])=>id),[subject.id]);
   assert.equal(next.notes[0][1].find(row=>row.kind==='inline').text,'Updated.');
   assert.deepEqual(JSON.parse(fs.readFileSync(cache,'utf8')).notes.map(([id])=>id),[subject.id]);
+});
+
+function calendarQuery(files) {
+  const calendar=eventCalendarRuntime(calendarDefinitions);
+  const entries=Object.entries(files).map(([id,source])=>note(id,source));
+  const snapshot=headerFixture({baseNotes:Object.fromEntries(entries.map(e=>[e.id,e.note.metadata]))}).runtime;
+  const data=collectEventSources(entries,undefined,calendar);
+  const index=createEventIndex({...data,calendarDefinitions},calendar);
+  return (options,extra={})=>queryEvents(index,snapshot,parseEvents(options),{date:'1750-01-01',...extra});
+}
+
+test('DR and explicit one-offs share default dates, cross-calendar deduplication, and source selection',()=>{
+  const query=calendarQuery({
+    'Dates/Short.md':'---\ntags: [event]\nDR: 1749-11-16\n---',
+    'Dates/Long.md':'---\ncalendarEvents: [{once: {calendar: DN, start: "Nayan 192-11-01"}}]\n---',
+    'Dates/Both.md':'---\nDR: 1749-11-16\ncalendarEvents: [{name: Refined, once: {calendar: CY, start: "5882-04-26"}}]\n---',
+    'Dates/Year.md':'---\ncalendarEvents: [{once: {calendar: CY, start: "3902"}}]\n---',
+  });
+  const rows=query('from: DN Nayan 192-11-01');
+  assert.deepEqual(rows.map(row=>row.file).sort(),['Both','Long','Short']);
+  assert.deepEqual(new Set(rows.map(row=>row.displayDate)),new Set(['November 16th, 1749']));
+  assert.match(rows.find(row=>row.file==='Both').text,/Refined/);
+  const ancient=query('from: CY 3902\nsources: [{folder: Dates}]');
+  assert.equal(ancient.length,1);
+  assert.equal(ancient[0].displayDate,'CY 3902');
+  assert.match(ancient[0].dateNotice,/No certain DR date/);
+});
+
+test('only requested recurring types appear and a visible dependency can live outside the selected source',()=>{
+  const query=calendarQuery({
+    'Sky/Anchor.md':'---\ncalendarEvents: [{id: spring, kind: solar, annual: {calendar: DR, start: YR-03-21}}]\n---',
+    'Holidays/Feast.md':'---\ncalendarEvents: [{lunar: {phase: full, from: spring, start: {sunset: 2}, durationDays: 2}}]\n---',
+    'Holidays/Fixed.md':'---\ncalendarEvents: [{annual: {calendar: DR, start: YR-07-21}}]\n---',
+  });
+  const block='yearStart: 1749\nsources: [{folder: Holidays}]';
+  assert.equal(query(block).length,0);
+  assert.deepEqual(query(block+'\nincludeRecurring: [lunar]').map(row=>row.file),['Feast']);
+  assert.deepEqual(query(block+'\nincludeRecurring: [annual]').map(row=>row.file),['Fixed']);
+  assert.equal(query(block+'\nincludeRecurring: true').length,2);
+  assert.equal(query(block+'\nincludeRecurring: [lunar]',{visible:path=>!path.startsWith('Sky/')}).length,0);
+  assert.throws(()=>parseEvents(block+'\nincludeRecurring: [once]'),/annual, lunar/);
+});
+
+test('lifecycle selection uses possible dates, an independent reader ceiling, and stable whereabouts',()=>{
+  const query=calendarQuery({
+    'People/Stable.md':'---\ntags: [person]\nborn: 1662\nwhereabouts: Home\n---',
+    'People/Moving.md':'---\ntags: [person]\nborn: 1662\nwhereabouts: [{type: home, location: Here}, {type: home, location: Elsewhere, start: 1662-04-01, end: 1662-04-15}]\n---',
+    'People/Unknown.md':'---\ntags: [person]\ndied: "0001"\n---',
+    'Events/Day.md':'---\nDR: 1662-07-01\n---',
+  });
+  const block='from: DR 1662-06\nincludeLifecycle: [born]';
+  const rows=query(block);
+  assert.deepEqual(rows.map(row=>row.file),['Moving','Stable']);
+  assert.doesNotMatch(rows[0].text,/Here|Elsewhere/);
+  assert.match(rows[1].text,/Home/);
+  assert.equal(query(block,{context:{date:'1662-06-30',campaigns:[]}}).length,0);
+  assert.equal(query('from: 1\nthrough: 1662\nincludeLifecycle: [died]').length,1);
 });
