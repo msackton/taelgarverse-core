@@ -4,7 +4,7 @@ import {codeRanges,filterComments} from './comments.mjs';
 import {scanHeaderCallouts} from './header-callout.mjs';
 import {eventQualifier} from './event-dates.mjs';
 import {eventCalendarRuntime,formatEventTime,resolveEventTime} from './event-time.mjs';
-import {inlineEventTime,scanInlineDates} from './inline-dates.mjs';
+import {inlineEventTime,repeatedStartMessage,scanInlineDates} from './inline-dates.mjs';
 
 export const EVENT_SOURCE_VERSION=2;
 const calendarMetadataKeys=['name','tags','type','campaign','sessionNumber','descTitle','DR','DR_end','calendarEvents'];
@@ -77,7 +77,7 @@ function listEvent(item,context,report) {
   const starts=fields.filter(field=>field.role==='start'),ends=fields.filter(field=>field.role==='end');
   if(starts.length!==1 || ends.length>1 || ends[0] && ends[0].start<starts[0].start) {
     error(starts[1]??ends[1]??fields[0],starts.length>1
-      ? 'Multiple inline start dates. Mark the end of a range with a calendar _end field.'
+      ? repeatedStartMessage
       : 'An inline event needs one start followed by at most one _end field.',starts.length>1?'duplicate-start':'invalid-inline-date');
     return;
   }
@@ -103,6 +103,14 @@ function extractInlineRows(body,path,rows,report,lineOffset,context) {
   try{filterComments(body,{date:'9999-12-31',source:path,lineOffset,spans});}
   catch(error){report(error.reason??error.message,{code:'invalid-markup',line:Number(/:(\d+):/.exec(error.message)?.[1])||lineOffset+1});return;}
   const mask=scanHeaderCallouts(body).map(({start,end})=>[start,end]);
+  // Older generated session headers put the in-world dateline inside an
+  // info callout. Mask that generated line, leaving authored callout text.
+  for(const block of body.matchAll(/^ {0,3}>[ \t]*\[!info\][^\n]*(?:\n {0,3}>[^\n]*)*/gim)) {
+    for(const line of block[0].matchAll(/^ {0,3}>[ \t]*[*_]In Taelgar:[^\n]+[*_][ \t]*\r?$/gim)) {
+      const start=block.index+line.index;
+      mask.push([start,start+line[0].length]);
+    }
+  }
   const conditions=[];
   for(const {start,end,bodyStart,bodyEnd,marker} of spans) {
     const condition=marker && conditionFor(marker);
@@ -118,7 +126,23 @@ function extractInlineRows(body,path,rows,report,lineOffset,context) {
   for(const token of markdown.parse(source,{})) {
     if(token.type==='list_item_open')stack.push({level:token.level,chunks:[],length:0,conditions:new Set(),line:lineOffset+token.map[0]+1});
     const item=stack.at(-1);
-    if(!item)continue;
+    if(!item) {
+      // Inline dates in prose can be translated, but paragraphs never create
+      // timeline rows. Report a bad expression at its source line for review.
+      if(token.type==='inline' && token.map && token.content.includes('::')) {
+        const text=token.content;
+        for(const field of scanInlineDates(replaceSpans(text,codeRanges(text)),context)) {
+          try{inlineEventTime(field,undefined,context);}
+          catch(issue) {
+            const sourceLine=token.map[0]+text.slice(0,field.start).split('\n').length-1;
+            const when=conditions.filter(span=>span.start<offsets[sourceLine+1] && span.end>offsets[sourceLine]).map(span=>span.condition);
+            report(issue.message,{line:lineOffset+sourceLine+1,code:field.errorCode??'invalid-inline-date',field:'inline',
+              value:text.slice(field.start,field.end),...(when.length?{when}:{})});
+          }
+        }
+      }
+      continue;
+    }
     if(token.type==='inline' && token.level===item.level+2) {
       const [start,end]=token.map;
       item.chunks.push({text:token.content,line:lineOffset+start+1,offset:item.length});

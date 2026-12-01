@@ -2,10 +2,11 @@ import {eventCalendarRuntime,eventProjectionStatus,formatEventTime,resolveEventT
 
 // Calendar IDs are uppercase in the vault registry. Ordinary Dataview fields
 // such as recharge remain entirely outside the calendar syntax.
-const fieldStart=/(?<![\\\w[(])(?:(\(\(|\(|\[)[ \t]*)?([A-Z]+)(_end)?::[ \t]*/g;
+const fieldStart=/(?<![\\\w[(])(?:(\(\(|\(|\[)[ \t]*)?([a-zA-Z]+)(_end)?::[ \t]*/g;
 const numericDate=String.raw`-?\d+(?:-\d+){0,2}(?:\/\d+)?(?:[ T]\d{2}:\d{2})?`;
 const bareDate=new RegExp('^'+numericDate+'(?:[ \\t]+to[ \\t]+'+numericDate+')?(?![\\w/-])','i');
 const modifier=/^\{((?:as|format)\s*=[^}\n]*)\}/;
+export const repeatedStartMessage='Multiple inline start dates. Mark the end of a range with a calendar _end field.';
 
 function displayOptions(text,context) {
   const options={};
@@ -28,13 +29,15 @@ export function scanInlineDates(text,context=eventCalendarRuntime()) {
     const start=match.index,previous=tokens.at(-1);
     if(previous && previous.end>start)continue;
     const [,opening,calendar,closingField]=match;
+    const ids=context.definitions.calendars,upper=calendar.toUpperCase();
+    if(!Object.hasOwn(ids,calendar) && calendar!==upper && !Object.hasOwn(ids,upper))continue;
     const offset=start+match[0].length;
     let end,value,error,errorCode;
     const uncertain=opening==='((' || start===uncertainEndAt;
     if(opening) {
       // Some historical ranges put both fields inside one uncertainty pair:
       // ((DR:: 1209) - (DR_end:: 1211)).
-      const grouped=opening==='((' && /^[^()\n]+\)\s*(?:to|[-–—])\s*(\(\s*[A-Z]+_end::[^()\n]+\))\)/i.exec(text.slice(offset));
+      const grouped=opening==='((' && /^[^()\n]+\)\s*(?:to|[-–—])\s*(\(\s*[A-Z]+(?:_end)?::[^()\n]+\))\)/i.exec(text.slice(offset));
       if(grouped)uncertainEndAt=offset+grouped[0].indexOf(grouped[1]);
       const closer=opening==='['?']':!grouped && uncertain?'))':')';
       const close=text.indexOf(closer,offset);
@@ -57,8 +60,8 @@ export function scanInlineDates(text,context=eventCalendarRuntime()) {
     }
     const role=closingField?'end':'start';
     let displayCalendar,format;
-    if(!Object.hasOwn(context.definitions.calendars,calendar)) {
-      error='Unknown calendar: '+calendar+'.';
+    if(!Object.hasOwn(ids,calendar)) {
+      error='Unknown calendar: '+calendar+'.'+(upper!==calendar && Object.hasOwn(ids,upper)?' Use '+upper+'.':'');
       errorCode='unknown-calendar';
     }
     const settings=modifier.exec(text.slice(end));
@@ -73,7 +76,16 @@ export function scanInlineDates(text,context=eventCalendarRuntime()) {
         error??=issue.message;
       }
     }
-    tokens.push({start,end,calendar,role,value,uncertain,displayCalendar,format,error,errorCode});
+    // A pair joined as a range is one expression, including in narrative
+    // prose. Preserve it verbatim for correction if both fields are starts.
+    // Two dates in independent clauses still format individually.
+    if(previous?.role==='start' && role==='start' && /^\s*(?:to|through|[-–—])\s*$/i.test(text.slice(previous.end,start))) {
+      previous.end=end;
+      previous.error=previous.error??error??repeatedStartMessage;
+      previous.errorCode=previous.errorCode??errorCode??'duplicate-start';
+    } else {
+      tokens.push({start,end,calendar,role,value,uncertain,displayCalendar,format,error,errorCode});
+    }
   }
   return tokens;
 }

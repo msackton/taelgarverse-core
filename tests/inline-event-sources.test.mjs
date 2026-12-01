@@ -92,3 +92,36 @@ test('date extraction distinguishes typed lifecycle, movement, and note dates an
   assert.equal(extract('---\nDR: 1740\nDR_end: 1742\n---\n').rows.length,1);
   assert.equal(scanInlineDates('(recharge:: mirror)',context).length,0);
 });
+
+test('prose diagnostics preserve malformed ranges and independent dates remain translatable',()=>{
+  const pair='(DR:: 1748-03-17){as=CY} to [DR:: 1748-03-20]';
+  const sentence='The vigil lasted from '+pair+'.';
+  const independent='She left (DR:: 1748-03-17){as=CY} and returned on (DR:: 1748-03-20).';
+  const warnings=[];
+  assert.equal(renderInlineDates(sentence,context,{warn:warning=>warnings.push(warning)}),sentence);
+  assert.equal(warnings.length,1);
+  assert.equal(renderInlineDates(independent,context),'She left CY 5881-01-01 and returned on Mar 20, 1748 DR.');
+  const record=extract([
+    '> [!info] Session summary',
+    '> *In Taelgar: '+pair+'*',
+    '> Related context. '+sentence,
+    '',independent,'',sentence,
+    '','%%^Campaign:none%%','A year in an unknown reckoning (ZZ:: 48).','%%^End%%',
+  ].join('\n'));
+  assert.deepEqual(record.rows,[]);
+  assert.deepEqual(record.diagnostics.map(({line,code,value})=>[line,code,value]),[
+    [3,'duplicate-start',pair],[7,'duplicate-start',pair],[10,'unknown-calendar','(ZZ:: 48)']]);
+  assert.deepEqual(record.diagnostics.at(-1).when,[{campaign:'none'}]);
+});
+
+test('registry IDs have documented uppercase spelling and lowercase Dataview fields remain plain metadata',()=>{
+  for(const bad of ['test','Test']) {
+    const invalid=structuredClone(definitions);
+    invalid.calendars[bad]=invalid.calendars.TEST;
+    assert.throws(()=>eventCalendarRuntime(invalid),/Invalid calendar ID/);
+  }
+  const record=extract('An example (cY:: 4000); another [dr_end:: 1500]. A plain field (recharge:: mirror).');
+  assert.deepEqual(record.diagnostics.map(({code,value})=>[code,value]),[
+    ['unknown-calendar','(cY:: 4000)'],['unknown-calendar','[dr_end:: 1500]']]);
+  assert.match(record.diagnostics[0].message,/Use CY/);
+});
