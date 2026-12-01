@@ -1,6 +1,6 @@
 import {Component,MarkdownRenderChild,MarkdownRenderer} from 'obsidian';
 import {eventDateDisplay,parseEvents,usesAlternateEventCalendar} from '../../../src/events.mjs';
-import {inlineDateParts} from '../../../src/inline-dates.mjs';
+import {inlineDateParts,inlineFieldCandidates} from '../../../src/inline-dates.mjs';
 import {DateReviewChild} from './date-review.mjs';
 import {obsidianEvents} from '../services/events.mjs';
 
@@ -94,6 +94,51 @@ class EventChild extends MarkdownRenderChild {
   }
 }
 
+let nextInlineField=0;
+
+function markInlineFields(nodes) {
+  const parts=[];
+  for(const node of nodes){
+    const text=node.nodeValue;
+    const fields=text.includes('::')?inlineFieldCandidates(text):[];
+    if(!fields.length){parts.push({text});continue;}
+    const doc=node.ownerDocument,fragment=doc.createDocumentFragment();
+    let cursor=0;
+    for(const {start,end} of fields){
+      if(start>cursor){
+        const prefix=text.slice(cursor,start);
+        parts.push({text:prefix});fragment.append(prefix);
+      }
+      const raw=text.slice(start,end),id=String(++nextInlineField);
+      const span=doc.createElement('span');
+      span.dataset.taelgarInlineSlot=id;
+      span.textContent=raw;
+      fragment.append(span);parts.push({text:raw,id});
+      cursor=end;
+    }
+    if(cursor<text.length){
+      const rest=text.slice(cursor);
+      parts.push({text:rest});fragment.append(rest);
+    }
+    node.replaceWith(fragment);
+  }
+  return parts;
+}
+
+function setInlineDate(span,value) {
+  span.className='taelgar-inline-date';
+  // Dataview also scans innerHTML after DOM updates. A separate element for
+  // the second colon keeps invalid fields readable without interpreting them.
+  span.replaceChildren();
+  for(const [i,part] of value.split('::').entries()){
+    if(i){
+      const colon=span.ownerDocument.createElement('span');
+      colon.textContent=':';span.append(':',colon);
+    }
+    span.append(part);
+  }
+}
+
 export class EventsFeature extends Component {
   constructor(plugin){super();this.plugin=plugin;}
   onload() {
@@ -103,7 +148,7 @@ export class EventsFeature extends Component {
       let node,group,block;
       const groups=[];
       while((node=walker.nextNode())){
-        if(node.parentElement?.closest('pre,code,script,style,textarea,.taelgar-index,.taelgar-date-review')){
+        if(node.parentElement?.closest('pre,code,script,style,textarea,.taelgar-index,.taelgar-date-review,.taelgar-inline-date,[data-taelgar-inline-slot],.dataview.inline-field')){
           group=undefined;
           continue;
         }
@@ -111,12 +156,21 @@ export class EventsFeature extends Component {
         if(!group || block!==container){group=[];groups.push(group);block=container;}
         group.push(node);
       }
-      const candidates=groups.filter(nodes=>nodes.some(text=>text.nodeValue.includes('::')));
-      if(!candidates.length)return;
+      const candidates=groups.filter(nodes=>nodes.some(text=>text.nodeValue.includes('::'))).map(markInlineFields);
+      if(!candidates.some(parts=>parts.some(part=>part.id)))return;
+      // Obsidian starts later processors without awaiting this one. Dataview
+      // can replace an entire paragraph while we load calendar definitions.
       const context=await this.plugin.events.getCalendar();
-      for(const nodes of candidates){
-        const rendered=inlineDateParts(nodes.map(text=>text.nodeValue),context);
-        for(const [i,pieces] of rendered.entries())nodes[i].nodeValue=pieces.map(piece=>piece.text).join('');
+      const slots=new Map([...element.querySelectorAll('[data-taelgar-inline-slot]')].map(span=>[span.dataset.taelgarInlineSlot,span]));
+      for(const parts of candidates){
+        const rendered=inlineDateParts(parts.map(part=>part.text),context);
+        for(const [i,{id}] of parts.entries()){
+          const span=slots.get(id);
+          if(!span)continue;
+          delete span.dataset.taelgarInlineSlot;
+          if(rendered[i].some(piece=>piece.date))setInlineDate(span,rendered[i].map(piece=>piece.text).join(''));
+          else span.replaceWith(...span.childNodes); // Preserve ordinary Dataview fields.
+        }
       }
     },0);
     this.plugin.registerMarkdownCodeBlockProcessor('taelgar-date-review',(_source,element,context)=>

@@ -129,3 +129,29 @@ test('reading view translates dates in prose and leaves source code alone',async
   assert.deepEqual([...element.querySelectorAll('p')].map(p=>p.textContent),
     ['(DR:: 1748){as=CY} through (DR:: 1749).','In DR 1748 she left on Apr 2, 1748 DR.']);
 });
+
+test('reading view retains date source and ordinary fields during concurrent Dataview rendering',async t=>{
+  const h=host();t.after(()=>h.events.unload());
+  const element=h.document.createElement('div');
+  element.innerHTML='<p>On (DR:: 1748-03-17){as=CY format=long}; (recharge:: mirror).</p>'
+    +'<p><em>(DR:: 1748)</em> to <strong>(DR:: 1749)</strong> and [ZZ:: 400].</p>';
+  function prettyRenderFields(){
+    // Dataview's pretty renderer reads serialized HTML and recreates all
+    // children of a paragraph where it finds any field, invalidating handles.
+    for(const p of element.querySelectorAll('p')){
+      const html=p.innerHTML.replace(/[[(]([A-Za-z]+)::\s*([^\])]+)[\])]/g,(_raw,key,value)=>
+        '<span class="dataview inline-field"><span data-dv-key="'+key+'">'+(key==='DR'?'March 17, 1748':value)+'</span></span>');
+      if(html!==p.innerHTML)p.innerHTML=html;
+    }
+  }
+  const pending=h.inline(element);
+  prettyRenderFields();
+  assert.match(element.textContent,/March 17, 1748/);
+  await pending;
+  prettyRenderFields();
+  assert.equal(element.querySelector('p').textContent,'On CY 5881-01-01; mirror.');
+  assert.equal(element.querySelector('[data-dv-key="recharge"]').textContent,'mirror');
+  assert.equal(element.querySelectorAll('p')[1].textContent,'(DR:: 1748) to (DR:: 1749) and [ZZ:: 400].');
+  assert.equal(element.querySelector('em').textContent,'(DR:: 1748)');
+  assert.equal(element.querySelectorAll('[data-taelgar-inline-slot]').length,0);
+});

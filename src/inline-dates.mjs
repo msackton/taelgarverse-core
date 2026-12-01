@@ -23,14 +23,24 @@ function displayOptions(text,context) {
 }
 
 export function scanInlineDates(text,context=eventCalendarRuntime()) {
+  return scanFields(text,context);
+}
+
+// Obsidian postprocessors run concurrently. Expose individual field spans
+// before the vault calendar registry is ready or Dataview replaces the DOM.
+export function inlineFieldCandidates(text) {
+  return scanFields(text,null);
+}
+
+function scanFields(text,context) {
   const tokens=[];
   let uncertainEndAt=-1;
   for(const match of text.matchAll(fieldStart)) {
     const start=match.index,previous=tokens.at(-1);
     if(previous && previous.end>start)continue;
     const [,opening,calendar,closingField]=match;
-    const ids=context.definitions.calendars,upper=calendar.toUpperCase();
-    if(!Object.hasOwn(ids,calendar) && calendar!==upper && !Object.hasOwn(ids,upper))continue;
+    const ids=context?.definitions.calendars,upper=calendar.toUpperCase();
+    if(ids && !Object.hasOwn(ids,calendar) && calendar!==upper && !Object.hasOwn(ids,upper))continue;
     const offset=start+match[0].length;
     let end,value,error,errorCode;
     const uncertain=opening==='((' || start===uncertainEndAt;
@@ -60,26 +70,28 @@ export function scanInlineDates(text,context=eventCalendarRuntime()) {
     }
     const role=closingField?'end':'start';
     let displayCalendar,format;
-    if(!Object.hasOwn(ids,calendar)) {
+    if(ids && !Object.hasOwn(ids,calendar)) {
       error='Unknown calendar: '+calendar+'.'+(upper!==calendar && Object.hasOwn(ids,upper)?' Use '+upper+'.':'');
       errorCode='unknown-calendar';
     }
     const settings=modifier.exec(text.slice(end));
     if(settings) {
       end+=settings[0].length;
-      try {
-        const options=displayOptions(settings[1],context);
-        displayCalendar=options.as;
-        format=options.format;
-      } catch(issue) {
-        if(!error && issue.message.startsWith('Unknown display calendar:'))errorCode='unknown-calendar';
-        error??=issue.message;
+      if(context) {
+        try {
+          const options=displayOptions(settings[1],context);
+          displayCalendar=options.as;
+          format=options.format;
+        } catch(issue) {
+          if(!error && issue.message.startsWith('Unknown display calendar:'))errorCode='unknown-calendar';
+          error??=issue.message;
+        }
       }
     }
     // A pair joined as a range is one expression, including in narrative
     // prose. Preserve it verbatim for correction if both fields are starts.
     // Two dates in independent clauses still format individually.
-    if(previous?.role==='start' && role==='start' && /^[*_~]*\s*(?:to|through|[-–—])\s*[*_~]*$/i.test(text.slice(previous.end,start))) {
+    if(context && previous?.role==='start' && role==='start' && /^[*_~]*\s*(?:to|through|[-–—])\s*[*_~]*$/i.test(text.slice(previous.end,start))) {
       previous.end=end;
       previous.error=previous.error??error??repeatedStartMessage;
       previous.errorCode=previous.errorCode??errorCode??'duplicate-start';
