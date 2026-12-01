@@ -1,5 +1,5 @@
 import {eventCalendarRuntime} from './event-time.mjs';
-import {scanInlineDates,formatInlineDate} from './inline-dates.mjs';
+import {inlineDateParts} from './inline-dates.mjs';
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
 import attrs from 'markdown-it-attrs';
@@ -246,29 +246,21 @@ export function createMarkdown(options = {}) {
   md.renderer.rules.taelgar_date=(tokens,i)=>escapeHtml(tokens[i].content);
   md.core.ruler.after('inline','taelgar_inline_fields',state => {
     for(const block of state.tokens){
-      if(!block.children)continue;
-      block.children=block.children.flatMap(token=>{
-        if(token.type!=='text' || !token.content.includes('::'))return token;
-        const text=token.content,children=[];
-        let from=0;
-        const addText=value=>{
-          if(!value)return;
-          const part=new state.Token('text','',0);
+      if(!block.children?.some(token=>token.type==='text' && token.content.includes('::')))continue;
+      const parts=block.children.map(token=>{
+        if(token.type==='text')return token.content;
+        if(/^(em|strong|s)_(open|close)$/.test(token.type))return '';
+        return token.type==='softbreak'?'\n':'\n\0\n';
+      });
+      const rendered=inlineDateParts(parts,state.env.dateContext??eventCalendarRuntime(),{warn:message=>state.env.warnings?.push(message)});
+      block.children=block.children.flatMap((token,i)=>{
+        if(token.type!=='text')return token;
+        return rendered[i].map(piece=>{
+          const part=new state.Token(piece.date?'taelgar_date':'text','',0);
           // Keep the original readable rendering for ordinary Dataview metadata.
-          part.content=value.replace(/\(([a-z]\w*)::\s*([^\s)]+)\s*\)/g,'$1 $2');
-          children.push(part);
-        };
-        const context=state.env.dateContext??eventCalendarRuntime();
-        for(const field of scanInlineDates(text,context)){
-          addText(text.slice(from,field.start));
-          const part=new state.Token('taelgar_date','',0);
-          try{part.content=formatInlineDate(field,context);}
-          catch(error){part.content=text.slice(field.start,field.end);state.env.warnings?.push(error.message);}
-          children.push(part);
-          from=field.end;
-        }
-        addText(text.slice(from));
-        return children;
+          part.content=piece.date?piece.text:piece.text.replace(/\(([a-z]\w*)::\s*([^\s)]+)\s*\)/g,'$1 $2');
+          return part;
+        });
       });
     }
   });

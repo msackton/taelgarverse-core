@@ -154,4 +154,11 @@ test('article dates use vault calendar definitions and retain invalid modifiers 
   assert.match($.text(),/\(DR:: 1749\)\{as=ZZ\}/);
   assert.equal($('[as]').length,0);
   assert.match(env.warnings.join(' '),/ZZ/);
+  env.warnings.length=0;
+  const range=load(md.render('**(DR:: 1748){as=CY}** through _(DR:: 1749)_.',env),{},false);
+  assert.equal(range('strong').text(),'(DR:: 1748){as=CY}');
+  assert.equal(range('em').text(),'(DR:: 1749)');
+  assert.equal(range('[as]').length,0);
+  assert.equal(env.warnings.length,1);
+  assert.match(env.warnings[0],/Multiple inline start dates/);
 });

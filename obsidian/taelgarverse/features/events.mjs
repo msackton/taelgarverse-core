@@ -1,6 +1,6 @@
 import {Component,MarkdownRenderChild,MarkdownRenderer} from 'obsidian';
 import {eventDateDisplay,parseEvents,usesAlternateEventCalendar} from '../../../src/events.mjs';
-import {renderInlineDates} from '../../../src/inline-dates.mjs';
+import {inlineDateParts} from '../../../src/inline-dates.mjs';
 import {DateReviewChild} from './date-review.mjs';
 import {obsidianEvents} from '../services/events.mjs';
 
@@ -100,15 +100,24 @@ export class EventsFeature extends Component {
     this.plugin.registerMarkdownPostProcessor(async element=>{
       if(!element.textContent.includes('::'))return;
       const walker=element.ownerDocument.createTreeWalker(element,4); // SHOW_TEXT
-      let node;
-      const candidates=[];
+      let node,group,block;
+      const groups=[];
       while((node=walker.nextNode())){
-        if(node.nodeValue.includes('::') && !node.parentElement?.closest('pre,code,script,style,textarea,.taelgar-index,.taelgar-date-review'))
-          candidates.push(node);
+        if(node.parentElement?.closest('pre,code,script,style,textarea,.taelgar-index,.taelgar-date-review')){
+          group=undefined;
+          continue;
+        }
+        const container=node.parentElement?.closest('p,li,h1,h2,h3,h4,h5,h6,dt,dd,th,td,blockquote,div,a');
+        if(!group || block!==container){group=[];groups.push(group);block=container;}
+        group.push(node);
       }
+      const candidates=groups.filter(nodes=>nodes.some(text=>text.nodeValue.includes('::')));
       if(!candidates.length)return;
       const context=await this.plugin.events.getCalendar();
-      for(const text of candidates)text.nodeValue=renderInlineDates(text.nodeValue,context);
+      for(const nodes of candidates){
+        const rendered=inlineDateParts(nodes.map(text=>text.nodeValue),context);
+        for(const [i,pieces] of rendered.entries())nodes[i].nodeValue=pieces.map(piece=>piece.text).join('');
+      }
     },0);
     this.plugin.registerMarkdownCodeBlockProcessor('taelgar-date-review',(_source,element,context)=>
       context.addChild(new DateReviewChild(this.plugin,element)));

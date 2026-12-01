@@ -26,16 +26,20 @@ function conditionFor(marker) {
   return null;
 }
 
-function replaceSpans(source,spans) {
+function replaceSpans(source,spans,mask=blank) {
   let text='',cursor=0;
   for(const [start,end] of spans.sort((a,b)=>a[0]-b[0])) {
     if(end<=cursor)continue;
     if(start>cursor)text+=source.slice(cursor,start);
-    text+=blank(source.slice(Math.max(start,cursor),end));
+    text+=mask(source.slice(Math.max(start,cursor),end));
     cursor=end;
   }
   return text+source.slice(cursor);
 }
+
+// An intervening code example separates dates even when the surrounding
+// prose would otherwise join them as a range. Preserve its source offsets.
+const maskCode=text=>replaceSpans(text,codeRanges(text),code=>code.replace(/[^\r\n]/g,'\uFFFC'));
 
 // These legacy DR keys remain useful to callers inspecting a single extracted
 // row. Occurrence selection and ordering always use the universal clock.
@@ -60,7 +64,7 @@ function datedRow(time,context,qualifierText) {
 
 function listEvent(item,context,report) {
   const text=item.chunks.map(chunk=>chunk.text).join('\n');
-  const fields=scanInlineDates(replaceSpans(text,codeRanges(text)),context);
+  const fields=scanInlineDates(maskCode(text),context);
   if(!fields.length)return;
   const when=[...item.conditions];
   const error=(field,message,code='invalid-inline-date')=>{
@@ -106,6 +110,7 @@ function extractInlineRows(body,path,rows,report,lineOffset,context) {
   // Older generated session headers put the in-world dateline inside an
   // info callout. Mask that generated line, leaving authored callout text.
   for(const block of body.matchAll(/^ {0,3}>[ \t]*\[!info\][^\n]*(?:\n {0,3}>[^\n]*)*/gim)) {
+    if(!/^ {0,3}>[ \t]*[*_](?:Featuring|On Earth):/im.test(block[0]))continue;
     for(const line of block[0].matchAll(/^ {0,3}>[ \t]*[*_]In Taelgar:[^\n]+[*_][ \t]*\r?$/gim)) {
       const start=block.index+line.index;
       mask.push([start,start+line[0].length]);
@@ -131,7 +136,7 @@ function extractInlineRows(body,path,rows,report,lineOffset,context) {
       // timeline rows. Report a bad expression at its source line for review.
       if(token.type==='inline' && token.map && token.content.includes('::')) {
         const text=token.content;
-        for(const field of scanInlineDates(replaceSpans(text,codeRanges(text)),context)) {
+        for(const field of scanInlineDates(maskCode(text),context)) {
           try{inlineEventTime(field,undefined,context);}
           catch(issue) {
             const sourceLine=token.map[0]+text.slice(0,field.start).split('\n').length-1;

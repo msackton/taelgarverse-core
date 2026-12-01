@@ -2,7 +2,7 @@ import {eventCalendarRuntime,eventProjectionStatus,formatEventTime,resolveEventT
 
 // Calendar IDs are uppercase in the vault registry. Ordinary Dataview fields
 // such as recharge remain entirely outside the calendar syntax.
-const fieldStart=/(?<![\\\w[(])(?:(\(\(|\(|\[)[ \t]*)?([a-zA-Z]+)(_end)?::[ \t]*/g;
+const fieldStart=/(?:(?<![\\[(])(\(\(|\(|\[)[ \t]*|(?<![\\\w[(]))([a-zA-Z]+)(_end)?::[ \t]*/g;
 const numericDate=String.raw`-?\d+(?:-\d+){0,2}(?:\/\d+)?(?:[ T]\d{2}:\d{2})?`;
 const bareDate=new RegExp('^'+numericDate+'(?:[ \\t]+to[ \\t]+'+numericDate+')?(?![\\w/-])','i');
 const modifier=/^\{((?:as|format)\s*=[^}\n]*)\}/;
@@ -79,7 +79,7 @@ export function scanInlineDates(text,context=eventCalendarRuntime()) {
     // A pair joined as a range is one expression, including in narrative
     // prose. Preserve it verbatim for correction if both fields are starts.
     // Two dates in independent clauses still format individually.
-    if(previous?.role==='start' && role==='start' && /^\s*(?:to|through|[-–—])\s*$/i.test(text.slice(previous.end,start))) {
+    if(previous?.role==='start' && role==='start' && /^[*_~]*\s*(?:to|through|[-–—])\s*[*_~]*$/i.test(text.slice(previous.end,start))) {
       previous.end=end;
       previous.error=previous.error??error??repeatedStartMessage;
       previous.errorCode=previous.errorCode??errorCode??'duplicate-start';
@@ -112,15 +112,36 @@ export function formatInlineDate(token,context) {
   return status==='ok'?label:label+' ('+target+' '+status+')';
 }
 
-// For a Markdown renderer's plain text tokens. Its block/inline parser owns
-// code, links, comments and other protected Markdown ranges.
-export function renderInlineDates(text,context=eventCalendarRuntime(),{warn}={}) {
-  let result='',cursor=0;
-  for(const token of scanInlineDates(text,context)) {
-    result+=text.slice(cursor,token.start);
-    try{result+=formatInlineDate(token,context);}
-    catch(error){warn?.(error.message);result+=text.slice(token.start,token.end);}
-    cursor=token.end;
-  }
-  return result+text.slice(cursor);
+// Keep formatting nodes intact while recognizing a range that crosses an
+// emphasis boundary. Callers put a hard boundary around code and links.
+export function inlineDateParts(parts,context,{warn}={}) {
+  const fields=scanInlineDates(parts.join(''),context);
+  let offset=0,index=0;
+  return parts.map(text=>{
+    const start=offset,end=start+text.length;
+    offset=end;
+    while(index<fields.length && fields[index].end<=start)index++;
+    const pieces=[];
+    let cursor=start;
+    for(let i=index;i<fields.length && fields[i].start<end;i++) {
+      const field=fields[i],from=Math.max(start,field.start),to=Math.min(end,field.end);
+      if(to<=from)continue;
+      if(from>cursor)pieces.push({text:text.slice(cursor-start,from-start)});
+      let value=text.slice(from-start,to-start);
+      if(field.error) {
+        if(from===field.start)warn?.(field.error);
+      } else if(from===field.start && to===field.end) {
+        try{value=formatInlineDate(field,context);}
+        catch(error){warn?.(error.message);}
+      }
+      pieces.push({date:true,text:value});
+      cursor=to;
+    }
+    if(cursor<end)pieces.push({text:text.slice(cursor-start)});
+    return pieces;
+  });
+}
+
+export function renderInlineDates(text,context=eventCalendarRuntime(),options={}) {
+  return inlineDateParts([text],context,options)[0].map(piece=>piece.text).join('');
 }

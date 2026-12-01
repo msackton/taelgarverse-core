@@ -102,7 +102,7 @@ test('prose diagnostics preserve malformed ranges and independent dates remain t
   assert.equal(warnings.length,1);
   assert.equal(renderInlineDates(independent,context),'She left CY 5881-01-01 and returned on Mar 20, 1748 DR.');
   const record=extract([
-    '> [!info] Session summary',
+    '> [!info] Session summary','> *Featuring: the company*',
     '> *In Taelgar: '+pair+'*',
     '> Related context. '+sentence,
     '',independent,'',sentence,
@@ -110,8 +110,11 @@ test('prose diagnostics preserve malformed ranges and independent dates remain t
   ].join('\n'));
   assert.deepEqual(record.rows,[]);
   assert.deepEqual(record.diagnostics.map(({line,code,value})=>[line,code,value]),[
-    [3,'duplicate-start',pair],[7,'duplicate-start',pair],[10,'unknown-calendar','(ZZ:: 48)']]);
+    [4,'duplicate-start',pair],[8,'duplicate-start',pair],[11,'unknown-calendar','(ZZ:: 48)']]);
   assert.deepEqual(record.diagnostics.at(-1).when,[{campaign:'none'}]);
+  assert.equal(extract('> [!info] Elsewhere\n> *In Taelgar: '+pair+'*').diagnostics[0].line,2);
+  const marked=extract('The vigil lasted from **(DR:: 1748)** through _(DR:: 1749)_.\n\n(DR:: 1748) to `another record` (DR:: 1749).');
+  assert.deepEqual(marked.diagnostics.map(issue=>issue.code),['duplicate-start']);
 });
 
 test('registry IDs have documented uppercase spelling and lowercase Dataview fields remain plain metadata',()=>{

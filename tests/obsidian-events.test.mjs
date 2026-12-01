@@ -123,4 +123,8 @@ test('reading view translates dates in prose and leaves source code alone',async
   await h.inline(element);
   assert.equal(element.querySelector('p').textContent,'On CY 5881-01-01.');
   assert.equal(element.querySelector('code').textContent,'(DR:: 1748-03-17){as=CY}');
+  element.innerHTML='<p><strong>(DR:: 1748){as=CY}</strong> through <em>(DR:: 1749)</em>.</p><p>In <strong>(DR:: 1748)</strong> she left on <em>(DR:: 1748-04-02)</em>.</p>';
+  await h.inline(element);
+  assert.deepEqual([...element.querySelectorAll('p')].map(p=>p.textContent),
+    ['(DR:: 1748){as=CY} through (DR:: 1749).','In DR 1748 she left on Apr 2, 1748 DR.']);
 });
