@@ -25,7 +25,6 @@ import {Contexts} from '../src/contexts.mjs';
 import {DerivativeCache} from './derivative-cache.mjs';
 import {compileRuntime} from './compile-runtime.mjs';
 import {compileEvents} from './compile-events.mjs';
-import {loadCalendarDefinitions} from '../src/calendar-backend.mjs';
 import {withPublicationProgress} from './publication-progress.mjs';
 import {readMapPathFile} from '../src/map-path-files.mjs';
 
@@ -110,8 +109,7 @@ export async function prepareContent(settings=loadSettings(),output=path.join(RO
     campaignHomes,
     search,warnings:[...store.warnings,...backlinks.warnings,...searchManifest.warnings],entries};
   const compiled=await timed('Compiling runtime data',()=>{
-    const vaultCalendar=loadCalendarDefinitions(settings.vault_dir,{optional:true});
-    return compileRuntime(base,store,{eventData,calendarDefinitions:vaultCalendar?.data});
+    return compileRuntime(base,store,{eventData});
   });
   const revision=compiled.digest, prefix='revisions/'+revision;
   const directory=path.join(output,'revisions',revision);

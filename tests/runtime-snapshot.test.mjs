@@ -83,6 +83,10 @@ before(async()=>{
     'Timeline.md':'# Timeline\n\n```taelgar-events\nyearStart: 1730\nyearEnd: 1760\nincludeLifecycle: true\nincludeTravel: true\n```',
     'Harvest Timeline.md':'# Harvest Timeline\n\n```taelgar-events\nyearStart: 1770\ndateCalendar: DN\nsources: [{ folder: Harvest }]\n```',
     'Harvest/Record.md':'---\ntags: [event]\nDR: 1770-11-16\nDR_end: 1770-11-17\n---\n- ((DR:: 1770-11-18)) Morning: Harvest record.',
+    'Festival Timeline.md':'# Festival Timeline\n\n```taelgar-events\nfrom: DN Nayan 192\nsources: [{folder: Festivals}]\nincludeRecurring: [lunar]\n```',
+    'Sky/Equinox.md':'---\ncalendarEvents: [{id: equinox, annual: {calendar: DR, start: YR-03-21}}]\n---',
+    'Festivals/Vigil.md':'---\ncalendarEvents: [{lunar: {phase: full, from: equinox, start: {sunset: 2}, durationDays: 2}, startAt: sunset}]\n---',
+    'Festivals/Gathering.md':'---\nDR: 1749-11-16\ncalendarEvents: [{once: {calendar: DN, start: "Nayan 192-11-01"}}]\n---',
     'History/Chronicle.md':'---\ntags: [background]\n---\n- (DR:: 1730-03-01): **Public record** [[./Witness|witness]].\n- (DR:: 1760): Future record.\n\n%%^Campaign:dufr%%\n- (DR:: 1731-01-01): Frontier record.\n%%^End%%\n\n%%^Campaign:none%%\n- (DR:: 1731-01-01): Private record.\n%%^End%%',
     'History/Witness.md':'A witness.',
     'History/Hidden Event.md':'---\nnoPublish: true\nDR: 1731\n---\nUnpublished event.',
@@ -370,7 +374,18 @@ test('local and published timelines use the requested calendar for dates authore
     assert.match(html,/<td>\(Nayan 213 · November 3\), Morning<\/td>/);
     assert.doesNotMatch(html,/November 16th|November 17th/);
   }
-  const earlier=recompiledBucket();
+  const earlier=recompiledBucket({calendarDefinitions:null,eventData:{version:1,notes:[]}});
   const withoutDefinitions=await request(createWorker(),earlier,'/api/page?page=Harvest%20Timeline&date=1771-01-01');
   assert.match((await withoutDefinitions.json()).html,/Calendar definitions are unavailable/);
+});
+
+test('local and published timelines expand the same lunar rule and refine equivalent one-offs',async()=>{
+  const local=new Engine(settings).render('Festival Timeline','1750-01-22','custom');
+  const published=await request(createWorker(),new Bucket(),'/api/page?page=Festival%20Timeline&date=1750-01-22');
+  const remote=await published.json();
+  assert.equal(published.status,200);
+  assert.equal(local.html,remote.html);
+  assert.match(local.html,/March 25th, 1749 - March 26th, 1749, at sunset/);
+  assert.equal((local.html.match(/November 16th, 1749/g)??[]).length,1);
+  assert.doesNotMatch(local.html,/equinox/i);
 });

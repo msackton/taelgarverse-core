@@ -102,6 +102,30 @@ test('publication caches extracted notes and invalidates changes or removed path
   assert.deepEqual(JSON.parse(fs.readFileSync(cache,'utf8')).notes.map(([id])=>id),[subject.id]);
 });
 
+test('publication refreshes rules edited in YAML and dates resolved against a new calendar revision',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'taelgar-rule-cache-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const cache=path.join(dir,'cache.json');
+  const file=day=>note('History/Record.md','---\ncalendarEvents: [{annual: {calendar: DR, start: YR-07-'+day+'}}]\n---\n- (CY:: 5881-01-01) Arrival.');
+  const compile=(day,definitions)=>compileEvents({entries:[file(day)]},cache,definitions);
+  const first=compile('08',calendarDefinitions),second=compile('09',calendarDefinitions);
+  assert.equal(first.calendarNotes[0].metadata.calendarEvents[0].annual.start,'YR-07-08');
+  assert.equal(second.calendarNotes[0].metadata.calendarEvents[0].annual.start,'YR-07-09');
+  const adjusted=structuredClone(calendarDefinitions);
+  adjusted.calendars.DR.anchor.date='1748-03-18';
+  assert.equal(second.notes[0][1][0].start,17480317);
+  assert.equal(compile('09',adjusted).notes[0][1][0].start,17480318);
+});
+
+test('a v1 published event table still reads its saved date label and selected-calendar projection',()=>{
+  const id='History/Record.md',snapshot=headerFixture({baseNotes:{[id]:{}}}).runtime;
+  const data={version:1,calendarDefinitions,notes:[[id,[{kind:'inline',text:'Recorded.',
+    start:17491116,end:17491116,precision:'day',sort:638704,label:'November 16th, 1749'}]]]};
+  const run=options=>queryEvents(createEventIndex(data),snapshot,parseEvents('yearStart: 1749\n'+options),{date:'1750-01-01'});
+  assert.equal(run('')[0].displayDate,'November 16th, 1749');
+  assert.equal(run('dateCalendar: DN')[0].displayDate,'Nayan 192 · November 1');
+});
+
 function calendarQuery(files) {
   const calendar=eventCalendarRuntime(calendarDefinitions);
   const entries=Object.entries(files).map(([id,source])=>note(id,source));
@@ -157,4 +181,13 @@ test('lifecycle selection uses possible dates, an independent reader ceiling, an
   assert.match(rows[1].text,/Home/);
   assert.equal(query(block,{context:{date:'1662-06-30',campaigns:[]}}).length,0);
   assert.equal(query('from: 1\nthrough: 1662\nincludeLifecycle: [died]').length,1);
+});
+
+test('lifecycle selectors on mixed notes describe the individual source field',()=>{
+  const query=calendarQuery({'People/Mixed.md':'---\ntags: [person]\nborn: 1662\ncreated: 1663\ndied: 1700\ndestroyed: 1701\ndisplayDefaults: {endStatus: passed away}\n---'});
+  const find=field=>query('from: 1662\nthrough: 1701\nincludeLifecycle: ['+field+']')[0].text;
+  assert.match(find('born'),/born/);
+  assert.match(find('created'),/created/);
+  assert.match(find('died'),/passed away/);
+  assert.match(find('destroyed'),/destroyed/);
 });

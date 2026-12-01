@@ -208,7 +208,15 @@ function rowText(row,page,{names,locations},calendar) {
   };
   if(row.kind==='travel')return subject+' '+row.verb+' '+locationName(row.location);
   const display=names.getDisplayData(metadata),creation=row.kind==='start';
-  const status=(creation?display.startStatus:display.endStatus) || (creation?metadata.born?'was born':'was created':metadata.died?'died':'ended');
+  const statusKey=creation?'startStatus':'endStatus';
+  const personal=names.getPageType(metadata)==='person';
+  const normalField=creation?(personal?'born':'created'):(personal?'died':'destroyed');
+  const field=row.field??(creation?(metadata.born?'born':'created'):(metadata.died?'died':'destroyed'));
+  const defaultVerb={born:'was born',created:'was created',died:'died',destroyed:'was destroyed'}[field];
+  // A note-level override belongs to its sole lifecycle field or its usual
+  // field on a mixed note. Its alternate assertion keeps its own meaning.
+  const custom=field===normalField || !Object.hasOwn(metadata,normalField)?metadata.displayDefaults?.[statusKey]:null;
+  const status=custom || (field===normalField && display[statusKey]) || defaultVerb;
   let place;
   try {
     place=lifecycleLocation(row,metadata,locations,calendar);

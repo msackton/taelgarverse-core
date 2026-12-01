@@ -12,7 +12,7 @@ import {compileEvents} from './compile-events.mjs';
 
 // Only immutable data is compiled here. HTML, generated biographies, Markdown
 // rendering and reader-specific choices remain request-time work.
-export function compileRuntime(index,sourceStore,{noteShardBytes=65536,backlinkShardBytes=32768,eventData,calendarDefinitions}={}) {
+export function compileRuntime(index,sourceStore,{noteShardBytes=65536,backlinkShardBytes=32768,eventData,calendarDefinitions=sourceStore.calendar?.data}={}) {
   const objects=new Map();
   const add=(file,value)=>{const json=JSON.stringify(value);objects.set(file,json);return {file,sha256:hash(json)};};
   const entries=index.entries.filter(entry=>!entry.generatedImageVariant && !entry.generatedMapTile).map(entry=>entry.note ?
@@ -45,11 +45,10 @@ export function compileRuntime(index,sourceStore,{noteShardBytes=65536,backlinkS
   });
   const search=add('runtime/search-metadata.json',compact);
   const maps=add('runtime/maps.json',compileMapSources(sourceStore));
-  const {version,notes}=eventData ?? compileEvents(sourceStore);
-  const {clock,defaultCalendar,calendars}=calendarDefinitions??{};
-  const events=add('runtime/events.json',{version,notes,...(calendars?{calendarDefinitions:{clock,defaultCalendar,calendars}}:{})});
+  const {version,notes,calendarNotes}=eventData ?? compileEvents(sourceStore,undefined,calendarDefinitions);
+  const events=add('runtime/events.json',{version,notes,calendarNotes,calendarDefinitions});
   const nav=add('runtime/navigation.json',navigation.compile(presets));
-  const headers=add('runtime/headers.json',compileHeaderIndexes({pages:entries.filter(entry=>entry.note).map(entry=>({path:entry.id,metadata:entry.note.metadata})),coreMeta:index.coreMeta,registry:index.registry}));
+  const headers=add('runtime/headers.json',compileHeaderIndexes({pages:entries.filter(entry=>entry.note).map(entry=>({path:entry.id,metadata:entry.note.metadata})),coreMeta:index.coreMeta,registry:index.registry,calendarDefinitions}));
   // IDs are positions in this revision's entry table, never public URL IDs.
   // Keep a target's references together so rendering needs at most one shard.
   const pageIds=new Map(entries.flatMap((entry,id)=>entry.note ? [[entry.slug,id]] : []));

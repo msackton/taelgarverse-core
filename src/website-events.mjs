@@ -15,7 +15,7 @@ export function renderEventBlock(source,env) {
     const index=env.getEvents();
     if(index===undefined)return ''; // The request will render again after loading the artifact.
     if(index===null)return error('Timeline data is unavailable for this publication.');
-    const labels=usesAlternateEventCalendar(options.dateCalendar)?index.dateLabels??env.getEventDateLabels?.():null;
+    const labels=usesAlternateEventCalendar(options.dateCalendar)?index.dateLabels:null;
     const display=eventDateDisplay(options.dateCalendar,labels);
     const byPath=path=>byId(env.store,path);
     const rows=queryEvents(index,env.headers,options,{sourcePath:env.entry.id,date:env.date,context:env.context,
@@ -26,7 +26,7 @@ export function renderEventBlock(source,env) {
       rows.map(row=>{
         const entry=byPath(row.path),text=renderEventInline(row.text,{...env,entry,pageLinks:undefined});
         const label=display.label(row);
-        const date=label===null ? '<td title="No certain '+escapeHtml(options.dateCalendar)+' date">—</td>' : '<td>'+escapeHtml(label)+'</td>';
+        const date='<td'+(row.dateNotice?' title="'+escapeHtml(row.dateNotice)+'"':'')+'>'+escapeHtml(label??'—')+'</td>';
         return '<tr>'+date+'<td>'+text+'</td><td><a href="'+
           escapeHtml(pageUrl(entry.slug,env.date,env.context))+'">'+escapeHtml(row.file)+'</a></td></tr>';
       }).join('')+'</tbody></table></div>' : '<p><em>No events found.</em></p>';

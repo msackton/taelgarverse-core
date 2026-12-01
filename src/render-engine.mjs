@@ -1,5 +1,6 @@
 import {createEventIndex} from './events.mjs';
 import {collectEventSources} from './event-sources.mjs';
+import {eventCalendarRuntime} from './event-time.mjs';
 import {RenderError, escapeHtml, parseDM, pageUrl} from './common.mjs';
 import {buildBacklinkIndex,buildBacklinkCampaigns,linkedFrom} from './backlinks.mjs';
 import {parseNote, availableInContext} from './content-store.mjs';
@@ -20,14 +21,14 @@ import {compileInteractionIndex,campaignInteractions} from './campaign-interacti
 import {interactionSummary,interactionView} from './interaction-view.mjs';
 
 export class RenderEngine {
-  constructor({settings,store,headers,navigationSource,homeSource = null,campaignHomes = {},backlinkIndex,prepared,interactionIndex,interactionBundles,campaignSource,loadEvents,getEventDateLabels}) {
+  constructor({settings,store,headers,navigationSource,homeSource = null,campaignHomes = {},backlinkIndex,prepared,interactionIndex,interactionBundles,campaignSource,loadEvents,authoredEntries}) {
     this.settings = settings;
     this.store = store;
     this.store.settings = settings;
     this.headers = headers;
     this.campaignSource = campaignSource;
     this.loadEvents = loadEvents;
-    this.getEventDateLabels = getEventDateLabels;
+    this.authoredEntries=authoredEntries??store.entries;
     this.contexts = prepared?.contexts || Contexts.forWebsite(this.store,this.headers.registry,settings);
     this.campaignSites = prepared?.campaignSites || new CampaignSites(campaignHomes,this.contexts);
     this.markdown = createMarkdown();
@@ -137,9 +138,16 @@ export class RenderEngine {
     }
     const warnings = [];
     const noteEmbeds = [], env = {store:this.store,entry,date,context,headers:this.headers,warnings,dmNotes,
-      notesMarkdown:this.notesMarkdown,noteEmbeds,noteLoading:embedLoading,campaignSource:this.campaignSource,getEventDateLabels:this.getEventDateLabels};
+      notesMarkdown:this.notesMarkdown,noteEmbeds,noteLoading:embedLoading,campaignSource:this.campaignSource,
+      dateContext:this.headers.calendar};
     env.getEvents=()=>{
-      if(!this.loadEvents)return this.eventIndex ??= createEventIndex(collectEventSources(this.store.entries));
+      if(!this.loadEvents && !this.eventIndex) {
+        const definitions=this.headers.calendar?.definitions;
+        const calendar=eventCalendarRuntime(definitions);
+        this.eventIndex=createEventIndex({...collectEventSources(this.authoredEntries,undefined,calendar),
+          calendarDefinitions:definitions},calendar);
+      }
+      if(!this.loadEvents)return this.eventIndex;
       if(!embedLoading)return null;
       if(!Object.hasOwn(embedLoading,'eventIndex'))embedLoading.pendingEvents=true;
       return embedLoading.eventIndex;
