@@ -1,16 +1,19 @@
 import {Component} from 'obsidian';
 import {createHeaderSnapshot} from '../../../src/header-core/index.mjs';
+import {calendarDefinitionsPath} from '../../../src/calendar-engine.mjs';
 import {Contexts} from '../../../src/contexts.mjs';
 
 import {readCampaignRegistrySource, registryPath} from './campaign-registry.mjs';
 
 export async function readObsidianSnapshot(app) {
-  const [coreMeta,{registry,index}] = await Promise.all([
+  const [coreMeta,{registry,index},calendarDefinitions] = await Promise.all([
     app.vault.adapter.read((app.vault.configDir || '.obsidian') + '/metadata.json').then(JSON.parse),
     readCampaignRegistrySource(app),
+    app.vault.getAbstractFileByPath?.(calendarDefinitionsPath)
+      ? app.vault.adapter.read(calendarDefinitionsPath).then(JSON.parse) : undefined,
   ]);
   const pages = app.vault.getMarkdownFiles().map(file => ({path:file.path,metadata:app.metadataCache.getFileCache(file)?.frontmatter || {}}));
-  const runtime = createHeaderSnapshot({pages,coreMeta,registry},{
+  const runtime = createHeaderSnapshot({pages,coreMeta,registry,calendarDefinitions},{
     resolveLink:target=>app.metadataCache.getFirstLinkpathDest(target,app.vault.getRoot().path)?.path,
   });
   const fallback = new Contexts({entries:pages.map(page=>({id:page.path,note:{metadata:page.metadata}}))},registry,{default_date:'1750-01-01'}).resolve().date;
@@ -25,7 +28,7 @@ export class ObsidianSnapshotService extends Component {
     for(const [target,names] of [[this.app.metadataCache,['changed','resolved']],[this.app.vault,['create','rename','delete']]])
       if(target?.on)for(const name of names)this.registerEvent(target.on(name,invalidate));
     if(this.app.vault.on)this.registerEvent(this.app.vault.on('modify',file=>{
-      if(file?.path===(this.app.vault.configDir || '.obsidian')+'/metadata.json' || file?.path===registryPath)this.invalidate();
+      if(file?.path===(this.app.vault.configDir || '.obsidian')+'/metadata.json' || file?.path===registryPath || file?.path===calendarDefinitionsPath)this.invalidate();
     }));
   }
   subscribe(listener){

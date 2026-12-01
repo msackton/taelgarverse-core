@@ -3,7 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {isInside,targetPath,titleCase} from './config.mjs';
-import {ContentStore,ASSET_TYPES} from './content-store.mjs';
+import {loadCalendarDefinitions} from './calendar-backend.mjs';
+import {isCalendarExpression} from './header-calendar.mjs';
+import {ContentStore,ASSET_TYPES,compileAvailability} from './content-store.mjs';
 import {inspectWebsiteNote} from './website-secrets.mjs';
 import {isPublicationEntry,NO_PUBLISH_MARKER,readFolderExclusions} from './folder-exclusions.mjs';
 import {validateManifest} from './map-core.mjs';
@@ -64,7 +66,14 @@ export class Store extends ContentStore {
       }
     };
     walk(settings.source_dir);
+    const calendar=loadCalendarDefinitions(settings.vault_dir,{optional:true});
+    for(const entry of entries) {
+      const metadata=entry.note?.metadata;
+      if(metadata && isCalendarExpression(metadata.born || metadata.created))
+        entry.availability=compileAvailability(entry,calendar?.backend);
+    }
     super(entries,warnings,settings);
+    this.calendar=calendar;
     this.mapPathFiles=pathFiles;
   }
 }

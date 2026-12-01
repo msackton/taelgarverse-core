@@ -1,3 +1,4 @@
+import {createCalendarBackend} from '../calendar-engine.mjs';
 import {normalizeCampaignRegistry} from './campaigns.mjs';
 
 function deepFreeze(value) {
@@ -11,7 +12,7 @@ function deepFreeze(value) {
 // Host adapters supply metadata and, optionally, their native link resolver.
 // Maps stay private; every render shares only this immutable input snapshot.
 export function createHeaderSnapshot(rawInput,{resolveLink}={}) {
-  const input=structuredClone({pages:rawInput.pages,coreMeta:rawInput.coreMeta,registry:rawInput.registry});
+  const input=structuredClone({pages:rawInput.pages,coreMeta:rawInput.coreMeta,registry:rawInput.registry,calendarDefinitions:rawInput.calendarDefinitions});
   const compiled=compileHeaderIndexes({...input,indexAffiliations:rawInput.indexAffiliations});
   return hydrateHeaderSnapshot(compiled,input.pages,{resolveLink});
 }
@@ -45,7 +46,7 @@ export function compileHeaderIndexes(rawInput) {
       candidates.push(index);byAffiliation.set(String(target),candidates);
     }
   }
-  return {coreMeta:rawInput.coreMeta,registry:rawInput.registry,campaigns:normalizeCampaignRegistry(rawInput.registry),canIndexAffiliations,
+  return {...(rawInput.calendarDefinitions?{calendarDefinitions:rawInput.calendarDefinitions}:{}),coreMeta:rawInput.coreMeta,registry:rawInput.registry,campaigns:normalizeCampaignRegistry(rawInput.registry),canIndexAffiliations,
     targets:[...byTarget].map(([key,indices])=>[key,[...indices]]),affiliations:[...byAffiliation]};
 }
 
@@ -74,6 +75,7 @@ export function hydrateHeaderSnapshot(input,rawPages,{resolveLink}={}) {
   for(const candidates of byAffiliation.values())Object.freeze(candidates);
   const empty=Object.freeze([]);
   return Object.freeze({
+    calendar:input.calendarDefinitions ? {definitions:deepFreeze(input.calendarDefinitions),backend:createCalendarBackend(input.calendarDefinitions)} : undefined,
     pages,coreMeta:deepFreeze(input.coreMeta),registry:deepFreeze(input.registry),
     campaigns:deepFreeze(input.campaigns),canIndexAffiliations,
     getPageByPath:path=>byPath.get(path),

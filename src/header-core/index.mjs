@@ -12,7 +12,7 @@ export {normalizeCampaignRegistry} from './campaigns.mjs';
 // Dependency assembly is explicit and request-local. No app, Dataview, CustomJS,
 // global calendar, or mutable request state is needed by these domain services.
 export function createHeaderContext(snapshot,{date}={}) {
-  const dates=new DateManager({date});
+  const dates=new DateManager({date,backend:snapshot.calendar?.backend});
   const names=new NameManager({lookup:snapshot,coreMeta:snapshot.coreMeta,campaigns:snapshot.campaigns});
   const locations=new WhereaboutsManager({dates,names});
   // Affiliations use the same template engine as the surrounding header. The

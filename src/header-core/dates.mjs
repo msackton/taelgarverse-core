@@ -1,8 +1,9 @@
+import {calendarBoundary,isCalendarExpression} from '../header-calendar.mjs';
 import {getPageType} from './metadata.mjs';
 // Maintained shared header logic. The legacy generated module remains a reference.
 export class DateManager {
-    constructor({date}) {
-        Object.assign(this,{date});
+    constructor({date,backend}) {
+        Object.assign(this,{date,backend});
     }
 
     DR_MONTHS = {
@@ -231,6 +232,16 @@ export class DateManager {
         let isString = typeof inputDate === 'string' || inputDate instanceof String
 
         if (!isString && inputDate.isNormalizedDate) return inputDate
+
+        if (isCalendarExpression(inputDate)) {
+            // Historical headers choose the latest possible start and earliest
+            // possible end of a partially specified string date.
+            const boundary = calendarBoundary(this.backend, inputDate, !isEnd)
+            if (!boundary) return undefined
+            const days = this.DROneDays + 1 + boundary.day
+            return {display:boundary.label, sort:days, days, year:boundary.year,
+                isNormalizedDate:true, isHiddenDate:false}
+        }
 
         let year = 0, month = 0, days = 0
         let isHiddenDate = false

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import {parse} from 'yaml';
 import {RenderError,dateKey} from './common.mjs';
+import {calendarBoundary,isCalendarExpression} from './header-calendar.mjs';
 import {withoutHeaderCallouts} from './header-callout.mjs';
 
 export const IMAGE_TYPES = new Set(['.png','.jpg','.jpeg','.gif','.webp','.heic']);
@@ -37,7 +38,13 @@ export function omitFromPublication(metadata) {
 // Match CustomJS DateManager's start dates: numeric years start on January 1;
 // quoted years and year-month strings use the last day of the stated period.
 // Missing/unknown dates cannot establish that a subject is in the future.
-function creationDateKey(value) {
+function creationDateKey(value,backend) {
+  if (isCalendarExpression(value)) {
+    const bound=calendarBoundary(backend,value,true);
+    // A covered pre-DR birth precedes all website contexts. An unresolved
+    // qualified birth must not make a future subject visible.
+    return bound ? bound.key ?? (bound.day<0?10101:100000000) : 100000000;
+  }
   if (!value) return null;
   let date = String(value);
   if (typeof value === 'string') {
@@ -49,17 +56,17 @@ function creationDateKey(value) {
   }
   try { return dateKey(date,true); } catch { return null; }
 }
-export function availableFrom(entry) {
+export function availableFrom(entry,backend) {
   if (entry.availability) return entry.availability.from;
-  const metadata=entry.note.metadata,start=creationDateKey(metadata.born || metadata.created);
+  const metadata=entry.note.metadata,start=creationDateKey(metadata.born || metadata.created,backend);
   return Math.max(start || 10101,metadata.activeYear ? dateKey(String(metadata.activeYear),true) : 10101);
 }
 export function availableInContext(entry, context) {
   if (!entry?.note) return false;
   return availableFrom(entry)<=dateKey(context.date);
 }
-export function compileAvailability(entry) {
-  return {from:availableFrom(entry)};
+export function compileAvailability(entry,backend) {
+  return {from:availableFrom(entry,backend)};
 }
 function addAlias(map, alias, entry) {
   if (!alias) return;

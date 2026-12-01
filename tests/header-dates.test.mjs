@@ -102,3 +102,18 @@ for(const [date,expected] of [
   const output=h.services.TokenParser.formatDisplayString('<age>',h.file('Example'));
   assert.equal(output,expected);
 });
+
+test('qualified lifecycle dates use the vault clock in both headers and page availability',async()=>{
+  const {backend,data}=await import('./helpers/calendar.mjs');
+  const {createHeaderContext,createHeaderSnapshot}=await import('../src/header-core/index.mjs');
+  const {compileAvailability}=await import('../src/content-store.mjs');
+  const snapshot=createHeaderSnapshot({...headerFixture().input,calendarDefinitions:data});
+  const {dates}=createHeaderContext(snapshot,{date:'1748-03-17'});
+  assert.equal(dates.normalizeDate('CY 5881-01-01').sort,dates.normalizeDate('1748-03-17').sort);
+  const cutoff=value=>compileAvailability({note:{metadata:{born:value}}},backend).from;
+  assert.equal(cutoff('CY 5881-01-01'),17480317);
+  assert.equal(cutoff('CY 3902'),10101);
+  assert.ok(cutoff('XX 1')>99991231);
+  assert.equal(cutoff('1700'),17001231);
+  assert.equal(cutoff(1700),17000101);
+});
