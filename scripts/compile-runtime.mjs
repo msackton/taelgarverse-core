@@ -8,15 +8,17 @@ import {compileSearchMetadata} from '../src/search-metadata.mjs';
 import {RUNTIME_VERSION,runtimeHash as hash,assetPartition} from '../src/runtime-format.mjs';
 import {compileMapSources} from '../src/map-catalogue.mjs';
 import {compileEvents} from './compile-events.mjs';
+import {eventCalendarRuntime} from '../src/event-time.mjs';
 
 
 // Only immutable data is compiled here. HTML, generated biographies, Markdown
 // rendering and reader-specific choices remain request-time work.
 export function compileRuntime(index,sourceStore,{noteShardBytes=65536,backlinkShardBytes=32768,eventData,calendarDefinitions=sourceStore.calendar?.data}={}) {
   const objects=new Map();
+  const calendarBackend=calendarDefinitions?eventCalendarRuntime(calendarDefinitions).backend:undefined;
   const add=(file,value)=>{const json=JSON.stringify(value);objects.set(file,json);return {file,sha256:hash(json)};};
   const entries=index.entries.filter(entry=>!entry.generatedImageVariant && !entry.generatedMapTile).map(entry=>entry.note ?
-    {...entry,availability:compileAvailability(entry),note:{metadata:entry.note.metadata}} : entry);
+    {...entry,availability:compileAvailability(entry,calendarBackend),note:{metadata:entry.note.metadata}} : entry);
   const byId=new Map(entries.map(entry=>[entry.id,entry]));
   const noteShards=[];
   let shard={},bytes=2,ordinal=0;
@@ -35,7 +37,7 @@ export function compileRuntime(index,sourceStore,{noteShardBytes=65536,backlinkS
   }
   flush();
   const store=new ContentStore(entries,index.warnings,index.settings);
-  const contexts=Contexts.forWebsite(store,index.registry,index.settings),sites=new CampaignSites(index.campaignHomes,contexts);
+  const contexts=Contexts.forWebsite(store,index.registry,index.settings,calendarBackend),sites=new CampaignSites(index.campaignHomes,contexts);
   const presets=contexts.list().filter(context=>context.available && context.date);
   for(const site of sites.byHost.values())if(contexts.byId.get(site.contextId)?.available)presets.push(contexts.resolve(site.contextId,site.date,site.campaigns));
   const navigation=new Navigation(store,index.navigationSource);

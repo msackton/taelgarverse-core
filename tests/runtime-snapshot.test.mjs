@@ -74,7 +74,7 @@ before(async()=>{
     'Third.md':'---\naliases: [Twin]\n---\nNested leaf.',
     'Future.md':'---\nPOV: 1750s\ncreated: 1740\nexcludePublish: [adma]\n---\nFuture body.',
     'Session.md':'---\ntags: [session-note]\ncampaign: dufr\nDR: 1745-01-01\n---\nSession.',
-    'Adder Session.md':'---\ntags: [session-note]\ncampaign: adma\nDR: 1740-01-01\n---\nSession.',
+    'Adder Session.md':'---\ntags: [session-note]\ncampaign: adma\ncalendarEvents: [{once: {calendar: CY, start: "5872-04-72"}}]\n---\nSession.',
     'Alternate Session.md':'---\ntags: [session-note]\ncampaign: alternate\nDR: 1850-01-01\n---\n[[Other]]',
     'Crossover Session.md':'---\ntags: [session-note]\ncampaign: crossover\nDR: 1860-01-01\n---\n[[Other]]',
   };
@@ -118,6 +118,8 @@ test('website presets, Modern, and Custom require main as the sole continuity',a
   const catalogue=await (await request(worker,bucket,'/api/contexts')).json();
   assert.deepEqual(catalogue.contexts.map(context=>context.id),['modern','adma','dufr','prologue','custom']);
   assert.equal(catalogue.contexts[0].date,'1745-01-01');
+  assert.equal(catalogue.contexts.find(context=>context.id==='adma').date,'1740-01-01');
+  assert.equal(new Engine(settings).contexts.resolve('adma').date,'1740-01-01');
   assert.equal(catalogue.contexts.find(context=>context.id==='prologue').available,false);
   const html=await (await request(worker,bucket,'/')).text();
   assert.match(html,/<option value="prologue" disabled>/);
