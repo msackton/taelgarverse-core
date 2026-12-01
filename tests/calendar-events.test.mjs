@@ -173,3 +173,58 @@ test('invalid entries are reported without hiding valid events or a sunset outsi
   assert.ok(issues.some(issue=>issue.includes('No night.md') && issue.includes('night 5')));
   assert.ok(issues.some(issue=>issue.includes('Late sunset.md') && issue.includes('falls after the phase')));
 });
+
+test('single occurrences use one path for untagged shorthand, alternative calendars and incomplete dates',()=>{
+  const compiled=compile([
+    {path:'Storms.md',metadata:{DR:'1709-06',DR_end:'1709-08',calendarEvents:[
+      {name:'Raid season',once:{calendar:'DR',start:'1709-06',end:'1709-08'}}]}},
+    {path:'March.md',metadata:{DR:'1748-03-17',calendarEvents:[
+      {id:'new-year',name:'New year',startAt:'14:32',once:{calendar:'CY',start:'5881-01-01'}},
+      {id:'audience',name:'Audience',once:{calendar:'DR',start:'1748/76'}}]}},
+    {path:'Other.md',metadata:{DR:'1748-03-17'}},
+    event('Founding',{once:{calendar:'CY',start:3902}}),
+  ]);
+  const july=compiled.forRange(index('1709-07-01'),index('1709-08-01'));
+  assert.deepEqual(july.events,[]);
+  assert.deepEqual(july.periodEvents.map(e=>[e.title,e.type,e.time.first.precision]),
+    [['Raid season','once','month']]);
+  const march=compiled.forRange(index('1748-03-17'),index('1748-03-18'));
+  assert.deepEqual(march.events.map(e=>e.title),['Audience','New year','Other']);
+  assert.equal(march.events[1].startAt,'at 14:32');
+  assert.equal(new Set(march.events.map(e=>e.key)).size,3);
+  assert.equal(compiled.queryHours([backend.resolveDate('CY 3902')]).events[0].title,'Founding');
+});
+
+test('recurrences are independently selectable and can use anchors outside the selected source notes',()=>{
+  const compiled=compile([anchor('spring-equinox','YR-03-21'),event('Rebirth',{
+    lunar:{from:'spring-equinox',phase:'full',start:{sunset:2},durationDays:2}}),
+    event('New Dawn',annual('DN','YR/1')),event('One-off',{once:{calendar:'DR',start:'1749/2'}})]);
+  const window=[backend.resolveDate('DR 1749')];
+  const titles=options=>compiled.queryHours(window,options).events.map(e=>e.title);
+  assert.deepEqual(titles({}),['One-off']);
+  assert.deepEqual(titles({includeRecurring:['annual']}),['One-off','New Dawn','spring-equinox']);
+  assert.deepEqual(titles({includeRecurring:['lunar'],acceptSource:path=>path==='Rebirth.md'}),['Rebirth']);
+  assert.deepEqual(titles({includeRecurring:['lunar'],visibleSource:path=>path!=='spring-equinox.md'}),['One-off']);
+  const windows=[backend.resolveDate('1749-03-25'),backend.resolveDate('1749-03-26')];
+  assert.equal(compiled.queryHours(windows,{includeRecurring:['lunar']}).events.length,1);
+});
+
+test('source diagnostics identify the authored rule and respect reader visibility',()=>{
+  const broken=event('Broken',{id:'bad',once:{calendar:'ZZ',start:'1'}});
+  const compiled=compile([broken,event('Intact',{once:{calendar:'DR',start:1749}})]);
+  assert.equal(compiled.diagnostics[0].path,'Broken.md');
+  assert.equal(compiled.diagnostics[0].field,'calendarEvents[1]');
+  const result=compiled.queryHours([backend.resolveDate('1749')],{visibleSource:p=>p!=='Broken.md'});
+  assert.deepEqual(result.issues,[]);
+  assert.equal(result.events.length,1);
+});
+
+test('a session layer and an explicitly authored observance keep independent identities',()=>{
+  const registry={campaigns:{dufr:{name:'Dunmar'}}};
+  const notes=[{path:'Recap.md',metadata:{tags:['session-note'],campaign:'dufr',DR:'1748-03-17',
+    descTitle:'The journey',calendarEvents:[{name:'Opening rites',once:{calendar:'CY',start:'5881-01-01'}}]}}];
+  const engine=createCalendarEvents(notes,{backend,definitions,civil,lunar,registry});
+  const bounds=[index('1748-03-17'),index('1748-03-18')];
+  assert.deepEqual(engine.forRange(...bounds).events.map(e=>e.title),['Opening rites']);
+  assert.deepEqual(engine.forRange(...bounds,new Set(['dufr'])).events.map(e=>e.title),['Opening rites','The journey']);
+});

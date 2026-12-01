@@ -1,4 +1,6 @@
-import {calendarEvents} from './campaign-calendar-context.mjs';
+import {noteCampaignResolver} from './campaign-ownership.mjs';
+import {sessionNumber} from './session-bundles.mjs';
+import {eventTimeOverlaps,resolveEventTime,sameEventTime} from './event-time.mjs';
 import {daysPerYear,hoursPerDay,parseCalendarDate} from './calendar-date.mjs';
 import {FixedYearCalendar} from './fixed-year-calendar.mjs';
 import {referenceSunriseHour,referenceSunsetHour} from './lunar.mjs';
@@ -97,13 +99,36 @@ function selectPhase(lunar,anchor,{phase,compareAt,phaseNumber}) {
   return lunar.windows(midpoint,midpoint+1/hoursPerDay).find(window=>window.kind===phase);
 }
 
-export function createCalendarEvents(notes,{backend,definitions,civil,lunar,registry}) {
-  const dated=calendarEvents(notes,civil,registry);
-  const sessionCampaigns=new Set(dated.filter(event=>event.kind==='session').map(event=>event.campaign));
-  const issues=[];
+// Calendar views use days relative to the browsed civil calendar; the index
+// keeps all source dates in absolute hours, including dates before DR.
+export function calendarPlacement(row,civil) {
+  const day=hour=>Math.floor((hour-civil.firstHour)/hoursPerDay);
+  return {...row,start:day(row.time.startHour),end:day(row.time.endHourExclusive-1)};
+}
+
+function recurringTime(start,end,{civil,backend,definitions}) {
+  function endpoint(day) {
+    const hour=civil.firstHour+day*hoursPerDay;
+    // A recurrence in another calendar can predate the beginning of DR.
+    const id=backend.dateAtHour(hour,civil.id)?civil.id:definitions.clock;
+    const date=backend.dateAtHour(hour,id);
+    if(!date)throw new RangeError('Occurrence falls outside the calendar clock');
+    const pad=n=>String(n).padStart(2,'0');
+    return id+' '+date.year+(date.dayOfYear!==undefined?'/'+date.dayOfYear:'-'+pad(date.month)+'-'+pad(date.day));
+  }
+  return resolveEventTime(backend,endpoint(start),end===start?undefined:endpoint(end));
+}
+
+export function createCalendarEvents(notes,runtime) {
+  const {backend,definitions,civil,lunar,registry={}}=runtime;
+  const resolver=noteCampaignResolver(registry);
+  const dated=[],sessionCampaigns=new Set();
+  const diagnostics=[];
   const entries=[];
   const years=new Map();
-  const report=(label,error)=>issues.push(label+': '+error.message);
+  function report(path,field,error) {
+    diagnostics.push({path,field,code:'invalid-calendar-event',message:error.message});
+  }
 
   function annualDate(calendar,value) {
     if(!validText(value) || !/^YR[-/]/.test(value))throw new Error('Use YR-MM-DD or YR/day-of-year');
@@ -136,14 +161,6 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar,regi
     },covered};
   }
 
-  function onceDate(calendar,date) {
-    if(!validText(calendar) || !validText(date))throw new Error('Use a calendar ID and complete date');
-    const value=backend.resolveDate(calendar+' '+date);
-    if(value.calendar!==calendar || value.precision!=='day' || value.uncertain ||
-      value.endHourExclusive-value.startHour!==hoursPerDay)throw new Error('Date must resolve to one complete day');
-    return (value.startHour-civil.firstHour)/hoursPerDay;
-  }
-
   function parseEntry(raw,noteName,multiple) {
     fields(raw,['id','name','kind','startAt','endAt',...eventTypes],'event');
     const {id,name=noteName,kind='event'}=raw;
@@ -156,9 +173,9 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar,regi
     const entry={id,title:name.trim(),kind,type,startAt:time(raw.startAt),endAt:time(raw.endAt)};
     if(kind==='solar' && type!=='annual')throw new Error('Solar events use one annual date');
     if(type==='once'){
-      const {calendar,start,end=start}=fields(raw.once,['calendar','start','end'],'once');
-      entry.start=onceDate(calendar,start);
-      entry.end=onceDate(calendar,end);
+      const {calendar,start,end}=fields(raw.once,['calendar','start','end'],'once');
+      if(!validText(calendar))throw new Error('Use a registered calendar ID for once');
+      entry.time=resolveEventTime(backend,start,end,{calendar});
     }else if(type==='annual'){
       const {calendar,start,end=start}=fields(raw.annual,['calendar','start','end'],'annual');
       entry.anchor=annualDate(calendar,start);
@@ -168,6 +185,7 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar,regi
     }else{
       const {phase,from,compareAt='start',occurrence:phaseNumber=1,start,end,durationDays}=fields(raw.lunar,
         ['phase','from','compareAt','occurrence','start','end','durationDays'],'lunar');
+      if(!lunar)throw new Error('The vault calendar needs a moon definition for lunar events');
       if(!['full','new'].includes(phase) || !points.includes(compareAt))throw new Error('Use phase: full or new and compareAt: start, midpoint, or end');
       if(!positive(phaseNumber))throw new Error('Lunar occurrence must be a positive integer');
       if(end!==undefined && durationDays!==undefined || durationDays!==undefined && !positive(durationDays)){
@@ -187,28 +205,52 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar,regi
     return entry;
   }
 
-  function occurrence(entry,start,end) {
+  function occurrence(entry,start,end,anchor=start) {
     if(!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || end<start ||
-      start===end && entry.endAt?.minute<entry.startAt?.minute){
+        start===end && entry.endAt?.minute<entry.startAt?.minute)
       throw new Error('Event end precedes its start or falls outside the supported range');
-    }
-    return {path:entry.path,title:entry.title,kind:entry.kind,start,end,
-      startAt:entry.startAt?.label,endAt:entry.endAt?.label};
+    return {path:entry.path,title:entry.title,kind:entry.kind,type:entry.type,id:entry.id,source:'explicit',
+      key:JSON.stringify([entry.path,entry.id??entry.type,entry.type==='once'?null:anchor]),
+      start,end,startAt:entry.startAt?.label,endAt:entry.endAt?.label};
+  }
+
+  function addShortcut(path,metadata,title) {
+    if(metadata.DR==null || metadata.DR==='' || /^unknown$/i.test(metadata.DR))return;
+    const {type,campaign}=resolver.resolve(path,metadata);
+    const isSession=type==='session-note';
+    if(isSession && !campaign)return;
+    try{
+      const time=resolveEventTime(backend,metadata.DR,metadata.DR_end,{calendar:'DR'});
+      const event={path,title,time,kind:isSession?'session':'event',type:'once',source:'shortcut',
+        key:JSON.stringify([path,'DR'])};
+      if(isSession){
+        event.campaign=campaign;
+        event.sessionNumber=sessionNumber(metadata.sessionNumber);
+        if(validText(metadata.descTitle))event.title=metadata.descTitle.trim();
+        sessionCampaigns.add(campaign);
+      }
+      dated.push(calendarPlacement(event,civil));
+    }catch(error){report(path,'DR',error);}
   }
 
   for(const {path,metadata} of notes){
+    const title=validText(metadata.name)?metadata.name:path.split('/').at(-1).replace(/\.md$/i,'');
+    addShortcut(path,metadata,title);
     const raw=metadata.calendarEvents;
     if(raw===undefined)continue;
-    if(!Array.isArray(raw)){report(path,new Error('calendarEvents must be a list'));continue;}
-    const title=validText(metadata.name)?metadata.name:path.split('/').at(-1).replace(/\.md$/i,'');
+    if(!Array.isArray(raw)){report(path,'calendarEvents',new Error('calendarEvents must be a list'));continue;}
     for(const [index,value] of raw.entries()){
-      const label=path+' · calendarEvents['+(index+1)+']';
+      const field='calendarEvents['+(index+1)+']', label=path+' · '+field;
       try{
-        const entry={...parseEntry(value,title,raw.length>1),path,label};
-        if(entry.type==='once')occurrence(entry,entry.start,entry.end);
+        const entry={...parseEntry(value,title,raw.length>1),path,field,label};
+        if(entry.type==='once'){
+          const {start,end}=calendarPlacement(entry,civil);
+          if(entry.time.exactDays)occurrence(entry,start,end);
+          entry.start=start;entry.end=end;
+        }
         else if(entry.type==='annual')occurrence(entry,0,entry.length-1);
         entries.push(entry);
-      }catch(error){report(label,error);}
+      }catch(error){report(path,field,error);}
     }
   }
 
@@ -231,13 +273,18 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar,regi
           ancestors.add(entry);
           issue=anchorIssue(anchor,ancestors);
           ancestors.delete(entry);
+          if(!issue && anchor.type==='once' && !anchor.time.exactDays)
+            issue='Calendar event anchor '+entry.after+' needs a determinate end date';
           if(!issue)entry.afterEvent=anchor;
         }
       }else{
         const anchor=ids.get(entry.from);
         if(anchor?.type!=='annual' || anchor.length!==1 || duplicates.has(entry.from)){
           issue='Missing one-day annual anchor '+entry.from;
-        }else entry.anchor=anchor.anchor;
+        }else{
+          entry.anchor=anchor.anchor;
+          entry.anchorEvent=anchor;
+        }
       }
     }
     checked.set(entry,issue);
@@ -245,15 +292,22 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar,regi
   }
   const explicit=entries.filter(entry=>{
     const issue=duplicates.has(entry.id)?'Duplicate event ID '+entry.id:anchorIssue(entry);
-    if(issue)report(entry.label,new Error(issue));
+    if(issue)report(entry.path,entry.field,new Error(issue));
     return !issue;
   });
-  const explicitSpans=new Set(explicit.filter(entry=>entry.type==='once').map(({path,start,end})=>JSON.stringify([path,start,end])));
-  const shortcuts=dated.filter(({kind,path,start,end})=>kind==='session' || !explicitSpans.has(JSON.stringify([path,start,end])));
+  const oneOffsByPath=new Map();
+  for(const entry of explicit){
+    if(entry.type!=='once')continue;
+    const group=oneOffsByPath.get(entry.path)??[];
+    group.push(entry);
+    oneOffsByPath.set(entry.path,group);
+  }
+  const shortcuts=dated.filter(event=>event.kind==='session' ||
+    !oneOffsByPath.get(event.path)?.some(entry=>sameEventTime(event.time,entry.time)));
 
   function entryEvents(entry,from,to,diagnostics) {
     const events=[];
-    const add=(start,end)=>{if(start<to && end>=from)events.push(occurrence(entry,start,end));};
+    const add=(start,end,anchor=start)=>{if(start<to && end>=from)events.push(occurrence(entry,start,end,anchor));};
     if(entry.type==='once'){
       add(entry.start,entry.end);
       return events;
@@ -282,7 +336,7 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar,regi
         const start=lunarDate(span,entry.first,lunar);
         const end=entry.last?lunarDate(span,entry.last,lunar):start+entry.length-1;
         if(end<start)throw new Error('Event end precedes its start');
-        add(start,end);
+        add(start,end,anchor);
         if(start<to && end>=from){
           for(const selector of [entry.first,entry.last]){
             if(!selector?.sunset || selector.after)continue;
@@ -295,15 +349,56 @@ export function createCalendarEvents(notes,{backend,definitions,civil,lunar,regi
     return events;
   }
 
-  function forRange(from,to,selectedSessions) {
-    const events=shortcuts.filter(event=>event.start<to && event.end>=from &&
-      (event.kind!=='session' || selectedSessions?.has(event.campaign)));
-    const diagnostics=[...issues];
-    for(const entry of explicit){
-      for(const event of entryEvents(entry,from,to,diagnostics))events.push(event);
-    }
-    events.sort((a,b)=>a.start-b.start || a.title.localeCompare(b.title) || a.path.localeCompare(b.path));
-    return {events,issues:[...new Set(diagnostics)]};
+  // Source selectors limit results after dependency resolution. A private
+  // dependency must still pass the reader visibility check to supply an anchor.
+  function permitted(entry,visible) {
+    if(!visible(entry.path))return false;
+    const dependency=entry.afterEvent??entry.anchorEvent;
+    return !dependency || permitted(dependency,visible);
   }
-  return {forRange,sessionCampaigns};
+
+  function queryHours(ranges,{includeRecurring=false,includeShorthand=true,selectedSessions,
+      acceptSource=()=>true,visibleSource=()=>true}={}) {
+    const byKey=new Map();
+    const issues=diagnostics.filter(issue=>visibleSource(issue.path) && acceptSource(issue.path))
+      .map(issue=>issue.path+' · '+issue.field+': '+issue.message);
+    for(const event of includeShorthand?shortcuts:[]){
+      if(event.kind==='session' && !selectedSessions?.has(event.campaign))continue;
+      if(acceptSource(event.path) && visibleSource(event.path) && eventTimeOverlaps(event.time,ranges))
+        byKey.set(event.key,event);
+    }
+    for(const entry of explicit){
+      if(!acceptSource(entry.path) || !permitted(entry,visibleSource))continue;
+      if(entry.type==='once'){
+        if(eventTimeOverlaps(entry.time,ranges)){
+          const result={path:entry.path,title:entry.title,kind:entry.kind,type:'once',id:entry.id,
+            key:JSON.stringify([entry.path,entry.id??'once',null]),source:'explicit',time:entry.time,
+            startAt:entry.startAt?.label,endAt:entry.endAt?.label};
+          byKey.set(result.key,calendarPlacement(result,civil));
+        }
+        continue;
+      }
+      if(includeRecurring!==true && !(Array.isArray(includeRecurring) && includeRecurring.includes(entry.type)))continue;
+      for(const window of ranges){
+        const from=Math.floor((window.startHour-civil.firstHour)/hoursPerDay);
+        const to=Math.ceil((window.endHourExclusive-civil.firstHour)/hoursPerDay);
+        for(const event of entryEvents(entry,from,to,issues)){
+          if(byKey.has(event.key))continue;
+          event.time=recurringTime(event.start,event.end,runtime);
+          byKey.set(event.key,event);
+        }
+      }
+    }
+    const events=[...byKey.values()].sort((a,b)=>a.time.startHour-b.time.startHour ||
+      a.title.localeCompare(b.title) || a.path.localeCompare(b.path));
+    return {events,issues:[...new Set(issues)]};
+  }
+
+  function forRange(from,to,selectedSessions) {
+    const ranges=[{startHour:civil.firstHour+from*hoursPerDay,endHourExclusive:civil.firstHour+to*hoursPerDay}];
+    const {events,issues}=queryHours(ranges,{includeRecurring:true,selectedSessions});
+    return {events:events.filter(event=>event.time.exactDays),
+      periodEvents:events.filter(event=>!event.time.exactDays),issues};
+  }
+  return {forRange,queryHours,sessionCampaigns,diagnostics};
 }
