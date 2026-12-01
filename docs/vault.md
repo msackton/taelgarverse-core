@@ -466,9 +466,11 @@ sources:
 
 | Option | Behavior |
 | --- | --- |
-| `yearStart` | Required DR year or `YYYY-MM-DD` date. A year starts on January 1. |
+| `yearStart` | A DR year or date. A year starts on January 1. |
 | `yearEnd` | Defaults to `yearStart`. A year ends on December 31. Bounds are inclusive. |
-| `includeLifecycle` | Add dated starts and ends such as births, deaths, foundings, and destructions. Defaults to `false`. |
+| `from`, `through` | Alternative inclusive bounds in any registered reckoning, e.g. `from: DN Nayan 192`. Omit `through` to query just the period in `from`. Use one pair of bounds per block. |
+| `includeLifecycle` | `true` selects all four lifecycle fields. A list such as `[born, died]` selects individual fields. Defaults to `false`. |
+| `includeRecurring` | Defaults to `false`. Use `true` for annual and lunar occurrences, or select kinds with `[annual]` or `[lunar]`. The source filters apply to each occurrence. |
 | `includeTravel` | Add dated whereabouts moves, arrivals, visits, and departures. Defaults to `false`. |
 | `heading` | Add an Events heading when `true`. Defaults to `false`. |
 | `show` | `both` (default), `website`, or `obsidian`. |
@@ -494,20 +496,28 @@ that mention a person, first select the notes where those rows are authored.
 Campaign selectors resolve names and aliases through the campaign registry.
 Missing or empty `knownTo` does not match a campaign.
 
-Authored rows come from frontmatter `DR` and Markdown list items with inline
-`DR::`. Dates retain year, month, or day precision. Use `DR_end` or a date string
-with `to` for a range. The entire range appears once when it overlaps the
-requested window. Double parentheses around an inline field mark uncertainty.
+Frontmatter `DR` and `DR_end` represent the same one-off occurrence as an
+equivalent `calendarEvents.once`. Either form works on an eligible note of any
+type. An explicit entry can supply its own title or time. A list item containing
+a registered calendar field also contributes an event. Use the `_end` suffix
+for a second endpoint, as in `(CY:: 3902) - (CY_end:: 3905)`. A start field can
+also contain the older `date to date` spelling. A repeated start or unknown
+calendar is a date error and the entry is skipped. In Obsidian, open **Date Review**
+to find the note and line. Dates retain their authored precision, including
+year-only, month-only and uncertain dates. A range appears once when it overlaps
+the requested window. Double parentheses around an inline field mark uncertainty.
 A leading qualifier such as `fall:` or `morning:` appears in the Date cell
 and affects sorting. Code, ordinary comments, and editorial blocks do not
-contribute dates. Event-tagged notes with a frontmatter date supply one authored
-date range in place of generated lifecycle rows.
+contribute dates. A lifecycle row comes from the corresponding `born`,
+`died`, `created`, or `destroyed` field. These fields accept calendar-qualified
+values such as `CY 3902`. Plain legacy lifecycle sentinels are omitted.
 
-Set `dateCalendar: DN` to display dates in Dunmari reckoning. Keep event dates
-and timeline bounds in DR. A two-day range in the same month can display as
-**Nayan 192 · November 1–2**. A dash marks a date or range with an uncertain or
-unavailable conversion. The website reads the calendar definitions from the
-published event data for that revision.
+Set `dateCalendar: DN` to display the Date column in Dunmari reckoning.
+The source date stays readable if the requested calendar cannot give a certain
+conversion. For a date in prose, `(DR:: 1748-07-23){as=CY format=long}`
+displays that date in CY. `short` and `long` are available. Prose dates format
+in place and dated list entries also appear in timelines. The website reads the
+published revision's calendar definitions.
 
 Obsidian uses the full authored window, including dated bullets from local
 campaign and date variants. The note containing the block, `Worldbuilding`, and
@@ -536,9 +546,13 @@ The smaller DR date gives the weekday and full reference date. Hover over the
 moon icon or focus the day to preview the night. Expand **Moon watches** in
 the panel for the dusk, midnight, and dawn breakdown.
 
-Event notes use the `event` tag and a complete DR date in `DR` or an inclusive
-range through `DR_end`. Use [`calendarEvents`](#calendar-event-frontmatter)
-for explicit and recurring entries. Events lasting up to seven days get a tick each day.
+Use `DR` with an optional inclusive `DR_end`, or an explicit
+[`calendarEvents.once`](#calendar-event-frontmatter) in a registered calendar.
+Under **Additional events**, choose births, deaths, creations, destructions or
+dated list entries. These selections belong to the open view. Imprecise dates
+appear under **Dates with limited precision** for each matching month. A span
+with imprecise endpoints also appears under **Ongoing** on days it certainly
+covers. Events with definite dates lasting up to seven days get a tick each day.
 Longer events get ticks on their first and last days, labeled **Begins** and
 **Ends** in the day panel. On the days in between, expand **Ongoing** to see
 them. Select an event title to open its note.
@@ -546,9 +560,10 @@ them. Select an event title to open its note.
 Expand **Sessions** and check a campaign to show its session titles on the
 month grid. Each open view starts with sessions hidden and remembers its
 selection as you browse or refresh it. The filter lists registered campaigns
-with dated session notes. Each `session-note` uses its complete in-world `DR`
-date and includes every day through `DR_end`. A start date alone marks one
-day. The grid uses `descTitle` when available, then the note name or filename.
+with dated session notes. Each `session-note` can give its span with `DR` and
+optional `DR_end`, or with a single unnamed `once` entry. A named or timed
+subevent on the note keeps its own entry. Complete dates mark every day through
+the inclusive end. The grid uses `descTitle` when available, then the note name or filename.
 Select a day to see each session's title, campaign, and number when supplied.
 Each title opens its own source note, including on days shared by several sessions.
 
@@ -572,8 +587,8 @@ calendarEvents:
   - annual: {calendar: DR, start: "YR/202", end: "YR/203"}
 ```
 
-`once` supplies a calendar ID and a complete `start` such as `1749-07-21`
-or `1749/202` in DR. An optional `end` is inclusive. The existing DR
+`once` supplies a calendar ID and a `start` such as `1749`, `1749-07`,
+`1749-07-21` or `1749/202` in DR. An optional `end` is inclusive. The existing DR
 shortcut and explicit entries can coexist. An explicit `once` for the
 shortcut's dates on the same note adds its details to that occurrence.
 `annual` uses the same keys with `YR-MM-DD` or `YR/day-of-year` values.

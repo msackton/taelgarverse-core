@@ -111,9 +111,11 @@ unchanged. While Custom is active, its dot appears alongside the campaign dots.
 Open the calendar from the ribbon or command palette; configure it in the regular
 plugin settings.
 
-Give an event note an `event` tag and a complete `DR` date. Use `DR_end` for
-an inclusive end date. Add [`calendarEvents`](../../docs/vault.md#calendar-event-frontmatter)
-for annual festivals, lunar observances, solar dates, and watch times. Events of
+Give a note a `DR` date and optional inclusive `DR_end`, or use
+[`calendarEvents.once`](../../docs/vault.md#calendar-event-frontmatter) for the same
+event in its own calendar. Month and year dates appear under **Dates with limited
+precision**. **Additional events** can show lifecycle dates and dated list entries.
+Annual festivals, lunar observances, solar dates and watch times use `calendarEvents`. Events of
 up to seven days get a tick each day. Longer
 events get a tick and a **Begins** or **Ends** label on their first and last days.
 Between those dates, they appear under a collapsed **Ongoing** section in the
