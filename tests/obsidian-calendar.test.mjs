@@ -10,6 +10,8 @@ import {ROOT} from '../src/config.mjs';
 import {calendarDefinitionsPath} from '../src/calendar-engine.mjs';
 import {registryPath} from '../src/campaign-registry.mjs';
 import {data as calendarData} from './helpers/calendar.mjs';
+import {eventCalendarRuntime} from '../src/event-time.mjs';
+import {extractEventSource} from '../src/event-sources.mjs';
 import {imageDOM} from './helpers/image-dom.mjs';
 
 const require=createRequire(import.meta.url);
@@ -200,6 +202,45 @@ test('an open Obsidian calendar and its conversion API follow vault definition c
     h.calendarText=JSON.stringify(revised);h.vault.trigger('create',file);await pause(230);await h.feature.ready;
     assert.equal(root.querySelectorAll('.tc-moon-icon').length,30);
     assert.equal(api.convertDate('DR 1748-03-17','CY').first.day,2);
+  }finally{view.onClose();h.dispose();}
+});
+
+test('the calendar lists imprecise dates once and loads lifecycle and inline rows on demand',async()=>{
+  const h=host(),dom=imageDOM(),root=dom.document.createElement('div');
+  dom.document.body.append(root);
+  const records=[
+    {path:'Places/Harbour.md',metadata:{DR:'1748-07',calendarEvents:[{once:{calendar:'DR',start:'1748-07'}}]}},
+    {path:'Events/Occupation.md',metadata:{calendarEvents:[{once:{calendar:'DR',start:'1748-06',end:'1748-08'}}]}},
+    {path:'People/Witness.md',metadata:{born:'1748-07-19'},body:'- (DR:: 1748-07-20) The [[Harbour]] opens.'},
+  ];
+  h.files.push(...records);
+  let indexRequests=0;
+  h.plugin.events={getIndex:async()=>{
+    indexRequests++;
+    return {rows:records.flatMap(note=>extractEventSource(note.path,{...note,body:note.body??''},eventCalendarRuntime(calendarData))
+      .rows.map(row=>({...row,path:note.path})))};
+  }};
+  const view=h.views.get('taelgar-campaign-calendar')({contentEl:root});
+  const select=date=>dom.click(root.querySelector('[data-night-date="'+date+'"]'));
+  const toggle=async(key,checked)=>{
+    const field=root.querySelector('[data-calendar-field="event-layer"][value="'+key+'"]');
+    field.checked=checked;dom.event(field,'change');await pause(0);
+  };
+  const dated=()=>root.querySelector('.tc-dated-events').textContent;
+  try {
+    await h.feature.refresh();await view.onOpen();
+    assert.equal(indexRequests,0);
+    assert.deepEqual([...root.querySelectorAll('.tc-period-events a')].map(link=>link.textContent).sort(),['Harbour','Occupation']);
+    select('1748-07-19');
+    assert.doesNotMatch(dated(),/Witness|Harbour|Occupation/);
+    assert.match(root.querySelector('.tc-ongoing-events').textContent,/Occupation/);
+    assert.doesNotMatch(root.querySelector('.tc-ongoing-events').textContent,/Harbour/);
+    await toggle('born',true);
+    assert.ok(indexRequests>0);
+    assert.match(dated(),/Witness was born/);
+    select('1748-07-20');assert.doesNotMatch(dated(),/Harbour opens/);
+    await toggle('inline',true);assert.match(dated(),/Harbour opens/);
+    await toggle('inline',false);assert.doesNotMatch(dated(),/Harbour opens/);
   }finally{view.onClose();h.dispose();}
 });
 

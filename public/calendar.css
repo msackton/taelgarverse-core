@@ -10,6 +10,9 @@
 .taelgar-calendar .tc-campaign-filter{display:inline-flex;align-items:center;gap:5px;font-size:.85em;color:var(--tc-muted);cursor:pointer}
 .taelgar-calendar .tc-session-filter{margin-block:0 10px}
 .taelgar-calendar .tc-session-filter summary{width:fit-content;cursor:pointer}
+.taelgar-calendar .tc-period-events{margin-block-start:10px}
+.taelgar-calendar .tc-period-events summary{width:fit-content;cursor:pointer}
+.taelgar-calendar .tc-period-events li + li{margin-block-start:5px}
 .taelgar-calendar .tc-session-options{display:flex;flex-wrap:wrap;gap:6px 14px;margin-block-start:5px}
 .taelgar-calendar .tc-session-title{align-self:stretch;margin-block-start:3px;padding-inline-start:4px;border-inline-start:3px solid var(--tc-dot);font-size:.8em;line-height:1.25;overflow-wrap:anywhere;text-align:start;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .taelgar-calendar button.tc-campaign{display:flex;align-items:center;gap:6px;height:auto;padding:4px 8px;text-align:left;background:transparent;box-shadow:none;border:1px solid var(--tc-border);color:inherit}

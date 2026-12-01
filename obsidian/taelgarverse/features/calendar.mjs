@@ -1,6 +1,7 @@
 import {Component,ItemView,Setting} from 'obsidian';
 import {calendarContext} from '../../../src/campaign-calendar-context.mjs';
-import {createCalendarEvents} from '../../../src/calendar-events.mjs';
+import {eventTimeOverlaps} from '../../../src/event-time.mjs';
+import {calendarPlacement,createCalendarEvents} from '../../../src/calendar-events.mjs';
 import {createCampaignCalendar} from '../../../src/campaign-calendar.mjs';
 import {calendarDefinitionsPath,readVaultCalendar} from '../../../src/calendar-engine.mjs';
 import {createCalendarLabels} from '../../../src/calendar-labels.mjs';
@@ -22,7 +23,7 @@ export class CalendarView extends ItemView {
     if(!this.feature.views.has(this))return;
     this.calendar=mountCampaignCalendar(this.contentEl,{
       initialDate:this.feature.state?.context?.date??this.feature.state?.contexts?.resolve('modern').date,
-      loadCalendar:()=>this.feature.data(),
+      loadCalendar:layers=>this.feature.data(layers),
       saveCalendar:(campaign,calendar)=>this.feature.setCampaignCalendar(campaign,calendar,this),
       openEvent:(path,newTab)=>this.feature.app.workspace.openLinkText(path,path,newTab),
     });
@@ -138,7 +139,7 @@ export class CalendarFeature extends Component {
     this.plugin.settings.calendarCustomDate=date;await this.plugin.saveData(this.plugin.settings);
     this.ready=this.refresh();await this.ready;
   }
-  async data(){
+  async data(layers=new Set()){
     await this.ready;
     if(this.disposed)throw new Error('Calendar unloaded');
     if(!this.enabled)throw new Error('Calendar disabled');
@@ -152,7 +153,25 @@ export class CalendarFeature extends Component {
     const campaignId=context?.id??this.plugin.settings.calendarCampaign??'modern';
     const displayCalendar=this.plugin.settings.campaignDisplayCalendars?.[campaignId]??'';
     const events=this.state.events??=createCalendarEvents(notes,{backend,definitions,civil,lunar,registry});
-    return {context,campaigns,error,civil,lunar,dateLabels,campaignId,displayCalendar,events};
+    let layerEvents;
+    if(layers.size){
+      // Reading note bodies is only necessary for the optional authored layers.
+      const index=await this.plugin.events.getIndex();
+      const pages=new Map(notes.map(note=>[note.path,note.metadata]));
+      const rows=index.rows.filter(row=>pages.has(row.path) && layers.has(row.field??row.kind));
+      const verbs={born:'was born',died:'died',created:'was created',destroyed:'was destroyed'};
+      layerEvents=(from,to)=>{
+        const window=[{startHour:civil.firstHour+from*24,endHourExclusive:civil.firstHour+to*24}];
+        return rows.filter(row=>eventTimeOverlaps(row.time,window)).map(row=>{
+          const subject=pages.get(row.path).name || row.path.split('/').at(-1).replace(/\.md$/,'');
+          const title=row.kind==='inline' ? row.text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,(_m,target,alias)=>alias??target)
+            : subject+' '+verbs[row.field];
+          return calendarPlacement({...row,title},civil);
+        });
+      };
+    }
+    return {context,campaigns,error,civil,lunar,dateLabels,campaignId,displayCalendar,events,layerEvents,
+      timeContext:{backend,definitions,labels:dateLabels}};
   }
   async setCampaignCalendar(campaign,calendar,sourceView){
     const settings=this.plugin.settings;

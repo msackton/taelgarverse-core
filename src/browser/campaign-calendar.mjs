@@ -1,3 +1,4 @@
+import {eventProjectionStatus,formatEventTime,isDefinitelyOngoing} from '../event-time.mjs';
 import {lunarPhaseNames} from '../lunar.mjs';
 import {describeMoonNight} from './calendar-moon.mjs';
 
@@ -25,7 +26,7 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
   const doc=root.ownerDocument;
   let state,data,disposed=false,sequence=0;
   let selectedDay,tooltipTarget,alternateCalendar='';
-  const selectedSessions=new Set();
+  const selectedSessions=new Set(),selectedLayers=new Set();
   const visibleDays=new Map();
   const el=(tag,cls,text,parent)=>{const node=doc.createElement(tag);if(cls)node.className=cls;if(text!=null)node.textContent=text;parent?.append(node);return node;};
   const button=(text,action,parent)=>{const node=el('button','',text,parent);node.type='button';node.dataset.calendarAction=action;return node;};
@@ -50,6 +51,15 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
   sessionFilter.hidden=true;
   el('summary','','Sessions',sessionFilter);
   const sessionOptions=el('div','tc-session-options',null,sessionFilter);
+  const layers=el('details','tc-session-filter',null,root);
+  el('summary','','Additional events',layers);
+  const layerOptions=el('div','tc-session-options',null,layers);
+  for(const [key,title] of [['born','Births'],['died','Deaths'],['created','Creations and foundings'],['destroyed','Destructions'],['inline','Dated list entries']]){
+    const label=el('label','tc-campaign-filter',null,layerOptions);
+    const checkbox=el('input','',null,label);
+    checkbox.type='checkbox';checkbox.dataset.calendarField='event-layer';checkbox.value=key;
+    el('span','',title,label);
+  }
   const status=el('p','tc-status','Loading campaign dates…',root);status.setAttribute('aria-live','polite');
   const eventIssues=el('details','tc-event-issues',null,root);eventIssues.hidden=true;
   const eventIssuesTitle=el('summary','',null,eventIssues);
@@ -64,6 +74,10 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
     el('span','tc-moon-marker',null,item).dataset.phase=kind;
     el('span','',label,item);
   }
+  const periodSection=el('details','tc-period-events',null,monthPane);
+  const periodSummary=el('summary','',null,periodSection);
+  const periodList=el('ul','',null,periodSection);
+  periodSection.hidden=true;
   const details=el('section','tc-day-panel',null,layout);
   details.id='tc-day-panel-'+ ++nextDetailsId;
   details.hidden=true;
@@ -219,8 +233,19 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
     const visible=data.campaigns.filter(campaign=>showAll.checked || campaign.mainCampaign && campaign.available);
     const campaigns=data.context?.kind==='custom'?[...visible,data.context]:visible;
     const calendarEvents=data.events?.forRange(model.displayStart,model.displayEnd,selectedSessions);
-    const monthEvents=calendarEvents?.events??(data.dayEvents??[]).filter(
-      event=>event.start<model.displayEnd && event.end>=model.displayStart);
+    const additional=data.layerEvents?.(model.displayStart,model.displayEnd)??[];
+    const monthEvents=[...(calendarEvents?.events??(data.dayEvents??[]).filter(
+      event=>event.start<model.displayEnd && event.end>=model.displayStart)),...additional.filter(row=>row.time.exactDays)];
+    const periodEvents=[...(calendarEvents?.periodEvents??[]),...additional.filter(row=>!row.time.exactDays)];
+    periodList.replaceChildren();
+    periodSection.hidden=!periodEvents.length;
+    periodSummary.textContent='Dates with limited precision ('+periodEvents.length+')';
+    for(const event of periodEvents){
+      const target=alternateCalendar || civil.id;
+      const label=formatEventTime(event.time,target,data.timeContext);
+      const status=eventProjectionStatus(event.time,target,data.timeContext);
+      appendEvent(periodList,event,status==='ok'?label:label+' ('+target+' '+status+')');
+    }
     const issues=calendarEvents?.issues??[];
     eventIssues.hidden=!issues.length;
     eventIssuesTitle.textContent=issues.length===1?'1 calendar event issue':issues.length+' calendar event issues';
@@ -249,7 +274,8 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
     function renderDay(day,cell,caption) {
       const date=civil.dateString(day);cell.dataset.calendarDate=date;
       const forecast=describeMoonNight(hasForecast?lunar.nightVisibility(day):null,formatRise);
-      const dayEvents=[],ongoingEvents=[],solarEvents=[],sessions=[];
+      const dayEvents=[],solarEvents=[],sessions=[];
+      const ongoingEvents=periodEvents.filter(event=>isDefinitelyOngoing(event.time,civil.firstHour+day*24));
       for(const event of monthEvents) {
         if(day<event.start || day>event.end)continue;
         if(event.kind==='session')sessions.push(event);
@@ -318,7 +344,7 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
   async function refresh() {
     if(disposed)return;const ticket=++sequence;
     try{
-      const next=await loadCalendar();if(disposed || ticket!==sequence)return;
+      const next=await loadCalendar(new Set(selectedLayers));if(disposed || ticket!==sequence)return;
       const {civil}=next;
       if(!state)selectedDay=browseTo(civil,initialDate??next.context?.date??'1750-01-01');
       state.month=Math.min(state.month,civil.monthCount);
@@ -353,6 +379,7 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
       data=undefined;for(const control of controls)control.disabled=true;
       status.hidden=false;status.textContent='Campaign calendar unavailable. '+error.message;
       moonLegend.hidden=true;dateLabelPicker.hidden=true;sessionFilter.hidden=true;eventIssues.hidden=true;hideTooltip();showDay();visibleDays.clear();
+      periodSection.hidden=true;periodList.replaceChildren();
       current.textContent='';legend.replaceChildren();grid.replaceChildren();
     }
   }
@@ -379,8 +406,14 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
     }
   };
   const change=event=>{
-    if(!data)return;
     const target=event.target;
+    if(target.dataset.calendarField==='event-layer'){
+      if(target.checked)selectedLayers.add(target.value);
+      else selectedLayers.delete(target.value);
+      void refresh();
+      return;
+    }
+    if(!data)return;
     if(target.dataset.calendarField==='year'){const value=Number(target.value);if(!Number.isInteger(value) || value<1 || value>9999){target.value=String(state.year);return;}state.year=value;}
     if(target.dataset.calendarField==='month')state.month=Number(target.value);
     if(target.dataset.calendarField==='sessions') {
@@ -391,7 +424,7 @@ export function mountCampaignCalendar(root,{loadCalendar,initialDate,saveCalenda
       const value=target.value??'';
       if(value && !data.dateLabels.ids.includes(value))return;
       alternateCalendar=value;
-      showDay(selectedDay);
+      render();
       if(saveCalendar && data.campaignId)void saveCalendar(data.campaignId,value).catch(error=>{
         if(disposed)return;
         status.textContent='Could not save campaign calendar. '+error.message;status.hidden=false;
