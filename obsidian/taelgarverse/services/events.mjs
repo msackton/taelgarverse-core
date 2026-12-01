@@ -2,8 +2,8 @@ import {Component} from 'obsidian';
 import {parseNote} from '../../../src/content-store.mjs';
 import {createEventIndex,queryEvents} from '../../../src/events.mjs';
 import {eligibleEventSource,EVENT_SOURCE_VERSION,extractEventSource} from '../../../src/event-sources.mjs';
-import {calendarDefinitionsPath,readVaultCalendar} from '../../../src/calendar-engine.mjs';
-import {createCalendarLabels} from '../../../src/calendar-labels.mjs';
+import {calendarDefinitionsPath} from '../../../src/calendar-engine.mjs';
+import {eventCalendarRuntime} from '../../../src/event-time.mjs';
 
 export class ObsidianEventService extends Component {
   constructor(app) {
@@ -29,7 +29,7 @@ export class ObsidianEventService extends Component {
   invalidate(path,oldPath) {
     const paths=[path,oldPath].filter(Boolean);
     const calendarChanged=paths.includes(calendarDefinitionsPath);
-    if(calendarChanged)this.calendarLabels=null;
+    if(calendarChanged)this.calendar=null;
     const inScope=value=>paths.some(path=>value===path || value.startsWith(path+'/'));
     let changed=paths.some(path=>/\.md$/i.test(path) && eligibleEventSource(path));
     for(const cached of this.records.keys())if(inScope(cached)) {
@@ -37,36 +37,55 @@ export class ObsidianEventService extends Component {
       changed=true;
     }
     if(!changed && !calendarChanged)return;
-    if(changed)this.pending=null;
+    this.pending=null;
     clearTimeout(this.timer);
     if(this.listeners.size)this.timer=setTimeout(()=>{for(const listener of this.listeners)listener();},80);
   }
 
-  getCalendarLabels() {
-    return this.calendarLabels ??= readVaultCalendar(path=>this.app.vault.adapter.read(path))
-      .then(({backend,data})=>createCalendarLabels(backend,data));
+  getCalendar() {
+    const {adapter}=this.app.vault;
+    return this.calendar ??= (async()=>{
+      if(adapter.exists && !await adapter.exists(calendarDefinitionsPath))return eventCalendarRuntime();
+      const data=JSON.parse(await adapter.read(calendarDefinitionsPath));
+      return eventCalendarRuntime(data);
+    })();
   }
 
-  read(file) {
-    const path=file.path;
-    if(!this.records.has(path))this.records.set(path,(async()=>{
-      try{return extractEventSource(path,parseNote(await this.app.vault.cachedRead(file)));}
-      catch(error){return {rows:[],warnings:[path+': '+error.message]};}
-    })());
-    return this.records.get(path);
+  async getCalendarLabels() {
+    return (await this.getCalendar()).labels;
+  }
+
+  read(file,runtime) {
+    let entry=this.records.get(file.path);
+    if(!entry){
+      entry={note:this.app.vault.cachedRead(file).then(parseNote)};
+      this.records.set(file.path,entry);
+    }
+    if(entry.runtime!==runtime){
+      entry.runtime=runtime;
+      entry.record=entry.note.then(note=>extractEventSource(file.path,note,runtime)).catch(error=>{
+        const message=error.message;
+        return {rows:[],warnings:[file.path+': '+message],diagnostics:[{path:file.path,code:'invalid-markup',message}]};
+      });
+    }
+    return entry.record;
   }
 
   async build() {
     const files=this.app.vault.getMarkdownFiles().filter(file=>eligibleEventSource(file.path));
-    const notes=[],warnings=[];
+    const runtime=await this.getCalendar();
+    const notes=[],warnings=[],calendarNotes=[],diagnostics=[];
     for(let start=0;start<files.length && !this.disposed;start+=32) {
-      const records=await Promise.all(files.slice(start,start+32).map(async file=>[file.path,await this.read(file)]));
+      const records=await Promise.all(files.slice(start,start+32).map(async file=>[file.path,await this.read(file,runtime)]));
       for(const [path,record] of records) {
         if(record.rows.length)notes.push([path,record.rows]);
+        if(record.calendarNote)calendarNotes.push(record.calendarNote);
         warnings.push(...record.warnings);
+        diagnostics.push(...record.diagnostics);
       }
     }
-    return createEventIndex({version:EVENT_SOURCE_VERSION,notes,warnings});
+    return createEventIndex({version:EVENT_SOURCE_VERSION,notes,calendarNotes,diagnostics,warnings,
+      calendarDefinitions:runtime.definitions},runtime);
   }
 
   async getIndex() {
@@ -90,7 +109,7 @@ export class ObsidianEventService extends Component {
     this.records.clear();
     this.listeners.clear();
     this.pending=null;
-    this.calendarLabels=null;
+    this.calendar=null;
   }
 }
 

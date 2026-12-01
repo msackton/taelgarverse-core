@@ -1,7 +1,7 @@
 // Header and publication callers use DR comparison keys. Resolve qualified
 // values on the vault clock before applying those callers' boundary policies.
 export function isCalendarExpression(value) {
-  return typeof value === 'string' && (/^[A-Za-z]/.test(value.trim()) && !/^unknown$/i.test(value.trim()) ||
+  return typeof value === 'string' && (/^[A-Za-z][\p{L} .'-]* \d/u.test(value.trim()) ||
     /^\d+\/|^\d+[ -].*[A-Za-z]/.test(value.trim()));
 }
 

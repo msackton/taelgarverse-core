@@ -45,13 +45,14 @@ function host(extraFiles=[]) {
   const events=new module.exports.ObsidianEventService(app);
   events.onload();
   const snapshot={runtime:headerFixture({baseNotes:Object.fromEntries([...files.keys()].map(path=>[path,{}]))}).runtime,fallback:'1740-12-31'};
-  let processor;
+  const processors=new Map();let inline;
   const feature=new module.exports.EventsFeature({app,events,snapshots:{getSnapshot:async()=>snapshot,subscribe:()=>()=>{}},
-    registerMarkdownCodeBlockProcessor:(language,callback)=>{assert.equal(language,'taelgar-events');processor=callback;}});
+    registerMarkdownPostProcessor:callback=>{inline=callback;},
+    registerMarkdownCodeBlockProcessor:(language,callback)=>processors.set(language,callback)});
   feature.onload();
-  return {files,counts,events,handlers,reloads,setCalendar(data){calendarText=JSON.stringify(data);},render(source='yearStart: 1740') {
+  return {files,counts,events,handlers,reloads,document,inline,setCalendar(data){calendarText=JSON.stringify(data);},render(source='yearStart: 1740',language='taelgar-events') {
     const el=document.createElement('div'),parent=new Component();
-    const child=processor(source,el,{sourcePath:'Timeline.md',addChild:child=>parent.addChild(child)});
+    const child=processors.get(language)(source,el,{sourcePath:'Timeline.md',addChild:child=>parent.addChild(child)});
     const render=child.render.bind(child);
     child.render=()=>{const pending=render();reloads.push(pending);return pending;};
     return {el,child,parent};
@@ -64,14 +65,14 @@ test('two native Obsidian timelines share the first scan and reread only the edi
   const first=h.render(),second=h.render();
   t.after(()=>{first.parent.unload();second.parent.unload();});
   await Promise.all([first.child.ready,second.child.ready]);
-  assert.deepEqual([...h.counts],[['History/A.md',1],['History/B.md',1]]);
+  assert.deepEqual([...h.counts],[[calendarDefinitionsPath,1],['History/A.md',1],['History/B.md',1]]);
   assert.match(first.el.textContent,/First record.*Second record/);
   assert.equal(second.el.querySelector('[data-source]').dataset.source,'History/A.md');
   h.files.set('History/A.md','- (DR:: 1740): Edited record.');
   h.handlers.get('modify')({path:'History/A.md'});
   await new Promise(resolve=>setTimeout(resolve,110));
   await Promise.all(h.reloads);
-  assert.deepEqual([...h.counts],[['History/A.md',2],['History/B.md',1]]);
+  assert.deepEqual([...h.counts],[[calendarDefinitionsPath,1],['History/A.md',2],['History/B.md',1]]);
   assert.match(first.el.textContent,/Edited record/);
   assert.match(second.el.textContent,/Edited record/);
 });
@@ -86,8 +87,8 @@ test('Obsidian timelines show the selected calendar and preserve uncertain dates
   await timeline.child.ready;
   const dates=()=>[...timeline.el.querySelectorAll('tbody tr td:first-child')];
   assert.equal(timeline.el.querySelector('th').textContent,'Date (DN)');
-  assert.equal(dates()[0].textContent,'—');
-  assert.equal(dates()[0].title,'No certain DN date');
+  assert.match(dates()[0].textContent,/1500/);
+  assert.match(dates()[0].title,/DN/);
   assert.equal(dates()[1].textContent,'Nayan 192 · November 1–2');
   assert.equal(dates()[2].textContent,'(Nayan 192 · November 3), Morning');
   const edited=structuredClone(calendarData);
@@ -97,4 +98,29 @@ test('Obsidian timelines show the selected calendar and preserve uncertain dates
   assert.equal(dates()[1].textContent,'Nayan 192 · Harvest 1–2');
   assert.equal(h.counts.get('Events/Harvest.md'),1);
   assert.equal(h.counts.get(calendarDefinitionsPath),2);
+});
+
+test('date review follows the parser and clears after source corrections',async t=>{
+  const path='History/Problems.md';
+  const h=host([[path,'- (DR:: 1740-01-02) - (DR:: 1740-01-04): Wrong range.\n- (ZZ:: 42): Unknown reckoning.']]);
+  const review=h.render('','taelgar-date-review'),timeline=h.render();
+  t.after(()=>{review.parent.unload();timeline.parent.unload();h.events.unload();});
+  await Promise.all([review.child.ready,timeline.child.ready]);
+  assert.equal(review.el.querySelectorAll('tbody tr').length,2);
+  assert.match(review.el.textContent,/line 1/);assert.match(review.el.textContent,/line 2/);
+  assert.doesNotMatch(timeline.el.textContent,/Wrong range|Unknown reckoning/);
+  h.files.set(path,'- (DR:: 1740-01-02) - (DR_end:: 1740-01-04): Corrected range.');
+  h.handlers.get('modify')({path});
+  await new Promise(resolve=>setTimeout(resolve,110));await Promise.all(h.reloads);
+  assert.match(review.el.textContent,/No date issues/);
+  assert.match(timeline.el.textContent,/Corrected range/);
+});
+
+test('reading view translates dates in prose and leaves source code alone',async t=>{
+  const h=host();t.after(()=>h.events.unload());
+  const element=h.document.createElement('div');
+  element.innerHTML='<p>On (DR:: 1748-03-17){as=CY}.</p><pre><code>(DR:: 1748-03-17){as=CY}</code></pre>';
+  await h.inline(element);
+  assert.equal(element.querySelector('p').textContent,'On CY 5881-01-01.');
+  assert.equal(element.querySelector('code').textContent,'(DR:: 1748-03-17){as=CY}');
 });

@@ -143,3 +143,15 @@ test('retired POV metadata never disables links',()=>{
     assert.equal($.text().trim(),'perspective');
   }
 });
+
+test('article dates use vault calendar definitions and retain invalid modifiers for review',async()=>{
+  const {data:definitions,backend}=await import('./helpers/calendar.mjs');
+  const env={dateContext:{backend,definitions},warnings:[]};
+  const md=createMarkdown();
+  const html=md.render('**(DR:: 1748-03-17){as=CY}** and (DR:: 1749){as=ZZ}.',env);
+  const $=load(html,{},false);
+  assert.equal($('strong').text(),'CY 5881-01-01');
+  assert.match($.text(),/\(DR:: 1749\)\{as=ZZ\}/);
+  assert.equal($('[as]').length,0);
+  assert.match(env.warnings.join(' '),/ZZ/);
+});

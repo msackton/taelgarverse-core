@@ -1,3 +1,5 @@
+import {eventCalendarRuntime} from './event-time.mjs';
+import {scanInlineDates,formatInlineDate} from './inline-dates.mjs';
 import path from 'node:path';
 import MarkdownIt from 'markdown-it';
 import attrs from 'markdown-it-attrs';
@@ -239,14 +241,34 @@ export function createMarkdown(options = {}) {
     }
     return originalCode(tokens,index,options,env,renderer);
   };
+  // Protect complete date fields before markdown-it-attrs sees {as=...}.
+  // Invalid fields stay visible as authored and cannot become HTML attributes.
+  md.renderer.rules.taelgar_date=(tokens,i)=>escapeHtml(tokens[i].content);
   md.core.ruler.after('inline','taelgar_inline_fields',state => {
-    const months = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    for (const block of state.tokens) for (const token of block.children || []) {
-      if (token.type !== 'text') continue;
-      token.content = token.content.replace(/\((\w+)::\s*([^\s\)]+)\s*\)/g,(_,key,value) => {
-        if (!['DR','DR_end'].includes(key)) return key + ' ' + value;
-        const [year,month,day] = value.split('-');
-        return (month ? months[Number(month)] + (day ? ' ' + day + ',' : '') + ' ' : '') + year + ' DR';
+    for(const block of state.tokens){
+      if(!block.children)continue;
+      block.children=block.children.flatMap(token=>{
+        if(token.type!=='text' || !token.content.includes('::'))return token;
+        const text=token.content,children=[];
+        let from=0;
+        const addText=value=>{
+          if(!value)return;
+          const part=new state.Token('text','',0);
+          // Keep the original readable rendering for ordinary Dataview metadata.
+          part.content=value.replace(/\(([a-z]\w*)::\s*([^\s)]+)\s*\)/g,'$1 $2');
+          children.push(part);
+        };
+        const context=state.env.dateContext??eventCalendarRuntime();
+        for(const field of scanInlineDates(text,context)){
+          addText(text.slice(from,field.start));
+          const part=new state.Token('taelgar_date','',0);
+          try{part.content=formatInlineDate(field,context);}
+          catch(error){part.content=text.slice(field.start,field.end);state.env.warnings?.push(error.message);}
+          children.push(part);
+          from=field.end;
+        }
+        addText(text.slice(from));
+        return children;
       });
     }
   });

@@ -1,5 +1,7 @@
 import {Component,MarkdownRenderChild,MarkdownRenderer} from 'obsidian';
 import {eventDateDisplay,parseEvents,usesAlternateEventCalendar} from '../../../src/events.mjs';
+import {renderInlineDates} from '../../../src/inline-dates.mjs';
+import {DateReviewChild} from './date-review.mjs';
 import {obsidianEvents} from '../services/events.mjs';
 
 class EventChild extends MarkdownRenderChild {
@@ -58,7 +60,8 @@ class EventChild extends MarkdownRenderChild {
             const link=doc.createElement('a');
             const label=display.label(event);
             date.textContent=label??'—';
-            if(label===null)date.title='No certain '+dateCalendar+' date';
+            if(event.dateNotice)date.title=event.dateNotice;
+            else if(label===null)date.title='No certain '+dateCalendar+' date';
             row.append(date,cell,file);body.append(row);
             link.className='internal-link';link.href=event.path;link.dataset.href=event.path;link.textContent=event.file;
             link.addEventListener('click',click=>{
@@ -94,6 +97,21 @@ class EventChild extends MarkdownRenderChild {
 export class EventsFeature extends Component {
   constructor(plugin){super();this.plugin=plugin;}
   onload() {
+    this.plugin.registerMarkdownPostProcessor(async element=>{
+      if(!element.textContent.includes('::'))return;
+      const walker=element.ownerDocument.createTreeWalker(element,4); // SHOW_TEXT
+      let node;
+      const candidates=[];
+      while((node=walker.nextNode())){
+        if(node.nodeValue.includes('::') && !node.parentElement?.closest('pre,code,script,style,textarea,.taelgar-index,.taelgar-date-review'))
+          candidates.push(node);
+      }
+      if(!candidates.length)return;
+      const context=await this.plugin.events.getCalendar();
+      for(const text of candidates)text.nodeValue=renderInlineDates(text.nodeValue,context);
+    },0);
+    this.plugin.registerMarkdownCodeBlockProcessor('taelgar-date-review',(_source,element,context)=>
+      context.addChild(new DateReviewChild(this.plugin,element)));
     this.plugin.registerMarkdownCodeBlockProcessor('taelgar-events',(source,element,context)=>
       context.addChild(new EventChild(this.plugin,source,element,context.sourcePath)));
   }
