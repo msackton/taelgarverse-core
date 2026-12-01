@@ -1,6 +1,6 @@
 const pad = number => String(number).padStart(2, '0');
 
-function formatCalendarDate(date, id, definition, compact, endDay) {
+export function formatCalendarDate(date, id, definition, compact, endDay) {
   const ordinal = date.dayOfYear ?? date.civilDayOfYear;
   const monthName = definition.monthNames?.[date.month - 1];
   const dayNumber = monthName ? String(date.day) : pad(date.day);
