@@ -1,4 +1,4 @@
-import {eventCalendarRuntime,formatEventTime,resolveEventTime} from './event-time.mjs';
+import {eventCalendarRuntime,eventProjectionStatus,formatEventTime,resolveEventTime} from './event-time.mjs';
 
 // Calendar IDs are uppercase in the vault registry. Ordinary Dataview fields
 // such as recharge remain entirely outside the calendar syntax.
@@ -94,7 +94,10 @@ export function inlineEventTime(first,last,context) {
 
 export function formatInlineDate(token,context) {
   const time=inlineEventTime(token,undefined,context);
-  return formatEventTime(time,token.displayCalendar??token.calendar,context,{style:token.format??'short'});
+  const target=token.displayCalendar??token.calendar;
+  const label=formatEventTime(time,target,context,{style:token.format??'short'});
+  const status=eventProjectionStatus(time,target,context);
+  return status==='ok'?label:label+' ('+target+' '+status+')';
 }
 
 // For a Markdown renderer's plain text tokens. Its block/inline parser owns

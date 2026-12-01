@@ -27,7 +27,7 @@ test('date keys follow the active registry and inline display leaves event ident
   assert.equal(record.rows[1].start,17480317);
   assert.equal(record.rows[2].time.first.precision,'hour');
   assert.equal(renderInlineDates(source.split('\n')[0],context),'The feast fell on November 16, 1749 DR.');
-  assert.equal(renderInlineDates('((DR:: 1749-03-17)) and (CY::3902){as=DR}',context),'(Mar 17, 1749 DR) and CY 3902');
+  assert.equal(renderInlineDates('((DR:: 1749-03-17)) and (CY::3902){as=DR}',context),'(Mar 17, 1749 DR) and CY 3902 (DR unavailable)');
 });
 
 test('malformed and unknown inline events carry source lines and omit the entire affected row',()=>{
