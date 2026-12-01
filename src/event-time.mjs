@@ -1,6 +1,6 @@
 import {createCalendarBackend} from './calendar-engine.mjs';
 import {createCalendarLabels,formatCalendarDate} from './calendar-labels.mjs';
-import {createCampaignCalendar} from './campaign-calendar.mjs';
+import {createCivilDays} from './campaign-calendar.mjs';
 import {hoursPerDay} from './calendar-date.mjs';
 import {createLunarCalendar} from './lunar.mjs';
 
@@ -15,7 +15,7 @@ const runtimes=new WeakMap();
 export function eventCalendarRuntime(definitions=drOnly) {
   if(!runtimes.has(definitions)){
     const backend=createCalendarBackend(definitions);
-    const civil=createCampaignCalendar(backend,definitions,'DR');
+    const civil=createCivilDays(backend,definitions.defaultCalendar);
     const labels=createCalendarLabels(backend,definitions);
     const lunar=definitions.moon?createLunarCalendar(backend,definitions,civil):undefined;
     runtimes.set(definitions,{backend,definitions,civil,labels,lunar});

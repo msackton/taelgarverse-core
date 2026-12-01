@@ -66,3 +66,14 @@ test('old DR-only readers keep date labels, uncertainty, and style variants',()=
   assert.equal(formatEventTime(day,undefined,dr,{style:'short'}),'Mar 17, 1749 DR');
   assert.throws(()=>dr.backend.resolveDate('CY 3902'),/Unknown calendar/);
 });
+
+test('date readers accept definitions without the optional month-grid presentation',()=>{
+  const definitions=structuredClone(data);
+  delete definitions.calendars.DR.weekdays;
+  delete definitions.calendars.DR.weekdayAnchor;
+  const calendar=eventCalendarRuntime(definitions);
+  const date=resolveEventTime(calendar.backend,'DN Nayan 191-02-23');
+  assert.equal(formatEventTime(date,'DR',calendar),'March 17th, 1748');
+  assert.equal(calendar.civil.dateString((date.startHour-calendar.civil.firstHour)/24),'1748-03-17');
+  assert.ok(calendar.lunar.anchorLabel);
+});

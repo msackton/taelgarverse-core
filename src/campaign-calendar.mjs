@@ -5,22 +5,8 @@ const pad=(value,width=2)=>String(value).padStart(width,'0');
 
 // Day 0 is the first day of the selected civil calendar. The backend owns the
 // mapping between that calendar and the shared clock.
-export function createCampaignCalendar(backend,data,id=data.defaultCalendar) {
-  const definition=data.calendars[id];
-  if(definition?.type!=='fixed')throw new Error('Month browsing requires a fixed calendar');
-  const {weekdayAnchor,weekdays,daysOutsideMonths=[],daysOutsideWeek=[],dayLabels={}}=definition;
-  if(!weekdays || !weekdayAnchor) {
-    throw new Error('The '+id+' calendar needs weekdays and a weekday anchor');
-  }
-  const monthCount=definition.monthLengths.length;
-  const {monthNames=definition.monthLengths.map((_,index)=>String(index+1))}=definition;
+export function createCivilDays(backend,id) {
   const {startHour:firstHour}=backend.resolveDate(id+' 1/1 00:00');
-  const dayOfYear=day=>modulo(Math.floor(day),daysPerYear)+1;
-  const weekless=new Set(daysOutsideWeek);
-  const standalone=new Set(daysOutsideMonths);
-  // Count participating days before each position, then repeat for every year.
-  const weekSteps=[0];
-  for(let day=1;day<=daysPerYear;day++)weekSteps.push(weekSteps.at(-1)+(weekless.has(day)?0:1));
 
   function parseDate(value) {
     const date=(typeof value==='string' || typeof value==='number') &&
@@ -56,6 +42,27 @@ export function createCampaignCalendar(backend,data,id=data.defaultCalendar) {
       [pad(date.year,4),pad(date.month),pad(date.day)].join('-');
   }
 
+  return {backend,id,firstHour,parseDate,validateFullDate,dateAtDay,dateString};
+}
+
+export function createCampaignCalendar(backend,data,id=data.defaultCalendar) {
+  const definition=data.calendars[id];
+  if(definition?.type!=='fixed')throw new Error('Month browsing requires a fixed calendar');
+  const {weekdayAnchor,weekdays,daysOutsideMonths=[],daysOutsideWeek=[],dayLabels={}}=definition;
+  if(!weekdays || !weekdayAnchor) {
+    throw new Error('The '+id+' calendar needs weekdays and a weekday anchor');
+  }
+  const monthCount=definition.monthLengths.length;
+  const {monthNames=definition.monthLengths.map((_,index)=>String(index+1))}=definition;
+  const dayOfYear=day=>modulo(Math.floor(day),daysPerYear)+1;
+  const weekless=new Set(daysOutsideWeek);
+  const standalone=new Set(daysOutsideMonths);
+  // Count participating days before each position, then repeat for every year.
+  const weekSteps=[0];
+  for(let day=1;day<=daysPerYear;day++)weekSteps.push(weekSteps.at(-1)+(weekless.has(day)?0:1));
+
+  const civil=createCivilDays(backend,id);
+  const {parseDate,dateAtDay}=civil;
   const anchor=parseDate(weekdayAnchor.date);
   const weekStep=day=>Math.floor(day/daysPerYear)*weekSteps.at(-1)+weekSteps[dayOfYear(day)-1];
   const weekdayOffset=weekdays.indexOf(weekdayAnchor.weekday)-weekStep(anchor.start);
@@ -83,8 +90,7 @@ export function createCampaignCalendar(backend,data,id=data.defaultCalendar) {
       displayStart,displayEnd,weeks:Math.ceil((offset+daysWithWeekdays)/weekdays.length)};
   }
 
-  return {id,firstHour,monthNames,monthCount,weekdays,
-    parseDate,validateFullDate,dateAtDay,dateString,dayLabel,weekday,month,monthForDay};
+  return {...civil,monthNames,monthCount,weekdays,dayLabel,weekday,month,monthForDay};
 }
 
 export function calendarSourcePath(source) {
