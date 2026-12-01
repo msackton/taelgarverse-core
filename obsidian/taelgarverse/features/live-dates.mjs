@@ -106,7 +106,11 @@ export class LiveDatesFeature extends Component {
         this.pending=pending;
         pending.then(context=>{
           if(this.pending===pending)this.view.dispatch({effects:calendarReady.of(context)});
-        },error=>console.warn('Taelgar inline dates: '+error.message));
+        },error=>{
+          if(this.pending!==pending)return;
+          console.warn('Taelgar inline dates: '+error.message);
+          this.view.dispatch({effects:calendarReady.of(null)});
+        });
       }
       update(update){
         let changed=false;
@@ -116,7 +120,7 @@ export class LiveDatesFeature extends Component {
         if(!update.state.field(editorLivePreviewField,false)){this.fields=[];this.decorations=Decoration.none;return;}
         const activated=!update.startState.field(editorLivePreviewField,false);
         if(activated)this.readCalendar();
-        if(!this.context)return;
+        if(!this.context){this.fields=[];this.decorations=Decoration.none;return;}
         const tree=syntaxTree(update.state);
         if(changed || activated || update.docChanged || update.viewportChanged || this.tree!==tree){
           this.tree=tree;

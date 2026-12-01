@@ -86,5 +86,9 @@ test('calendar loading across a Source Mode toggle and calendar changes refresh 
   h.live(true);assert.equal(h.widgets()[0].label,'CY 5881-01-01');
   h.calendar(Promise.resolve(eventCalendarRuntime()));await h.flush();
   assert.match(h.widgets()[0].error,/Unknown display calendar/);
+  h.calendar(Promise.reject(new Error('Invalid calendar definitions')));await h.flush();
+  assert.equal(h.widgets().length,0);
+  h.calendar(Promise.resolve(eventCalendarRuntime(data)));await h.flush();
+  assert.equal(h.widgets()[0].label,'CY 5881-01-01');
   h.editor.destroy();
 });
