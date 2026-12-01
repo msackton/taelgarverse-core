@@ -61,6 +61,16 @@ function host(){
   };
 }
 
+test('the header date fallback follows a session recorded only in its native reckoning',async()=>{
+  const h=host();
+  try{
+    h.indexed.files.set(calendarDefinitionsPath,{path:calendarDefinitionsPath});
+    h.files.push({path:'Campaigns/Test/Session 1.md',basename:'Session 1',
+      metadata:{tags:['session-note'],campaign:'test',calendarEvents:[{once:{calendar:'CY',start:'5881-01-01'}}]}});
+    assert.equal((await h.plugin.snapshots.getSnapshot()).fallback,'1748-03-17');
+  }finally{h.dispose();}
+});
+
 test('snapshot consumers coalesce reads, share immutable metadata, and invalidate without a Headers owner',async()=>{
   const h=host();let changes=0;
   try{

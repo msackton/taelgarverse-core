@@ -16,7 +16,8 @@ export async function readObsidianSnapshot(app) {
   const runtime = createHeaderSnapshot({pages,coreMeta,registry,calendarDefinitions},{
     resolveLink:target=>app.metadataCache.getFirstLinkpathDest(target,app.vault.getRoot().path)?.path,
   });
-  const fallback = new Contexts({entries:pages.map(page=>({id:page.path,note:{metadata:page.metadata}}))},registry,{default_date:'1750-01-01'}).resolve().date;
+  const store={entries:pages.map(page=>({id:page.path,note:{metadata:page.metadata}}))};
+  const fallback = new Contexts(store,registry,{default_date:'1750-01-01'},{calendarBackend:runtime.calendar?.backend}).resolve().date;
   return {runtime,fallback,campaignIndex:index,campaignRegistry:registry};
 }
 

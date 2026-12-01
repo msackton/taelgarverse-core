@@ -104,7 +104,6 @@ export class CalendarFeature extends Component {
       const [registry,{backend,data}]=await Promise.all([
         readCampaignRegistry(this.app),readVaultCalendar(path=>vault.adapter.read(path)),
       ]);
-      // Campaign contexts still use DR fields in session frontmatter.
       const civil=createCampaignCalendar(backend,data,'DR');
       const lunar=createLunarCalendar(backend,data,civil);
       const excluded=readFolderExclusions(vault.adapter.getBasePath?.());

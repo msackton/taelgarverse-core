@@ -19,7 +19,7 @@ async function readFiles(files,read) {
     while(next<files.length){const index=next++;values[index]=await read(files[index]);}
   }));return values;
 }
-export async function obsidianInteractions(app,campaigns) {
+export async function obsidianInteractions(app,campaigns,calendarBackend) {
   const registry=campaigns?.registry ?? await readCampaignRegistry(app);
   const resolver=campaigns?.resolver ?? noteCampaignResolver(registry);
   const inventory=readVaultSessionBundles(app.vault.adapter.getBasePath(),registry);
@@ -81,7 +81,7 @@ export async function obsidianInteractions(app,campaigns) {
   const backlinks={version:2,byTarget:Object.fromEntries([...incoming].map(([target,records])=>
     [target,records.filter(record=>fallbacks.has(record.source)).map(record=>({source:record.source,when:[{}]}))]))};
   const index=compileInteractionIndex(store,registry,backlinks,bundles);
-  const fallback=new Contexts(store,registry,{default_date:'1750-01-01'}).resolve().date;
+  const fallback=new Contexts(store,registry,{default_date:'1750-01-01'},{calendarBackend}).resolve().date;
   return {store,registry,resolver,index,incoming,sessionFallbacks:fallbacks,ownership,fallback,warnings:[...warnings,...index.warnings]};
 }
 export function knownCampaigns(snapshot,path,metadata) {

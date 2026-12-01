@@ -138,9 +138,9 @@ export class InteractionsFeature extends Component {
   }
   async getSnapshot() {
     if(!this.pending){
-      const pending=this.getCampaigns().then(campaigns=>{
+      const pending=Promise.all([this.getCampaigns(),this.plugin.events?.getCalendar()]).then(([campaigns,calendar])=>{
         if(this.disposed || this.pending!==pending)return;
-        return obsidianInteractions(this.app,campaigns);
+        return obsidianInteractions(this.app,campaigns,calendar?.backend);
       });
       this.pending=pending;pending.catch(()=>{if(this.pending===pending)this.pending=null;});
     }
