@@ -126,14 +126,35 @@ export function eventProjectionStatus(time,target,{backend}) {
   return 'ambiguous';
 }
 
+function periodExpression(date,calendar,precision) {
+  if(precision==='month' && date.month===undefined)return;
+  const period=String(date.year)+(precision==='month'?'-'+String(date.month).padStart(2,'0'):'');
+  return calendar+' '+(date.dynasty?date.dynasty+' ':'')+period+(date.monarch?' '+date.monarch:'');
+}
+
+function periodLabel(date,calendar,precision,display,style) {
+  return calendar==='DR'?dateLabel(date,calendar,precision,display,style):periodExpression(date,calendar,precision);
+}
+
+// A source month/year can coincide exactly with a whole period in the target.
+// Comparing its complete coverage also handles truncated and disjoint regnal periods.
+function matchingPeriod(endpoint,date,target,context,display,style) {
+  const expression=periodExpression(date,target,endpoint.precision);
+  if(!expression)return;
+  const resolved=context.backend.resolveDate(expression);
+  const [range]=endpoint.ranges,parts=resolved.ranges??[resolved];
+  if(parts.length===1 && parts[0].startHour===range.startHour && parts[0].endHourExclusive===range.endHourExclusive)
+    return periodLabel(date,target,endpoint.precision,display,style);
+}
+
 function nativeLabel(endpoint,{backend,definitions},style) {
   const {calendar,precision,ranges,expression}=endpoint;
   const raw=expression.startsWith(calendar+' ')?expression.slice(calendar.length+1):expression;
-  if(calendar!=='DR' && (ranges.length>1 || precision==='year' || precision==='month'))
-    return calendar+' '+raw;
+  if(ranges.length>1)return calendar+' '+raw;
   const date=backend.dateAtHour(ranges[0].startHour,calendar);
   if(!date)return calendar+' '+raw;
   const display=targetDefinition(definitions,calendar,style);
+  if(precision==='year' || precision==='month')return periodLabel(date,calendar,precision,display,style)??(calendar+' '+raw);
   return dateLabel(date,calendar,precision,display,style);
 }
 
@@ -162,9 +183,13 @@ export function formatEventTime(time,target,context,{style,format}={}) {
       if(endpoint.precision==='day' || endpoint.precision==='hour'){
         text=dateLabel(first,target,endpoint.precision,display,style);
       }else{
-        const a=formatCalendarDate(first,target,display,false);
-        const b=formatCalendarDate(last,target,display,false);
-        text=a===b?a:'within '+a+' – '+b;
+        const period=matchingPeriod(endpoint,first,target,context,display,style);
+        if(period)text=period;
+        else{
+          const a=formatCalendarDate(first,target,display,false);
+          const b=formatCalendarDate(last,target,display,false);
+          text=a===b?a:'within '+a+' – '+b;
+        }
       }
     }
     return withUncertainty(text,endpoint.uncertain);

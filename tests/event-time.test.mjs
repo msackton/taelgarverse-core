@@ -22,6 +22,15 @@ test('one-off dates compare across reckonings and retain their authoring precisi
       }
     }
   }
+  const march=time('1748-03'),regnalMarch=time('SR 3-03 Arryn III');
+  assert.ok(sameEventTime(march,regnalMarch));
+  for(const target of ['DR','SR','CY','DN']){
+    for(const style of [undefined,'short','long']){
+      assert.equal(formatEventTime(regnalMarch,target,runtime,{style}),formatEventTime(march,target,runtime,{style}));
+    }
+  }
+  assert.equal(formatEventTime(regnalMarch,'DR',runtime),'March 1748');
+  assert.equal(formatEventTime(march,'SR',runtime),'SR 3-03 Arryn III');
   assert.equal(formatEventTime(day,'CY',runtime),'CY 5881-01-01');
   assert.equal(formatEventTime(time('CY 3902'),'DR',runtime),'CY 3902');
   assert.equal(eventProjectionStatus(time('CY 3902'),'DR',runtime),'unavailable');
