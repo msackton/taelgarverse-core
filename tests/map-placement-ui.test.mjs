@@ -138,6 +138,32 @@ test('restoring a placement tab with a missing map uses the configured world map
   view.onClose();
 });
 
+test('Check status only filters the queue by nested review tags and tracks tag-only edits',async()=>{
+  const h=fixture();
+  const arch=h.files.get(h.paths.arch),bastion=h.files.get(h.paths.bastion);
+  arch.cache.frontmatter.tags.push('status/check/metadata');
+  bastion.cache.tags=[{tag:'#status/check/lint/names'}];
+  h.files.get(h.paths.cairn).cache.frontmatter.tags.push('status/check','status/checklist/name','status/cleanup/metadata');
+  const view=await h.launch();
+  assert.equal(field(view,'Check status only').checked,false);
+  change(h,view,'Show','all');
+  change(h,view,'Check status only',true);
+  assert.deepEqual(queue(view),['Arch','Bastion']);
+  assert.equal(view.getState().checkOnly,true);
+  change(h,view,'Place type','structure');
+  assert.deepEqual(queue(view),['Bastion']);
+  const dock=h.files.get(h.paths.dock);
+  dock.cache.frontmatter.tags.push('status/check/ai');
+  bastion.cache.tags=[];
+  for(const source of [bastion,dock]){
+    for(const event of h.subscribers.filter(row=>row.active && row.name==='changed'))event.fn(source.file,source.text,source.cache);
+  }
+  await settle();
+  assert.deepEqual(queue(view),['Dock']);
+  change(h,view,'Check status only',false);
+  assert.deepEqual(queue(view),['Bastion','Cairn','Dock']);
+});
+
 test('the placement queue scopes recursively, filters aliases and type, and separates location and label status',async()=>{
   const h=fixture();
   const oldRiver='Gazetteer/Greater Dunmar/Old River.md';

@@ -9,7 +9,7 @@ import symbols from '../../../src/map-symbols.json' with {type:'json'};
 import {readMapNote,writeMapNote} from './persistence.mjs';
 import {incompletePlaceDraft,mapClickLocator,newPlaceDraft,placeDraftChanges,placeDraftTarget,placeTargetGeometry,placeTargetText} from './place-draft.mjs';
 
-const defaults={folder:'Gazetteer',search:'',type:'',show:'v2-block',location:'',advanced:false,target:'position',precision:'exact',path:null};
+const defaults={folder:'Gazetteer',search:'',type:'',show:'v2-block',checkOnly:false,location:'',advanced:false,target:'position',precision:'exact',path:null};
 const statuses={missing:'No confirmed location',approximate:'Approximate location',exact:'Exact location',endpoints:'Route endpoints'};
 const targets=[['position','Geographic position'],['label','Separate name position']];
 const precisions=[['exact','Exact point'],['grid','24-mile square'],['fine','6-mile square']];
@@ -68,6 +68,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
   const search=input(filters,'Name or alias','search',prefs.search);
   const shows=prefs.show==='v2-location-and-label'?[...showChoices,[prefs.show,'Without a v2 geographic position and map name']]:showChoices;
   const show=select(filters,'Show',shows,prefs.show);
+  const checkOnly=input(filters,'Check status only','checkbox',prefs.checkOnly);
   const advanced=create('details','map-placement-advanced'),filterTitle=create('summary');
   filterTitle.textContent='Advanced filters';advanced.open=prefs.advanced;advanced.append(filterTitle);filters.append(advanced);
   const location=select(advanced,'Location status',[['','Any status'],...Object.entries(statuses)],prefs.location);
@@ -201,7 +202,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     const query=prefs.search.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
     matches=index.list().filter(note=>!skip.has(note.id) && inFolder(note) &&
       (!prefs.type || note.typeOf===prefs.type) && (!prefs.location || locationStatus(note)===prefs.location) &&
-      matchesShow(note,prefs.show,index) &&
+      (!prefs.checkOnly || note.needsCheck) && matchesShow(note,prefs.show,index) &&
       query.every(word=>note.search.includes(word)));
     paintQueue();
   }
@@ -406,9 +407,10 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     if(features!==lastFeatures){lastFeatures=features;unmount.updatePlaces?.(features);}
     refreshFilters();updateQueue();redraw();
   });
-  for(const [field,key,event] of [[folder,'folder','change'],[search,'search','input'],[type,'type','change'],[location,'location','change'],[show,'show','change']]){
+  for(const [field,key,event] of [[folder,'folder','change'],[search,'search','input'],[type,'type','change'],[location,'location','change'],[show,'show','change'],[checkOnly,'checkOnly','change']]){
     field.addEventListener(event,()=>{
-      const value=field===folder?field.value.trim().replace(/^\/+|\/+$/g,''):field.value;
+      let value=field===checkOnly?field.checked:field.value;
+      if(field===folder)value=value.trim().replace(/^\/+|\/+$/g,'');
       if(value!==prefs[key]){filterRevision++;savedOrder=null;}
       prefs[key]=value;
       if(field===folder)refreshTypes();

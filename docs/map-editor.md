@@ -212,6 +212,8 @@ Open **Place POI or label** from a version 2 map to begin in that map’s crop, 
 
 For a first pass, leave **Show** on **Needs a v2 block**. Select a folder such as `Gazetteer/Greater Dunmar`, choose **settlement** under **Place type**, and pick a note from the **Place** dropdown. The types come from the `typeOf` values of notes tagged `place` in that folder and its subfolders. Search matches names and aliases. Any valid v2 block completes this pass, including a forest with only a name or a road with only endpoints. Use **All places** to return to completed notes. More specific filters let you look for missing positions, pins or names.
 
+Enable **Check status only** to limit the picker to places with a tag under `status/check/`, such as `status/check/metadata` or `status/check/ai`. It works with the other filters. To review places that already have v2 blocks, set **Show** to **All places**.
+
 **Edit target** determines what your next map click places. Choose **Geographic position** to set the point or square used by lookups. Choose **Separate name position** to place lettering for a forest or to move a town’s name away from its pin. Switching targets keeps the current map view and your pending edits. The editor displays the saved and pending coordinates.
 
 | To place | Controls |

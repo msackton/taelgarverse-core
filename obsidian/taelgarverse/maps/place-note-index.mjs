@@ -9,8 +9,10 @@ function noteIdentity(file,cache){
   if(!identity)return null;
   const basename=file.basename??file.path.split('/').at(-1).slice(0,-3);
   const search=[identity.name,basename,...strings(metadata.aliases),...strings(metadata.alias)].join('\n').toLocaleLowerCase();
+  const tags=[...strings(metadata.tags),...(cache.tags??[]).map(entry=>entry.tag)];
+  const needsCheck=tags.some(tag=>/^#?status\/check\/[^/\s]+/i.test(tag));
   const {born,created,activeYear}=metadata;
-  return {file,...identity,search,dates:{born,created,activeYear}};
+  return {file,...identity,search,needsCheck,dates:{born,created,activeYear}};
 }
 
 export const comparePlaceNotes=(a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id);
@@ -102,7 +104,7 @@ export class PlaceNoteIndex {
   }
   setRecord(identity,record,error){
     const location=placementLocation(record);
-    const signature=JSON.stringify([identity.name,identity.typeOf,identity.search,identity.dates,record?.version,location.entry,error]);
+    const signature=JSON.stringify([identity.name,identity.typeOf,identity.search,identity.needsCheck,identity.dates,record?.version,location.entry,error]);
     const previous=this.notes.get(identity.id);
     if(previous?.signature===signature && previous.file===identity.file)return;
     if(!previous || previous.name!==identity.name)this.sorted=undefined;

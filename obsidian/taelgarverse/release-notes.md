@@ -1,9 +1,3 @@
-Taelgarverse 5.1.1
+Taelgarverse 5.1.2
 
-- Run **Add map to current note** to insert the current world map or choose another map. Each block can have its own crop, focus outline, numbered markers and key. Set the preferred world map and Photoshop source in **Settings → Taelgarverse**.
-- **Create map from image** and **Create map from Photoshop file** can add their map to an existing note or create a note under `Gazetteer/`. Replacing a shared source PNG refreshes open reading maps and preserves the camera and sketches when the image dimensions and origin stay the same.
-- Inline maps fill the note width and fit their crop as the pane resizes. Editing and undo controls sit together. Place names appear one zoom tier after their pins. Larger lettering, spaced small capitals for world and continental names, and stronger pale halos make labels easier to read over terrain.
-- Use **Edit this map** beneath an embed to change its presentation. Save includes valid values you have just typed into crop and marker fields. Invalid values keep the draft open. Ctrl+Z or Cmd+Z undoes the last preview interaction while the canvas has focus.
-- **Export world POIs for Photoshop** saves the pins as JSON. Run `scripts/map-export/refresh_pois.jsx` from the Core checkout in Photoshop to refresh the six importance layers. The Photoshop import dialog leaves those generated layers unchecked by default.
-- **Upgrading existing maps.** Map embeds now require `version: 2` and a `.map.json` source. Convert older image/bounds blocks before upgrading if you rely on them. Remove `details` and `toggleableLayers` from v2 blocks and `layers` from manifests that still contain them. To edit a v2 block, give it an `id` unique within its note. The creation commands supply one automatically.
-- Removed **Open map editor** and its border, road, river and tracing tools.
+- In the map place picker, enable **Check status only** to show places with a `status/check/*` tag in frontmatter or inline. To review places that already have v2 map blocks, set **Show** to **All places**.
