@@ -9,6 +9,7 @@ import {loadObsidianBaseline} from '../maps/manifest.mjs';
 import {MAP_EDITOR_VIEW,MapEditorView,openMapEditor} from '../maps/view.mjs';
 import {PLACE_PLACEMENT_VIEW,PlacePlacementView,openPlacePlacement} from '../maps/place-view.mjs';
 import {PlaceNoteIndex} from '../maps/place-note-index.mjs';
+import {mapPlaceIdentity} from '../../../src/map-place.mjs';
 import {watchReadingPlaces} from '../maps/place-visibility.mjs';
 import {mountNotePaths} from '../maps/paths.mjs';
 
@@ -109,10 +110,8 @@ export class MapsFeature extends Component {
   async edit(path,selection){try{await openMapEditor(this,path,selection);}catch(error){new Notice('Map editor: '+error.message);}}
   async place({active,...options}={}){
     try{
-      if(active){
-        await this.placeNotes.ready();
-        if(this.placeNotes.get(active.path))Object.assign(options,{path:active.path,revealPosition:true});
-      }
+      if(active?.path?.toLowerCase().endsWith('.md') && mapPlaceIdentity(active.path,this.app.metadataCache.getFileCache(active)?.frontmatter))
+        Object.assign(options,{path:active.path,revealPosition:true});
       await openPlacePlacement(this,options);
     }catch(error){new Notice('Place POI or label: '+error.message);}
   }

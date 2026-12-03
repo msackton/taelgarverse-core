@@ -1,10 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mapPlaceIdentity, parsePoiSymbols, placeForMap, placeInCrop, resolvePoiSymbol} from '../src/map-place.mjs';
+import {PlaceNoteIndex} from '../obsidian/taelgarverse/maps/place-note-index.mjs';
 
 const rules = 'default: {world: triangle, regional: triangle, local: triangle, detail: triangle}\nbyType:\n  settlement: {world: square, regional: square, local: dot, detail: dot}';
 const defaults = parsePoiSymbols(rules);
 const town = {id:'Town.md',name:'Town',typeOf:'settlement'};
+
+test('the live index reuses rendered places across lookup-only changes and refreshes automatic symbols',async()=>{
+  let yaml=rules;
+  const index=new PlaceNoteIndex({vault:{getAbstractFileByPath:()=>({}),read:async()=>yaml}});
+  await index.refreshDefaults();
+  const file={path:'Town.md',basename:'Town'},cache={frontmatter:{tags:['place'],typeOf:'settlement'}};
+  const source='%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    locator: {x: 30, y: 40}\n';
+  const refresh=(fields='')=>index.refreshNote(file,source+fields+'%%^End%%',cache);
+  await refresh();
+  const empty=index.features(),rows=index.list();
+  await index.refreshNote(file,source.replace('x: 30','x: 35')+'%%^End%%',cache);
+  assert.strictEqual(index.features(),empty);
+  assert.strictEqual(index.list(),rows);
+  assert.equal(rows[0].entry.locator.x,35);
+  await refresh('    symbol: auto\n');
+  const rendered=index.features();
+  assert.equal(rendered[0].symbol,'dot');
+  await index.refreshDefaults();
+  assert.strictEqual(index.features(),rendered);
+  yaml=rules.replace('local: dot','local: gate');
+  await index.refreshDefaults();
+  assert.equal(index.features()[0].symbol,'gate');
+  index.remove(file.path);
+  assert.deepEqual(index.features(),[]);
+});
 
 test('automatic symbols use authored importance and partial byType overrides', () => {
   for (const [tier, symbol] of Object.entries(defaults.byType.settlement)) {

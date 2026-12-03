@@ -23,6 +23,7 @@ export class PlacePlacementView extends ItemView {
   async selectPlacement(selection,path,revealPosition){
     const sourceChanged=selection && (selection.source!==this.state.source || selection.blockSource!==this.state.blockSource || selection.sourcePath!==this.state.sourcePath);
     if(sourceChanged){
+      if(this.controller && !this.controller.canLeaveDraft())return;
       this.state={...this.state,...selection,camera:null,...(path?{path}:{})};
       await this.render(revealPosition);
     }else if(!this.controller){
@@ -36,10 +37,7 @@ export class PlacePlacementView extends ItemView {
     this.contentEl.textContent='Loading place placement…';
     try{
       const {source=defaultSource,sourcePath='',blockSource}=this.state;
-      const [baseline]=await Promise.all([
-        loadObsidianBaseline(this.app,blockSource??JSON.stringify({version:2,source}),sourcePath),
-        this.feature.placeNotes.ready(),
-      ]);
+      const baseline=await loadObsidianBaseline(this.app,blockSource??JSON.stringify({version:2,source}),sourcePath);
       if(this.closed || request!==this.sequence || !this.feature.active)return;
       const {block,manifest}=baseline;
       const config=baselineViewConfig({version:2,source:block.source,grid:block.grid,details:block.details,

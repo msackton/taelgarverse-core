@@ -104,6 +104,7 @@ function fixture(){
   return {api,paths,files,feature,launch,renders,leaves,subscribers,window,commands,notices,
     get writes(){return writes;},get reads(){return reads;},get scans(){return scans;},
     set editor(value){activeEditor=value;},set active(path){activeFile=files.get(path)?.file;},set inViewport(value){inViewport=value;},
+    addPlace(path,type,text,metadata={}){files.set(path,{file:new TFile(path),text,cache:{frontmatter:{tags:['place'],typeOf:type,...metadata}}});},
     edit(path,fn){const row=files.get(path);row.text=fn(row.text);},
     entry(path){return captureMapRecord(files.get(path).text).location;}};
 }
@@ -117,23 +118,40 @@ function change(h,view,label,value,event='change'){
 }
 const button=(view,name)=>[...view.contentEl.querySelectorAll('button')].find(el=>el.textContent===name);
 const selected=view=>view.contentEl.querySelector('.map-placement-edit strong').textContent;
-const queue=view=>[...view.contentEl.querySelectorAll('.map-placement-queue button')].map(el=>el.firstChild.textContent);
+const queue=view=>[...field(view,'Place').options].filter(option=>option.value && !option.textContent.includes('Selected outside filters')).map(option=>option.textContent);
 
 test('the placement queue scopes recursively, filters aliases and type, and separates location and label status',async()=>{
-  const h=fixture(),view=await h.launch();
+  const h=fixture();
+  const oldRiver='Gazetteer/Greater Dunmar/Old River.md';
+  h.addPlace(oldRiver,'waterway',markdown('waterway',mapRecord(1,
+    '  - {map: world, role: source, locator: "12.11.C24"}\n  - {map: world, role: outlet}')));
+  h.addPlace('Gazetteer/Greater Dunmar/New River.md','waterway',markdown('waterway',mapRecord(2,
+    '  - {map: world, endpoints: [{role: source, locator: "179.128"}, {role: outlet}]}')));
+  h.addPlace('Gazetteer/Greater Dunmar/Regional Site.md','structure',markdown('structure',mapRecord(2,
+    '  - {map: regional, locator: {x: 50, y: 60}}')));
+  const view=await h.launch();
   assert.ok(view.leaf.containerEl.contains(view.contentEl),'Obsidian mounts placement controls and the canvas inside the visible tab');
   assert.equal(h.scans,1);
+  assert.equal(field(view,'Show').value,'v2-block');assert.deepEqual(queue(view),['Arch','Falls','Old River']);
   change(h,view,'Folder','Gazetteer/Greater Dunmar');
-  assert.deepEqual(queue(view),['Arch','Bastion','Cairn','Dock']);
+  assert.deepEqual(queue(view),['Arch','Old River']);
+  assert.ok(![...field(view,'Place type').options].some(option=>option.value==='waterfall'));
   assert.ok([...view.contentEl.querySelectorAll('datalist option')].some(option=>option.value==='Gazetteer/Greater Dunmar'));
   change(h,view,'Name or alias','stone bow','input');assert.deepEqual(queue(view),['Arch']);
-  change(h,view,'Name or alias','','input');change(h,view,'Place type','structure');assert.deepEqual(queue(view),['Bastion','Cairn','Dock']);
-  change(h,view,'Location status','missing');assert.deepEqual(queue(view),['Bastion']);
+  const [placeholder,arch]=field(view,'Place').options;
+  change(h,view,'Name or alias','stone','input');
+  assert.equal(field(view,'Place').options[0],placeholder);assert.equal(field(view,'Place').options[1],arch);
+  change(h,view,'Name or alias','','input');change(h,view,'Show','all');change(h,view,'Place type','structure');
+  assert.deepEqual(queue(view),['Bastion','Cairn','Dock','Regional Site']);
+  change(h,view,'Location status','missing');assert.deepEqual(queue(view),['Bastion','Regional Site']);
   change(h,view,'Location status','approximate');assert.deepEqual(queue(view),['Cairn']);
   change(h,view,'Location status','exact');assert.deepEqual(queue(view),['Dock']);
-  change(h,view,'Location status','');change(h,view,'Place type','');change(h,view,'Missing label',true);
-  assert.deepEqual(queue(view),['Arch','Cairn']);
-  change(h,view,'Hide places with a v2 location',true);assert.deepEqual(queue(view),['Arch']);
+  change(h,view,'Place type','');change(h,view,'Location status','endpoints');assert.deepEqual(queue(view),['New River','Old River']);
+  assert.match(view.contentEl.querySelector('.map-placement-filters').textContent,/2 places/);
+  change(h,view,'Place',oldRiver);await settle();assert.equal(selected(view),'Old River');
+  assert.match(view.contentEl.querySelector('.map-placement-edit').textContent,/Route endpoints · v1 record/);
+  change(h,view,'Location status','');change(h,view,'Show','label');
+  assert.deepEqual(queue(view),['Arch','Cairn','New River','Old River','Regional Site']);
   assert.equal(h.writes,0);assert.equal(h.scans,1);
 });
 
@@ -141,11 +159,11 @@ test('a valid quoted v1 square remains approximate, can be previewed, and surviv
   const h=fixture();
   h.edit(h.paths.arch,text=>text.replace('"12.11.C24"','"179.128"'));
   const view=await h.launch({path:h.paths.arch}),[map]=h.renders;
-  assert.match(view.contentEl.querySelector('.map-placement-status').textContent,/Square 179\.128/);
+  assert.match(view.contentEl.querySelector('.map-placement-edit').textContent,/Saved geographic position · Square 179\.128/);
   assert.deepEqual(map.draftRectangles.at(-1),[[640,80],[680,120]]);
-  change(h,view,'Location status','approximate');assert.deepEqual(queue(view),['Arch','Cairn']);
-  change(h,view,'Hide places with a v2 location',true);assert.deepEqual(queue(view),['Arch']);
-  change(h,view,'Placement','label');
+  change(h,view,'Show','all');change(h,view,'Location status','approximate');assert.deepEqual(queue(view),['Arch','Cairn']);
+  change(h,view,'Show','v2-location');assert.deepEqual(queue(view),['Arch']);
+  change(h,view,'Edit target','label');
   assert.equal(button(view,'Go to position').hidden,false);
   button(view,'Go to position').click();assert.deepEqual(plain(map.cameraChanges.at(-1)),[[660,100],0]);
   map.pick(150,260);button(view,'Save').click();await settle();
@@ -245,17 +263,44 @@ test('the global command reveals an offscreen saved place and keeps the camera w
   assert.equal(button(view,'Save').disabled,false);
   h.active=h.paths.bastion;h.inViewport=false;
   h.commands.get('place-poi-or-label').callback();await settle();
+  assert.equal(selected(view),'Dock');
+  assert.match(view.contentEl.querySelector('.map-placement-status').textContent,/Save or discard/);
+  button(view,'Discard draft').click();h.commands.get('place-poi-or-label').callback();await settle();
   assert.equal(selected(view),'Bastion');assert.equal(go.hidden,false);
   assert.deepEqual(plain(map.cameraChanges.at(-1)),[[650,100],0]);
   assert.equal(h.renders.length,1);
   assert.equal(h.writes,0);
 });
 
+test('the global command mounts the map while an unrelated note is still loading into the place index',async()=>{
+  const h=fixture();h.active=h.paths.arch;
+  h.feature.placementState={folder:'Gazetteer/Greater Dunmar',type:'structure'};
+  let release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const vault=h.feature.app.vault;
+  vault.cachedRead=async file=>{
+    if(file.path!==h.paths.arch)await pending;
+    return vault.read(file);
+  };
+  h.commands.get('place-poi-or-label').callback();await settle();
+  assert.equal(h.renders.length,1);
+  const view=h.leaves[0].view;
+  assert.match(view.contentEl.querySelector('.map-placement-filters').textContent,/Loading places/);
+  assert.equal(selected(view),'Arch');assert.equal(field(view,'Place type').value,'structure');
+  h.renders[0].pick(150,250);
+  assert.equal(button(view,'Save').disabled,false);
+  release();await settle();
+  assert.equal(h.renders.length,1);assert.equal(selected(view),'Arch');
+  assert.equal(field(view,'Place').value,h.paths.arch);assert.equal(field(view,'Place type').value,'structure');
+  assert.equal(button(view,'Save').disabled,false);
+  assert.doesNotMatch(view.contentEl.querySelector('.map-placement-filters').textContent,/Loading places/);
+});
+
 test('an active nonsettlement gets an auto POI, Save & Next advances with the same map, and Back returns through the filters',async()=>{
   const h=fixture(),view=await h.launch({path:h.paths.arch}),[map]=h.renders;
-  assert.equal(selected(view),'Arch');assert.equal(field(view,'Symbol').value,'auto');
+  assert.equal(selected(view),'Arch');assert.equal(field(view,'Map pin').value,'auto');
   assert.equal(view.contentEl.querySelector('.map-placement-symbol').alt,'Triangle');
-  change(h,view,'Folder','Gazetteer/Greater Dunmar');change(h,view,'Location status','missing');
+  change(h,view,'Show','all');change(h,view,'Folder','Gazetteer/Greater Dunmar');change(h,view,'Location status','missing');
   assert.deepEqual(queue(view),['Arch','Bastion']);
   h.inViewport=false;
   map.pick(150.9,250.75);assert.equal(button(view,'Save & Next').disabled,false);
@@ -272,23 +317,104 @@ test('an active nonsettlement gets an auto POI, Save & Next advances with the sa
   assert.equal(map.updates.at(-1).find(row=>row.id===h.paths.arch).symbol,'triangle');
 });
 
+test('the native dropdown distinguishes duplicate names and Next advances after Save removes the current match',async()=>{
+  const h=fixture();
+  const duplicate='Gazetteer/Greater Sembara/Falls/Arch.md';
+  h.addPlace(duplicate,'structure',markdown('structure'));
+  const view=await h.launch({path:h.paths.arch}),[map]=h.renders;
+  assert.deepEqual(queue(view),[`Arch · ${h.paths.arch}`,`Arch · ${duplicate}`,'Falls']);
+  map.pick(120,240);button(view,'Save').click();await settle();
+  assert.deepEqual(queue(view),['Arch','Falls']);
+  assert.equal(field(view,'Place').value,h.paths.arch);
+  assert.match([...field(view,'Place').options].find(option=>option.selected).textContent,/Selected outside filters/);
+  button(view,'Next').click();await settle();
+  assert.equal(field(view,'Place').value,duplicate);
+  assert.equal(h.scans,1);assert.equal(h.renders.length,1);
+});
+
+test('Next starts at the first match for an outside selection but stops at the end after saving the last match',async()=>{
+  const h=fixture(),view=await h.launch({path:h.paths.falls}),[map]=h.renders;
+  change(h,view,'Folder','Gazetteer/Greater Dunmar');
+  assert.equal(selected(view),'Falls');assert.deepEqual(queue(view),['Arch']);
+  button(view,'Next').click();await settle();assert.equal(selected(view),'Arch');
+  change(h,view,'Folder','Gazetteer');await h.launch({path:h.paths.falls});
+  assert.deepEqual(queue(view),['Arch','Falls']);
+  map.pick(150,250);button(view,'Save').click();await settle();
+  assert.deepEqual(queue(view),['Arch']);
+  assert.equal(button(view,'Next').disabled,true);assert.equal(selected(view),'Falls');
+  // Earlier matches are available after a deliberate filter change.
+  change(h,view,'Show','all');change(h,view,'Name or alias','bastion','input');
+  assert.equal(selected(view),'Falls');assert.deepEqual(queue(view),['Bastion']);
+  button(view,'Next').click();await settle();assert.equal(selected(view),'Bastion');
+});
+
+test('deliberate draft changes require Save or Discard before any selection change',async()=>{
+  const h=fixture(),view=await h.launch({path:h.paths.arch}),[map]=h.renders;
+  button(view,'Next').click();await settle();assert.equal(selected(view),'Falls');
+  map.pick(150,250);
+  for(const action of ['Next','Skip','Back'])assert.equal(button(view,action).disabled,true);
+  assert.equal(field(view,'Place').disabled,true);
+  map.options.openPlace(h.paths.dock);await settle();
+  assert.equal(selected(view),'Falls');assert.match(view.contentEl.querySelector('.map-placement-status').textContent,/Save or discard/);
+  await h.launch({selection:{source:mapSource,sourcePath:'Another map.md',blockSource:JSON.stringify({version:2,source:mapSource})}});
+  assert.equal(h.renders.length,1);assert.equal(selected(view),'Falls');
+  change(h,view,'Folder','Gazetteer/Greater Dunmar');
+  assert.equal(selected(view),'Falls');assert.equal(button(view,'Save').disabled,false);
+  assert.match(view.contentEl.querySelector('.map-placement-edit').textContent,/Pending geographic position · X 5150, Y 7250/);
+  button(view,'Discard draft').click();
+  assert.equal(button(view,'Save').disabled,true);assert.equal(field(view,'Place').disabled,false);
+  button(view,'Back').click();await settle();assert.equal(selected(view),'Arch');assert.equal(h.writes,0);
+});
+
+test('implicit appearance defaults do not block navigation from a freshly selected v1 square',async()=>{
+  const h=fixture();h.edit(h.paths.arch,text=>text.replace('"12.11.C24"','"179.128"'));
+  const view=await h.launch({path:h.paths.arch});
+  assert.equal(button(view,'Discard draft').hidden,true);assert.equal(button(view,'Next').disabled,false);
+  button(view,'Next').click();await settle();assert.equal(selected(view),'Falls');assert.equal(h.writes,0);
+});
+
+test('older filter preferences become the v2 workflow unless they contained an active detailed choice',async()=>{
+  const first=fixture();first.feature.placementState={missingLabel:false,hideLocated:false,location:'',mode:'poi'};
+  const firstView=await first.launch();assert.equal(field(firstView,'Show').value,'v2-block');
+  const second=fixture();second.feature.placementState={missingLabel:false,hideLocated:false,location:'exact',mode:'label'};
+  const secondView=await second.launch();assert.equal(field(secondView,'Show').value,'all');
+  assert.deepEqual(queue(secondView),['Dock']);assert.equal(field(secondView,'Edit target').value,'label');
+  const third=fixture();third.feature.placementState={missingLabel:true,hideLocated:true,mode:'location'};
+  const thirdView=await third.launch({path:third.paths.arch});
+  assert.equal(field(thirdView,'Show').value,'v2-location-and-label');assert.equal(field(thirdView,'Map pin').value,'');
+  assert.equal(field(thirdView,'Map name').value,'');assert.deepEqual(queue(thirdView),['Arch','Falls']);
+});
+
+test('switching the edit target preserves both draft coordinates until one explicit save',async()=>{
+  const h=fixture(),view=await h.launch({path:h.paths.dock}),[map]=h.renders;
+  map.pick(130,150);
+  change(h,view,'Edit target','label');
+  assert.match(view.contentEl.querySelector('.map-placement-edit').textContent,/Saved name position · X 5225, Y 7325/);
+  assert.match(view.contentEl.querySelector('.map-placement-edit').textContent,/Pending geographic position · X 5130, Y 7150/);
+  map.pick(150,250);change(h,view,'Edit target','position');
+  assert.match(view.contentEl.querySelector('.map-placement-edit').textContent,/Pending name position · X 5150, Y 7250/);
+  assert.equal(h.writes,0);assert.equal(map.cameraChanges.length,0);
+  button(view,'Save').click();await settle();
+  assert.deepEqual(h.entry(h.paths.dock),{map:'world',locator:{x:5130,y:7150},symbol:'gate',label:{at:{x:5150,y:7250}},importance:'world'});
+});
+
 test('clicking an existing feature selects its note and label-only editing preserves the icon and pin',async()=>{
   const h=fixture(),view=await h.launch(),[map]=h.renders;
   map.options.openPlace(h.paths.dock);await settle();assert.equal(selected(view),'Dock');
-  change(h,view,'Placement','label');change(h,view,'Position precision','fine');map.pick(220,160);
+  change(h,view,'Edit target','label');change(h,view,'Position precision','fine');map.pick(220,160);
   button(view,'Save').click();await settle();
   assert.deepEqual(h.entry(h.paths.dock),{map:'world',locator:{x:5100.25,y:7150.75},symbol:'gate',label:{at:'180.131/02'},importance:'world'});
-  change(h,view,'Placement','location');change(h,view,'Position precision','exact');map.pick(230,170);button(view,'Save').click();await settle();
+  change(h,view,'Edit target','position');change(h,view,'Position precision','exact');map.pick(230,170);button(view,'Save').click();await settle();
   assert.deepEqual(h.entry(h.paths.dock),{map:'world',locator:{x:5230,y:7170},symbol:'gate',label:{at:'180.131/02'},importance:'world'});
-  change(h,view,'Placement','label');change(h,view,'Importance','regional');button(view,'Save').click();await settle();
+  change(h,view,'Edit target','label');change(h,view,'Importance','regional');button(view,'Save').click();await settle();
   assert.deepEqual(h.entry(h.paths.dock),{map:'world',locator:{x:5230,y:7170},symbol:'gate',label:{at:'180.131/02'},importance:'regional'});
 });
 
 test('a standalone label saves its chosen importance and can change tiers without moving',async()=>{
   const h=fixture(),view=await h.launch({path:h.paths.arch}),[map]=h.renders;
-  change(h,view,'Placement','label');
+  change(h,view,'Edit target','label');
   assert.equal(field(view,'Importance').closest('.map-placement-appearance').hidden,false);
-  assert.equal(field(view,'Symbol').parentElement.hidden,true);
+  assert.match(view.contentEl.querySelector('.map-placement-status').textContent,/next map click sets the separate name position/);
   assert.equal(button(view,'Go to position').hidden,true);
   button(view,'Go to position').click();
   assert.equal(map.cameraChanges.length,0);
@@ -303,14 +429,33 @@ test('a standalone label saves its chosen importance and can change tiers withou
   assert.deepEqual(h.entry(h.paths.arch),{map:'world',label:{at:{x:5150,y:7250}},importance:'regional'});
 });
 
+test('adding a geographic position respects visibility omissions on all existing v2 records',async()=>{
+  const h=fixture();
+  const road='Gazetteer/Greater Dunmar/Road.md',otherMap='Gazetteer/Greater Dunmar/Ruins.md';
+  h.addPlace(road,'road',markdown('road',mapRecord(2,
+    '  - {map: world, endpoints: [{feature: East, locator: "179.128"}, {feature: West}]}')));
+  h.addPlace(otherMap,'structure',markdown('structure',mapRecord(2,'  - {map: regional, locator: {x: 50, y: 60}}')));
+  const view=await h.launch({path:h.paths.bastion}),[map]=h.renders;
+  for(const [path,mapName] of [[h.paths.bastion,'separate'],[road,''],[otherMap,'']]){
+    await h.launch({path});
+    assert.equal(field(view,'Map pin').value,'');assert.equal(field(view,'Map name').value,mapName);
+    map.pick(125,250);button(view,'Save').click();await settle();
+    const entry=h.entry(path);
+    assert.deepEqual(entry.locator,{x:5125,y:7250});assert.equal(entry.symbol,undefined);
+    if(path===h.paths.bastion)assert.deepEqual(entry.label,{at:{x:5100,y:7150}});
+    else assert.equal(entry.label,undefined);
+  }
+  assert.equal(h.entry(road).endpoints.length,2);assert.match(h.files.get(otherMap).text,/map: regional/);
+});
+
 test('square POIs default to a centered label and a location-only save stays invisible',async()=>{
   const h=fixture(),view=await h.launch({path:h.paths.arch}),[map]=h.renders;
   change(h,view,'Position precision','grid');map.pick(152,252);
-  assert.equal(field(view,'Symbol').disabled,true);
-  assert.match(view.contentEl.querySelector('.map-placement-appearance').textContent,/square center/);
+  assert.equal(field(view,'Map pin').disabled,true);
+  assert.match(view.contentEl.querySelector('.map-placement-appearance').textContent,/center/);
   button(view,'Save').click();await settle();
   assert.deepEqual(h.entry(h.paths.arch),{map:'world',locator:'182.129',importance:'local',label:true});
-  await h.launch({path:h.paths.falls});change(h,view,'Placement','location');change(h,view,'Position precision','exact');map.pick(175,390);
+  await h.launch({path:h.paths.falls});change(h,view,'Position precision','exact');change(h,view,'Map pin','');change(h,view,'Map name','');map.pick(175,390);
   button(view,'Save').click();await settle();
   assert.deepEqual(h.entry(h.paths.falls),{map:'world',locator:{x:5175,y:7390},importance:'local'});
   assert.equal(map.updates.at(-1).some(place=>place.id===h.paths.falls),false);
@@ -322,7 +467,9 @@ test('session skips, source, filters, mode, camera, and resume position follow t
   const first=await h.launch({selection,path:h.paths.arch}),[map]=h.renders;
   assert.deepEqual(map.config.crop,{x:0,y:0,width:1000,height:800});
   assert.deepEqual(plain(map.cameraChanges[0]),[[600,100],[700,200]]);
-  change(h,first,'Folder','Gazetteer/Greater Dunmar');change(h,first,'Placement','label');
+  change(h,first,'Show','all');change(h,first,'Folder','Gazetteer/Greater Dunmar');change(h,first,'Edit target','label');
+  const filters=first.contentEl.querySelector('.map-placement-advanced');assert.equal(Boolean(filters.open),false);
+  filters.open=true;filters.dispatchEvent(new h.window.Event('toggle'));
   map.pan([350,200],1);const reads=h.reads;
   map.pan([370,200],2);assert.equal(h.reads,reads);
   button(first,'Skip').click();await settle();assert.equal(selected(first),'Bastion');
@@ -330,8 +477,9 @@ test('session skips, source, filters, mode, camera, and resume position follow t
   assert.equal(await h.launch(),first);assert.equal(h.renders.length,1);assert.equal(h.leaves.length,1);
   first.onClose();
   const second=await h.launch(),restored=h.renders.at(-1);
-  assert.equal(selected(second),'Bastion');assert.equal(field(second,'Placement').value,'label');
+  assert.equal(selected(second),'Bastion');assert.equal(field(second,'Edit target').value,'label');
   assert.equal(field(second,'Folder').value,'Gazetteer/Greater Dunmar');
+  assert.equal(field(second,'Show').value,'all');assert.equal(second.contentEl.querySelector('.map-placement-advanced').open,true);
   assert.deepEqual(queue(second),['Arch','Bastion','Cairn','Dock']);
   assert.deepEqual(plain(restored.cameraChanges[0]),[[370,200],2]);
   assert.equal(h.scans,1);assert.equal(h.writes,0);
@@ -352,6 +500,8 @@ test('open editors preserve unsaved prose and closed notes reject a concurrent m
   button(view,'Save').click();await settle();
   assert.match(view.contentEl.querySelector('.map-placement-status').textContent,/changed/);
   assert.equal(button(view,'Reload place note').hidden,false);assert.equal(h.writes,0);
+  assert.equal(button(view,'Reload place note').disabled,true);
+  button(view,'Discard draft').click();assert.equal(button(view,'Reload place note').disabled,false);
   assert.equal(h.entry(h.paths.dock).importance,'regional');
 });
 

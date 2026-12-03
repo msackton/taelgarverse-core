@@ -1,4 +1,4 @@
-"""Extract reviewed location symbols as unchanged transparent Photoshop pixels.
+"""Build map symbols from transparent Photoshop crops and one drawn triangle.
 
 This asset-building tool is independent of map export recipes and saved layer
 visibility. Coordinates below identify clean examples in the Taelgar source.
@@ -9,6 +9,7 @@ import hashlib
 import json
 from pathlib import Path
 
+from PIL import Image, ImageDraw
 from psd_tools import PSDImage
 
 SYMBOLS = {
@@ -17,9 +18,32 @@ SYMBOLS = {
     "diagonal-square": (6868, 4789, 6911, 4832),
     "crossed-square": (6489, 8662, 6532, 8705),
     "dot": (5595, 6900, 5620, 6926),
-    "triangle": (4444, 4304, 4464, 4325),
     "gate": (8865, 4380, 8885, 4396),
 }
+REFERENCE_CROPS = {"location-crop-4444-4304": (4444, 4304, 4464, 4325)}
+TRIANGLE = {"vertices": [(11, 2), (21, 19), (1, 19)], "fill": "#66010d", "size": (22, 21)}
+
+
+def draw_triangle():
+    # Use the solid ink color of the original square and dot. Supersampling
+    # keeps these simple edges legible beside the native antialiased crops.
+    scale = 4
+    size = TRIANGLE["size"]
+    with Image.new("L", tuple(d * scale for d in size)) as alpha:
+        ImageDraw.Draw(alpha).polygon([(x * scale, y * scale) for x, y in TRIANGLE["vertices"]], fill=255)
+        triangle = Image.new("RGBA", size, TRIANGLE["fill"])
+        triangle.putalpha(alpha.resize(size, Image.Resampling.LANCZOS))
+    return triangle
+
+
+def write_asset(output, name, pixels):
+    target = output / (name + ".png")
+    pixels.save(target, format="PNG", optimize=True)
+    data = target.read_bytes()
+    record = {"image": target.name, "size": pixels.size, "sha256": hashlib.sha256(data).hexdigest()}
+    runtime = {"image": "data:image/png;base64," + base64.b64encode(data).decode("ascii"),
+               "width": pixels.width, "height": pixels.height}
+    return record, runtime
 
 
 def extract(source, output, module):
@@ -34,26 +58,29 @@ def extract(source, output, module):
         raise ValueError("Expected native transparent RGBA pixels")
     output.mkdir(parents=True, exist_ok=True)
     module.parent.mkdir(parents=True, exist_ok=True)
-    runtime, records = {}, {}
-    for name, box in SYMBOLS.items():
-        crop = pixels.crop((box[0]-layer.left, box[1]-layer.top, box[2]-layer.left, box[3]-layer.top))
-        low, high = crop.getchannel("A").getextrema()
-        if low > 8 or high < 200:
-            raise ValueError(f"Symbol {name} no longer has the expected transparent edges and ink")
-        target = output/(name+".png")
-        crop.save(target, format="PNG", optimize=True)
-        data = target.read_bytes()
-        runtime[name] = {"image": "data:image/png;base64,"+base64.b64encode(data).decode("ascii"), "width": crop.width, "height": crop.height}
-        records[name] = {"image": target.name, "sourceRect": box, "size": crop.size, "sha256": hashlib.sha256(data).hexdigest()}
-        crop.close()
+    runtime, records, references = {}, {}, {}
+    for name, box in (SYMBOLS | REFERENCE_CROPS).items():
+        with pixels.crop((box[0]-layer.left, box[1]-layer.top, box[2]-layer.left, box[3]-layer.top)) as crop:
+            low, high = crop.getchannel("A").getextrema()
+            if low > 8 or high < 200:
+                raise ValueError(f"Crop {name} no longer has the expected transparent edges and ink")
+            record, asset = write_asset(output, name, crop)
+            record = {"image": record["image"], "sourceRect": box, "size": record["size"], "sha256": record["sha256"]}
+            if name in SYMBOLS:
+                records[name], runtime[name] = record, asset
+            else:
+                references[name] = record
     pixels.close()
+    with draw_triangle() as triangle:
+        record, runtime["triangle"] = write_asset(output, "triangle", triangle)
+        records["triangle"] = {**record, "drawn": {"vertices": TRIANGLE["vertices"], "fill": TRIANGLE["fill"]}}
     with source.open("rb") as stream:
         source_hash = hashlib.file_digest(stream, "sha256").hexdigest()
     provenance = {"source": source.name, "sourceSha256": source_hash, "sourceSize": document.size,
-                  "layer": "/points-of-interest/locations", "symbols": records}
+                  "layer": "/points-of-interest/locations", "symbols": records, "referenceCrops": references}
     (output/"source.json").write_text(json.dumps(provenance, indent=2)+"\n", encoding="utf-8")
     module.write_text(json.dumps(runtime, indent=2)+"\n", encoding="utf-8")
-    print(f"Extracted {len(records)} native transparent symbols to {output}; embedded assets: {module}")
+    print(f"Wrote {len(records)} map symbols and {len(references)} reference crop to {output}; embedded assets: {module}")
 
 
 if __name__ == "__main__":

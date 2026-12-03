@@ -7,6 +7,8 @@ import {parseSquareLocator,SQUARE_GRID} from './map-square-grid.mjs';
 const mapMarker=/^Metadata:map(?::.*)?$/i;
 const frontmatter=/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/m;
 const allowedFields=['locator','importance','symbol','label'];
+const locatorYAML={lineWidth:0,flowCollectionPadding:false};
+const MAX_INLINE_ENDPOINT_LENGTH=96;
 const importanceNames=new Set(MAP_IMPORTANCE.map(({value})=>value));
 const symbolNames=new Set(['auto',...MAP_SYMBOLS.map(({value})=>value)]);
 const details=new WeakMap();
@@ -131,7 +133,13 @@ export function parseMapRecord(text) {
 }
 
 export function readMapRecord(text) {
-  try{return parseMapRecord(text);}catch{return null;}
+  try{
+    const source=String(text);
+    // Marker parsing trims surrounding whitespace and can see through masked
+    // text. Use only the stable literal here to avoid missing valid records.
+    if(!/Metadata:map/i.test(source))return null;
+    return parseMapRecord(source);
+  }catch{return null;}
 }
 
 export function mapRecordLine(record) {
@@ -186,9 +194,31 @@ function legacyLocations(state) {
   });
 }
 
-function flowValue(value) {
-  // JSON uses YAML's flow syntax and explicitly quotes map-square strings.
-  return JSON.stringify(value);
+function locatorDocument(value,field) {
+  const document=new Document(value);
+  const quoteSquare=(node,key)=>{
+    if((key==='locator'||key==='at') && isScalar(node) && typeof node.value==='string')node.type='QUOTE_DOUBLE';
+  };
+  quoteSquare(document.contents,field);
+  visit(document,{Pair(_key,pair){quoteSquare(pair.value,pair.key.value);}});
+  return document;
+}
+
+function flowValue(value,field) {
+  const document=locatorDocument(value,field);
+  if(isMap(document.contents))document.contents.flow=true;
+  return document.toString(locatorYAML).trimEnd();
+}
+
+function blockLocations(value) {
+  const document=locatorDocument(value);
+  visit(document,{Pair(_key,{key,value:node}){
+    if((key.value==='locator'||key.value==='label') && isMap(node))node.flow=true;
+    if(key.value==='endpoints' && isSeq(node)){
+      for(const endpoint of node.items)endpoint.flow=flowValue(endpoint.toJSON()).length<=MAX_INLINE_ENDPOINT_LENGTH;
+    }
+  }});
+  return document.toString(locatorYAML);
 }
 
 function hasTrailingComma(node) {
@@ -211,32 +241,43 @@ function preserveAnnotations(pair,from,to,field) {
     throw new Error(`Moving or removing ${field} would overwrite a YAML comment or annotation. Move it outside the field in the note and reopen placement.`);
 }
 
+function matchingMapKeys(node,value) {
+  return isMap(node) && mapping(value) && node.items.length===Object.keys(value).length &&
+    node.items.every(child=>Object.hasOwn(value,child.key.value));
+}
+
+function matchingValue(node,value) {
+  if(isScalar(node))return node.value===value;
+  return matchingMapKeys(node,value) && node.items.every(child=>matchingValue(child.value,value[child.key.value]));
+}
+
 function patchPlacementPair(body,pair,value,edits,newline,field) {
   const old=pair.value;
-  if(value!==null && JSON.stringify(old.toJSON())===JSON.stringify(value))return;
-  if(isMap(old) && mapping(value) && Object.keys(value).length===old.items.length &&
-    old.items.every(child=>Object.hasOwn(value,child.key.value))){
+  if(value!==null && matchingValue(old,value))return;
+  const [start,end]=old.range, inline=isScalar(old)||old.flow;
+  const layoutAnnotation=!inline && pair.srcToken.sep.some(token=>['anchor','tag'].includes(token.type));
+  if(matchingMapKeys(old,value) && (layoutAnnotation || containsAnnotation(pair.srcToken,start,end))){
     for(const child of old.items)patchPlacementPair(body,child,value[child.key.value],edits,newline,field+'.'+child.key.value);
     return;
   }
 
-  const [start,end]=old.range, inline=isScalar(old)||old.flow;
   if(value===null){
     const from=pair.key.range[0];
     preserveAnnotations(pair,from,end,field);
     edits.push({from,to:end,value:inline?'':newline});
     return;
   }
+  const rendered=flowValue(value,pair.key.value);
   if(start===end){
     // An implicit null has no token to replace. Include the colon so a
     // simultaneous insertion at the end of the entry comes after its value.
     const colon=pair.srcToken.sep.find(token=>token.type==='map-value-ind').offset;
-    edits.push({from:colon,to:colon+1,value:': '+flowValue(value)});
+    edits.push({from:colon,to:colon+1,value:': '+rendered});
     return;
   }
   preserveAnnotations(pair,start,end,field);
   if(inline){
-    edits.push({from:start,to:end,value:flowValue(value)});
+    edits.push({from:start,to:end,value:rendered});
     return;
   }
 
@@ -244,9 +285,9 @@ function patchPlacementPair(body,pair,value,edits,newline,field) {
   // occupy following lines and can only be replaced as one block.
   const colon=pair.srcToken.sep.find(token=>token.type==='map-value-ind');
   const from=colon.offset+1,childLine=body.lastIndexOf('\n',start-1)+1;
-  if(pair.srcToken.sep.some(token=>['anchor','tag'].includes(token.type)))
+  if(layoutAnnotation)
     throw new Error(`Edit the annotated ${field} field in the note before changing its layout in placement.`);
-  edits.push({from,to:end,value:' '+flowValue(value)+body.slice(from,childLine)});
+  edits.push({from,to:end,value:' '+rendered+body.slice(from,childLine)});
 }
 
 function patchExistingEntry(body,node,changes,newline) {
@@ -264,7 +305,7 @@ function patchExistingEntry(body,node,changes,newline) {
   for(const [key,value] of Object.entries(changes)){
     const index=node.items.findIndex(pair=>pair.key?.value===key);
     if(index<0){
-      if(value!==null)additions.push(`${key}: ${flowValue(value)}`);
+      if(value!==null)additions.push(`${key}: ${flowValue(value,key)}`);
       continue;
     }
     patchPlacementPair(body,node.items[index],value,edits,newline,key);
@@ -288,13 +329,14 @@ function patchV2(state,changes,newline) {
   if(index!==-1)return patchExistingEntry(body,locations.items[index],changes,newline);
   const entry={map:'world'};
   for(const [key,value] of Object.entries(changes))if(value!==null)entry[key]=value;
-  const value=flowValue(entry);
   if(locations.flow){
     const from=locations.range[1]-1;
-    return applyEdits(body,[{from,to:from,value:(hasTrailingComma(locations)?' ':', ')+value}]);
+    return applyEdits(body,[{from,to:from,value:(hasTrailingComma(locations)?' ':', ')+flowValue(entry)}]);
   }
   const from=locations.range[2],leading=body[from-1]==='\n'?'':newline;
-  return applyEdits(body,[{from,to:from,value:leading+' '.repeat(locations.srcToken.indent)+'- '+value+newline}]);
+  const indent=' '.repeat(locations.srcToken.indent);
+  const lines=blockLocations([entry]).trimEnd().split('\n').map(line=>indent+line);
+  return applyEdits(body,[{from,to:from,value:leading+lines.join(newline)+newline}]);
 }
 
 function newMapBody(state,changes,newline) {
@@ -305,30 +347,14 @@ function newMapBody(state,changes,newline) {
     if(value===null)delete world[key];
     else world[key]=value;
   }
-  const document=new Document({locations});
-  for(const location of document.get('locations',true).items){
-    for(const field of ['locator','label','endpoints']){
-      const node=location.get(field,true);
-      if(node)quoteLocatorScalars(node,field);
-    }
-  }
+  const fields=['map',...allowedFields,'endpoints'];
+  const ordered=locations.map(entry=>Object.fromEntries(fields.filter(field=>Object.hasOwn(entry,field))
+    .map(field=>[field,entry[field]])));
   // Retain the original authored YAML verbatim under comment prefixes. A
   // historical address that cannot be decoded remains evidence for review.
   const archive=state.body?.replace(/^\r?\n/,'').replace(/\r?\n[ \t]*$/,'').split(/\r?\n/).map(line=>'# '+line);
   const notes=archive?.length?['# Previous Metadata:map:v1 YAML',...archive,''].join(newline):'';
-  return newline+document.toString({lineWidth:0}).replaceAll('\n',newline)+notes;
-}
-
-function quoteLocatorScalars(node,field) {
-  if(isScalar(node) && field==='locator' && typeof node.value==='string')node.type='QUOTE_DOUBLE';
-  else if(isMap(node)){
-    for(const key of field==='label'?['at']:['locator']){
-      const child=node.get(key,true);
-      if(child)quoteLocatorScalars(child,'locator');
-    }
-  }else if(isSeq(node)){
-    for(const item of node.items)quoteLocatorScalars(item,'endpoint');
-  }
+  return newline+blockLocations({locations:ordered}).replaceAll('\n',newline)+notes;
 }
 
 export function patchWorldLocation(text,guard,changes) {

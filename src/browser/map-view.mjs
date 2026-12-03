@@ -93,6 +93,8 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
       if (!canvas.clientWidth || !canvas.clientHeight) return;
       sizeMap();
       if (!visible) {reset();visible=true;}
+      // Revealing the same size need not emit any Leaflet resize or move event.
+      disposePlaces?.resize();
     });
     observer.observe(canvas);
     figure.dataset.mapReady = 'true';
@@ -131,7 +133,11 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
     };
     dispose.updateDetails=detailLayers=>{if(disposed)return;config={...config,detailLayers};figure.dataset.map=JSON.stringify(config);if(disposeDetails)disposeDetails.update(config);else if(detailLayers.length)disposeDetails=addMapDetails(L,map,canvas,figure,config);};
     dispose.updateRegions=regionLayers=>{if(disposed)return;config={...config,regionLayers};figure.dataset.map=JSON.stringify(config);disposeRegions?.update(config);};
-    dispose.updatePlaces=places=>{if(disposed)return;config={...config,places};figure.dataset.map=JSON.stringify(config);disposePlaces?.update(config);};
+    dispose.updatePlaces=places=>{
+      if(disposed)return;
+      config={...config,places};
+      if(disposePlaces?.update(config)!==false)figure.dataset.map=JSON.stringify(config);
+    };
     return dispose;
   } catch (error) {
     observer?.disconnect();disposeDecoration?.();disposeDetails?.();disposePaths?.();disposeRegions?.();disposeMeasurement?.();disposeBaseline?.();disposePlaces?.();map?.remove();fit?.remove();canvas.hidden = true;

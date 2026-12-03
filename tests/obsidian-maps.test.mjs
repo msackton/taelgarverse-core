@@ -72,7 +72,7 @@ function host(){
 }
 const source='image: [[local map.png]]\nbounds: [[0,0],[100,200]]\nunit: miles\nscale: 0.5\n';
 
-test('Obsidian v2 loader resolves the manifest image exactly and decodes PNG dimensions and translates Photoshop coordinates',async()=>{
+test('Obsidian v2 loader resolves the manifest image exactly and decodes PNG dimensions and translates Photoshop coordinates',async t=>{
   const h=host(),sharp=(await import('sharp')).default,bytes=await sharp({create:{width:600,height:400,channels:3,background:'white'}}).png().toBuffer();
   const manifest={version:2,image:'core.png',sourceOffset:[1000,2000]};
   const manifestFile=new h.TFile('assets/maps/core.map.json'),image=new h.TFile('assets/maps/core.png');
@@ -94,6 +94,16 @@ test('Obsidian v2 loader resolves the manifest image exactly and decodes PNG dim
   assert.deepEqual(JSON.parse(JSON.stringify(withLayers.sourceOffset)),[1000,2000]);
   manifest.layers=['missing.map-layers.json'];await assert.rejects(h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map()),/layer file is missing/);delete manifest.layers;
   h.app.vault.readBinary=async()=>Buffer.from('changed');await assert.rejects(h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map()),/PNG/);
+  const directory=await fs.mkdtemp(path.join(ROOT,'.cache','map-header-'));
+  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  const pngPath=path.join(directory,'core.png');
+  h.app.vault.adapter={getFullPath:file=>{assert.equal(file,image.path);return pngPath;}};
+  h.app.vault.readBinary=()=>assert.fail('The desktop PNG header path must not allocate the entire basemap');
+  await fs.writeFile(pngPath,bytes);
+  const desktop=await h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map());
+  assert.deepEqual(JSON.parse(JSON.stringify(desktop.bounds)),[[0,0],[400,600]]);
+  await fs.writeFile(pngPath,bytes.subarray(0,23));
+  await assert.rejects(h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map()),/PNG/);
 });
 
 test('Obsidian adapter resolves authored image links, hashes original bytes, caches per revision, and uses local resource URLs',async()=>{

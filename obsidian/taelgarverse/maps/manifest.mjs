@@ -1,10 +1,23 @@
 import {detailSources,validateDetailManifest,resolveDetailManifest} from '../../../src/map-details.mjs';
 import path from 'node:path';
+import {createReadStream} from 'node:fs';
+import {buffer} from 'node:stream/consumers';
 import {TFile} from 'obsidian';
 import {parseMapBlock,baselineViewConfig} from '../../../src/map-block.mjs';
 import {validateManifest,resolveMapSource} from '../../../src/map-core.mjs';
 
 import {validateMapLayers,resolvedMapLayers} from '../../../src/map-layers.mjs';
+
+// A desktop map can be tens of MB. Its dimensions are in the first PNG chunk.
+async function pngDimensions(vault,file,description){
+  const bytes=vault.adapter?.getFullPath
+    ?await buffer(createReadStream(vault.adapter.getFullPath(file.path),{start:0,end:32}))
+    :new Uint8Array(await vault.readBinary(file));
+  const header=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if(bytes.length<33 || header.getUint32(0)!==0x89504e47 || header.getUint32(4)!==0x0d0a1a0a || header.getUint32(12)!==0x49484452)
+    throw new Error(description+' must be a PNG.');
+  return {width:header.getUint32(16),height:header.getUint32(20)};
+}
 
 export async function loadObsidianBaseline(app,source,sourcePath) {
   const block=parseMapBlock(source);
@@ -28,14 +41,11 @@ export async function loadObsidianBaseline(app,source,sourcePath) {
   // Image paths are exact and relative to the manifest, never basename guesses.
   const image=app.vault.getAbstractFileByPath(imagePath);
   if(!(image instanceof TFile))throw new Error('Core image is missing: '+imagePath);
-  const bytes=new Uint8Array(await app.vault.readBinary(image));
-  const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-  if(bytes.length<33 || data.getUint32(0)!==0x89504e47 || data.getUint32(4)!==0x0d0a1a0a || data.getUint32(12)!==0x49484452)
-    throw new Error('Map image must be a PNG.');
+  const size=await pngDimensions(app.vault,image,'Map image');
   const detailLayers=[];
   for(const detailPath of detailSources(block.details))detailLayers.push(await loadObsidianDetail(app,detailPath));
   if(detailLayers.length)metadata.detailLayers=detailLayers;
-  const manifest=resolveMapSource(metadata,{width:data.getUint32(16),height:data.getUint32(20)});
+  const manifest=resolveMapSource(metadata,size);
   return {block,manifest,layerDocuments,manifestPath:manifestFile.path,config:baselineViewConfig(block,manifest,app.vault.getResourcePath(image))};
 }
 
@@ -46,8 +56,6 @@ export async function loadObsidianDetail(app,manifestPath){
   const detail=validateDetailManifest(JSON.parse(await app.vault.read(file)));
   const imagePath=path.posix.join(path.posix.dirname(file.path),detail.image),image=app.vault.getAbstractFileByPath(imagePath);
   if(!(image instanceof TFile))throw new Error('Regional PNG is missing: '+imagePath);
-  const bytes=new Uint8Array(await app.vault.readBinary(image)),header=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-  if(bytes.length<33 || header.getUint32(0)!==0x89504e47 || header.getUint32(4)!==0x0d0a1a0a || header.getUint32(12)!==0x49484452)
-    throw new Error('Regional image must be a PNG');
-  return resolveDetailManifest(detail,{width:header.getUint32(16),height:header.getUint32(20)},app.vault.getResourcePath(image));
+  const size=await pngDimensions(app.vault,image,'Regional image');
+  return resolveDetailManifest(detail,size,app.vault.getResourcePath(image));
 }

@@ -2,37 +2,37 @@ import {inPixelCrop,latLngToCore,mapSourceOffset} from '../../../src/map-core.mj
 import {parseSquareLocator,pointToSquare,SQUARE_GRID,snapMapPoint,squareCenter} from '../../../src/map-square-grid.mjs';
 import {DEFAULT_MAP_IMPORTANCE} from '../../../src/map-importance.mjs';
 
-export function newPlaceDraft(guard){
+export function newPlaceDraft(guard,{lookupOnly=false}={}){
   const entry=guard?.location??null;
-  const hasV2Location=guard?.record?.version===2 && Boolean(entry?.locator);
-  return {entry,target:null,importance:entry?.importance??DEFAULT_MAP_IMPORTANCE,
-    symbol:entry?.symbol??(hasV2Location?'':'auto'),
-    label:entry?.label?.at?'separate':entry?.label===true || !hasV2Location?'pin':''};
+  const hasV2Record=guard?.record?.version===2;
+  return {entry,position:null,labelAt:null,importance:entry?.importance??DEFAULT_MAP_IMPORTANCE,
+    symbol:entry?.symbol??(hasV2Record || lookupOnly?'':'auto'),
+    label:entry?.label?.at?'separate':entry?.label===true || (!hasV2Record && !lookupOnly)?'pin':''};
 }
 
-export function placeDraftTarget(draft,mode){
-  if(mode==='label')return draft.target??draft.entry?.label?.at??(draft.entry?.label===true?draft.entry.locator:null);
-  return draft.target??draft.entry?.locator;
+export function placeDraftTarget(draft,target){
+  return target==='label'?draft.labelAt??draft.entry?.label?.at:draft.position??draft.entry?.locator;
 }
 
 const sameLocator=(a,b)=>a===b || (a?.x!==undefined && a.x===b?.x && a.y===b?.y);
 
-export function placeDraftChanges(draft,mode){
-  const {entry,target}=draft;
+export function incompletePlaceDraft(draft){
+  return (draft.label==='separate' && !placeDraftTarget(draft,'label')) ||
+    (draft.label==='pin' && draft.entry?.label?.at && !placeDraftTarget(draft,'position'));
+}
+
+export function placeDraftChanges(draft){
+  const {entry,position}=draft;
+  const geographic=placeDraftTarget(draft,'position'),labelAt=placeDraftTarget(draft,'label');
   const changes={};
-  const importanceChanged=draft.importance!==(entry?.importance??DEFAULT_MAP_IMPORTANCE);
-  if(mode==='label'){
-    if(target && !sameLocator(target,entry?.label?.at))changes.label={at:target};
-    if(importanceChanged && placeDraftTarget(draft,mode))changes.importance=draft.importance;
-    return changes;
-  }
-  if(target && !sameLocator(target,entry?.locator))changes.locator=target;
-  if(mode==='location' || (!target && !entry?.locator))return changes;
-  if(importanceChanged)changes.importance=draft.importance;
-  const symbol=typeof (target??entry?.locator)==='string'?'':draft.symbol;
-  if(symbol!==(entry?.symbol??''))changes.symbol=symbol||null;
-  if(draft.label==='pin' && entry?.label!==true)changes.label=true;
-  if(!draft.label && entry?.label)changes.label=null;
+  if(position && !sameLocator(position,entry?.locator))changes.locator=position;
+  const symbol=geographic && typeof geographic==='object'?draft.symbol||null:null;
+  if(symbol!==(entry?.symbol??null))changes.symbol=symbol;
+  if(draft.label==='separate' && labelAt && !sameLocator(labelAt,entry?.label?.at))changes.label={at:labelAt};
+  else if(draft.label==='pin' && geographic && entry?.label!==true)changes.label=true;
+  else if(!draft.label && entry?.label)changes.label=null;
+  if((geographic || (draft.label==='separate' && labelAt)) && draft.importance!==(entry?.importance??DEFAULT_MAP_IMPORTANCE))
+    changes.importance=draft.importance;
   return changes;
 }
 

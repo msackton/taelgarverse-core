@@ -206,15 +206,19 @@ A disjoint crop is an error. The website uses the same crop and grid settings.
 
 Open **Place POI or label** from a version 2 map to begin in that map’s crop, or run the Obsidian command from a note tagged `place` to select it immediately. If the saved position is outside the current view, the command pans to it when it lies on the loaded map. Use **Go to position** to return to it while editing. The placement tab lets you pan across the full source image. The drawing editor handles regional artwork, paths and borders separately.
 
-For a batch of towns, select the **Greater Dunmar** folder (including its subfolders), choose the settlement type, and enable **Hide places with a v2 location**. A valid quoted v1 world square still appears and counts as an **Approximate location**. Historical addresses that cannot be resolved and notes with only an independent label count as **No confirmed location**. The name search also matches aliases. Use **Missing label** to find places that still need a name on the map.
+For a first pass, leave **Show** on **Needs a v2 block**. Select a folder such as `Gazetteer/Greater Dunmar`, choose **settlement** under **Place type**, and pick a note from the **Place** dropdown. The types come from the `typeOf` values of notes tagged `place` in that folder and its subfolders. Search matches names and aliases. Any valid v2 block completes this pass, including a forest with only a name or a road with only endpoints. Use **All places** to return to completed notes. More specific filters let you look for missing positions, pins or names.
 
-- **POI** places an exact pin and defaults to an automatic symbol and a name. An approximate square can show its name at the square center. Symbols require an exact pin.
-- **Location only** records the position for lookups. A new record has no visible symbol or label.
-- **Label only** records where to draw the name. Use it for a forest, an inscription along a river, or a label away from a crowded town. A label can use a pixel or the center of a square. Set **Importance** to choose when the name becomes visible. If the note also has a symbol, both share that importance. A place query always uses the geographic locator.
+**Edit target** determines what your next map click places. Choose **Geographic position** to set the point or square used by lookups. Choose **Separate name position** to place lettering for a forest or to move a town’s name away from its pin. Switching targets keeps the current map view and your pending edits. The editor displays the saved and pending coordinates.
 
-Click on the map and review the draft. Use **Save & Next** (Command+Enter or Ctrl+Enter) to work through the filtered list without losing the map view. **Skip** sets a note aside for this session. **Back** returns to the previous note even if it has just dropped out of the filter. Clicking an existing symbol or label selects its note. An explicit save updates the selected note, preserving surrounding prose and open editor text. A concurrent change to its locator block requires review.
+| To place | Controls |
+| --- | --- |
+| A town pin and name | Edit the geographic position. A new POI starts with **Map pin → Auto** and **Map name → At geographic position**. Click the town. |
+| A location for lookups only | Edit the geographic position and set both **Map pin** and **Map name** to **Hidden**. Choose an exact point or an approximate square. |
+| A name for a forest | Edit the separate name position and click where the name should appear. Its geographic position can stay empty. |
 
-A place stores one body block. This example gives a town a regional marker and label.
+**Save** keeps the current note open. **Next** advances through the filtered batch. **Save & Next** does both (Command+Enter or Ctrl+Enter). **Skip** sets the note aside for this session. **Back** returns to a previously selected note even after it leaves the filtered list. Clicking an existing pin or name selects its note. If you have pending edits, choose **Save** or **Discard draft** before switching notes.
+
+A save updates the selected note’s map record and preserves unrelated edits. New coordinates use compact YAML. Existing coordinate formatting is retained until the corresponding field changes. This example gives a town a regional marker and label.
 
 ```yaml
 %%^Metadata:map:v2%%

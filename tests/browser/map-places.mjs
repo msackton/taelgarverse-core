@@ -106,8 +106,42 @@ try{
   assert.ok(overview.some(place=>place.id==='00-world'));assert.ok(!overview.some(place=>place.id==='00-competing'));
   assert.ok(overview.filter(place=>place.id.startsWith('crowded-')).length<48);
   assert.ok(overview.filter(place=>place.id.startsWith('crowded-')).length>=4);noCollisions(overview);
-  await page.evaluate(places=>window.mapViews.read.dispose.updatePlaces(places),[...places].reverse());
+  const stable=await read.evaluate((figure,places)=>{
+    const pin=figure.querySelector('.map-place-pin[data-place-id="02-gate"]');
+    const label=figure.querySelector('.map-place-name[data-place-id="01-center"]');
+    window.mapViews.read.dispose.updatePlaces(places);
+    return pin===figure.querySelector('.map-place-pin[data-place-id="02-gate"]') && label===figure.querySelector('.map-place-name[data-place-id="01-center"]');
+  },[...places].reverse());
+  assert.equal(stable,true,'equivalent updates retain both live symbol and label nodes');
   assert.deepEqual(await snapshot(read),overview,'tie breaking and coordinates survive a reversed feature array');
+
+  const singleEdit=await read.evaluate((figure,places)=>{
+    const pin=figure.querySelector('.map-place-pin[data-place-id="02-gate"]');
+    const name=figure.querySelector('.map-place-name[data-place-id="01-center"]');
+    const measure=Element.prototype.getBoundingClientRect;
+    let measured=0;
+    Element.prototype.getBoundingClientRect=function(...args){
+      if(this.closest('.map-place-measure'))measured++;
+      return measure.apply(this,args);
+    };
+    try{
+      places.find(item=>item.id==='01-center').name='The Great Marsh';
+      window.mapViews.read.dispose.updatePlaces(places);
+      return {measured,pinRetained:pin===figure.querySelector('.map-place-pin[data-place-id="02-gate"]'),
+        nameChanged:name!==figure.querySelector('.map-place-name[data-place-id="01-center"]')};
+    }finally{Element.prototype.getBoundingClientRect=measure;}
+  },places);
+  assert.deepEqual(singleEdit,{measured:1,pinRetained:true,nameChanged:true});
+  assert.equal(await center.textContent(),'The Great Marsh');
+  const pinRetained=await read.evaluate((figure,places)=>{
+    const gate=places.find(item=>item.id==='02-gate'),pin=figure.querySelector('.map-place-pin[data-place-id="02-gate"]');
+    gate.point[0]+=40;gate.labelPoint[0]+=40;
+    window.mapViews.read.dispose.updatePlaces(places);
+    return pin===figure.querySelector('.map-place-pin[data-place-id="02-gate"]');
+  },places);
+  const movedGate=await gate.boundingBox(),movedPoint=await project(960,375);
+  assert.ok(pinRetained && Math.abs(movedGate.x+movedGate.width/2-movedPoint.x)<1,'moving a place repositions the existing pin');
+  await page.evaluate(places=>window.mapViews.read.dispose.updatePlaces(places),places);
 
   const layers=map=>map.getByText('Layers',{exact:true});
   await layers(read).click();
@@ -151,9 +185,31 @@ try{
     return [canvas===figure.querySelector('.map-canvas'),toolbar===figure.querySelector('.map-tools'),center.equals(view.map.getCenter())];
   },placement('saved','New name',750,455));
   assert.deepEqual(updateCheck,[true,true,true]);await label(editor,'saved').waitFor();assert.equal(await pin(editor,'02-gate').count(),0);
+  const beforeHide=namedPin('hidden-old','Previous place',750,455);
+  await page.evaluate(place=>window.mapViews.editor.dispose.updatePlaces([place]),beforeHide);
+  await pin(editor,'hidden-old').waitFor();await label(editor,'hidden-old').waitFor();
+  const hiddenUpdate=await editor.evaluate(async figure=>{
+    const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const markerCount=()=>figure.querySelectorAll('.leaflet-pane .map-place-pin,.leaflet-pane .map-place-name').length;
+    figure.style.display='none';await tick();
+    const width=figure.querySelector('.map-canvas').clientWidth;
+    window.mapViews.editor.dispose.updatePlaces([]);
+    const whileHidden=markerCount();
+    figure.style.display='';await tick();
+    return {width,whileHidden,afterReveal:markerCount()};
+  });
+  assert.deepEqual(hiddenUpdate,{width:0,whileHidden:0,afterReveal:0},'removed places are gone before the map becomes visible');
+  await editor.evaluate(async (figure,place)=>{
+    const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    figure.style.display='none';await tick();
+    window.mapViews.editor.dispose.updatePlaces([place]);await tick();
+    figure.style.display='';
+  },namedPin('hidden-new','Revealed place',750,455));
+  await pin(editor,'hidden-new').waitFor();await label(editor,'hidden-new').click();
+  assert.deepEqual(await page.evaluate(()=>window.openedPlaces),['02-gate','02-gate','hidden-new']);
   await layers(empty).click();assert.equal(await empty.getByLabel('Points of interest').isVisible(),true);
   assert.equal(await empty.getByLabel('Place names (beta)').isVisible(),true);
-  await page.evaluate(()=>window.mapViews.editor.dispose());assert.equal(await label(editor,'saved').count(),0);
+  await page.evaluate(()=>window.mapViews.editor.dispose());assert.equal(await label(editor,'hidden-new').count(),0);
   assert.deepEqual(errors,[]);
   console.log(`Map places browser checks passed with ${overview.length} labels at overview and ${zoomed.length} at close zoom.`);
 }finally{

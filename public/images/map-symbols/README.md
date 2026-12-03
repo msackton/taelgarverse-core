@@ -1,17 +1,19 @@
-# Native Photoshop map symbols
+# Map symbols
 
-These seven PNGs are unscaled RGBA crops from the Taelgar Photoshop document's
-`/points-of-interest/locations` layer. Original burgundy color, soft edges and
-partial transparency are preserved; no recoloring, tracing or generated artwork.
-`source.json` records the source hash, exact Photoshop rectangles and PNG hashes.
-Names describe their visual shapes, not a settlement hierarchy or a map legend.
+Six symbols are unscaled RGBA crops from the Taelgar Photoshop document's
+`/points-of-interest/locations` layer. The crops preserve their original burgundy
+color, soft edges and partial transparency. The filled `triangle` is drawn in the
+extractor using the solid burgundy of the original square and dot (`#66010d`).
+The original artwork from Photoshop at that position is preserved byte for byte
+as `location-crop-4444-4304.png`. `source.json` records the source hash, crop
+rectangles, triangle recipe and PNG hashes. The symbol names describe their shapes.
 
 On an exact pin, `symbol: auto` reads the appropriate type and importance rule from the vault’s `assets/maps/poi-symbols.yaml`. An explicit `square`, `open-square`, `diagonal-square`, `crossed-square`, `dot`, `triangle` or `gate` selects that artwork in both hosts. Omitting the symbol hides the icon.
 
-Rebuild from the local source using the map-export Python dependencies:
+Rebuild from the archived source revision using the map-export Python dependencies:
 
 ```powershell
-python scripts/map-export/extract_symbols.py --source experiments/map-lab/aveil/source/taelgar-basemap.psb
+python scripts/map-export/extract_symbols.py --source /path/to/taelgar-basemap-V0.psb
 ```
 
 This writes the PNGs and provenance here plus `src/map-symbols.json`, which embeds

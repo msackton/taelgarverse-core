@@ -57,18 +57,21 @@ export class PlaceNoteIndex {
     const files=(vault.getMarkdownFiles?.()??[]).filter(file=>noteIdentity(file,metadataCache.getFileCache?.(file)));
     let current=0;
     const worker=async()=>{
-      while(this.active && current<files.length)await this.refreshNote(files[current++]);
+      while(this.active && current<files.length)await this.ensure(files[current++].path);
     };
     try{await Promise.all([this.refreshDefaults(),...Array.from({length:Math.min(files.length,12)},worker)]);}
     finally{this.initializing=false;this.notify();}
   }
   get(path){return this.notes.get(path);}
+  async ensure(path){
+    if(this.notes.has(path))return this.get(path);
+    const file=this.app.vault.getAbstractFileByPath?.(path);
+    if(file)await this.refreshNote(file);
+    return this.get(path);
+  }
   list(){return this.sorted??=[...this.notes.values()].sort(comparePlaceNotes);}
   features(context){
-    const features=this.rendered??=this.list().flatMap(note=>{
-      const feature=placeForMap(note,note.entry,this.defaults);
-      return feature?[feature]:[];
-    });
+    const features=this.rendered??=this.list().map(note=>note.feature).filter(Boolean);
     if(!context)return features;
     return features.filter(place=>{
       const metadata=this.notes.get(place.id).dates;
@@ -77,7 +80,6 @@ export class PlaceNoteIndex {
   }
   subscribe(callback){this.subscribers.add(callback);return ()=>this.subscribers.delete(callback);}
   notify(){
-    this.sorted=this.rendered=undefined;
     if(this.initializing || this.notificationPending)return;
     this.notificationPending=true;
     void Promise.resolve().then(()=>{
@@ -87,7 +89,12 @@ export class PlaceNoteIndex {
   }
   remove(path){
     this.pending.delete(path);
-    if(this.notes.delete(path))this.notify();
+    const note=this.notes.get(path);
+    if(!note)return;
+    this.notes.delete(path);
+    this.sorted=undefined;
+    if(note.feature)this.rendered=undefined;
+    this.notify();
   }
   removeFolder(path){
     for(const id of this.pending.keys())if(id.startsWith(path+'/'))this.pending.delete(id);
@@ -98,25 +105,39 @@ export class PlaceNoteIndex {
     const signature=JSON.stringify([identity.name,identity.typeOf,identity.search,identity.dates,record?.version,location.entry,error]);
     const previous=this.notes.get(identity.id);
     if(previous?.signature===signature && previous.file===identity.file)return;
-    this.notes.set(identity.id,{...identity,record,...location,error,signature});
+    if(!previous || previous.name!==identity.name)this.sorted=undefined;
+    // Sorted rows keep their identities across coordinate-only edits.
+    const note=Object.assign(previous??{},identity,location,{record,error,signature});
+    this.updateFeature(note);
+    this.notes.set(identity.id,note);
     this.notify();
   }
-  async refreshNote(file,text,cache){
+  updateFeature(note){
+    const feature=placeForMap(note,note.entry,this.defaults);
+    if(JSON.stringify(note.feature??null)===JSON.stringify(feature))return;
+    note.feature=feature;
+    this.rendered=undefined;
+  }
+  refreshNote(file,text,cache){
     if(!this.active || !file.path.toLowerCase().endsWith('.md'))return;
     const identity=noteIdentity(file,cache??this.app.metadataCache.getFileCache?.(file));
     const path=file.path;
     if(!identity){this.remove(path);return;}
-    const token={};this.pending.set(path,token);
-    try{
-      if(typeof text!=='string')text=await (this.app.vault.cachedRead?.(file)??this.app.vault.read(file));
-      if(!this.active || this.pending.get(path)!==token)return;
-      this.setRecord(identity,readMapRecord(text));
-    }catch(error){
-      if(!this.active || this.pending.get(path)!==token)return;
-      this.setRecord(identity,null,error.message);
-    }finally{
-      if(this.pending.get(path)===token)this.pending.delete(path);
-    }
+    if(typeof text!=='string' && this.pending.has(path))return this.pending.get(path);
+    // The opened note and a background worker can request the same body.
+    // An edit carrying newer text supersedes either read.
+    const task=Promise.resolve().then(async()=>{
+      try{
+        const body=typeof text==='string'?text:await (this.app.vault.cachedRead?.(file)??this.app.vault.read(file));
+        if(this.active && this.pending.get(path)===task)this.setRecord(identity,readMapRecord(body));
+      }catch(error){
+        if(this.active && this.pending.get(path)===task)this.setRecord(identity,null,error.message);
+      }finally{
+        if(this.pending.get(path)===task)this.pending.delete(path);
+      }
+    });
+    this.pending.set(path,task);
+    return task;
   }
   async refreshDefaults(){
     const token={};this.pendingDefaults=token;
@@ -127,7 +148,9 @@ export class PlaceNoteIndex {
       defaults=parsePoiSymbols(await this.app.vault.read(file));
     }catch(error){issue=error.message;}
     if(!this.active || this.pendingDefaults!==token)return;
-    this.defaults=defaults;this.defaultsIssue=issue;this.notify();
+    this.defaults=defaults;this.defaultsIssue=issue;
+    for(const note of this.notes.values())if(note.entry?.symbol==='auto')this.updateFeature(note);
+    this.notify();
   }
   dispose(){
     this.active=false;
