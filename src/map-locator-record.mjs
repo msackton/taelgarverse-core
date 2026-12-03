@@ -1,10 +1,11 @@
 import {Document,isMap,isScalar,isSeq,parseDocument,visit} from 'yaml';
-import {filterComments} from './comments.mjs';
+import {codeRanges,filterComments} from './comments.mjs';
 import {DEFAULT_MAP_IMPORTANCE,MAP_IMPORTANCE} from './map-importance.mjs';
 import {MAP_SYMBOLS} from './map-symbols.mjs';
 import {parseSquareLocator,SQUARE_GRID} from './map-square-grid.mjs';
 
 const mapMarker=/^Metadata:map(?::.*)?$/i;
+const v2Marker=/^Metadata:map:v2\b/i;
 const frontmatter=/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/m;
 const allowedFields=['locator','importance','symbol','label'];
 const locatorYAML={lineWidth:0,flowCollectionPadding:false};
@@ -89,22 +90,41 @@ function checkedV2(data,document,type) {
   });
 }
 
-function mapContext(text) {
+export const mightHaveMapRecordV2=text=>/Metadata:map:v2\b/i.test(text);
+
+export function mapNoteHeader(text){
   const header=frontmatter.exec(text);
-  if(/^\uFEFF?---[ \t]*\r?\n/.test(text) && (!header || header.index!==0))
-    throw new Error('The note has unclosed frontmatter.');
-  const type=header?.index===0?endpointType(parseDocument(header[1]).get('typeOf')):null;
-  const masked=(header?.index===0?blank(header[0])+text.slice(header[0].length):text)
+  return header?.index===0?header:null;
+}
+
+function mapContext(text,v2Only) {
+  const header=mapNoteHeader(text);
+  const masked=(header?blank(header[0])+text.slice(header[0].length):text)
     .replace(/<!--[\s\S]*?(?:-->|$)/g,blank);
   const spans=[];
-  filterComments(masked,{spans,date:'9999-12-31'});
+  try{
+    if(!header && /^\uFEFF?---[ \t]*\r?\n/.test(text))throw new Error('The note has unclosed frontmatter.');
+    filterComments(masked,{spans,date:'9999-12-31'});
+  }catch(error){
+    if(!v2Only)throw error;
+    // A structural error can prevent the comment reader from returning spans.
+    // Check whether any v2 opener outside code might be affected by the error.
+    const openings=[...masked.matchAll(/%%\^[^\S\r\n]*Metadata:map:v2\b/gi)];
+    if(openings.length){
+      const code=codeRanges(masked);
+      if(openings.some(({index})=>!code.some(([start,end])=>start<=index && index<end)))throw error;
+    }
+    return {blocks:[]};
+  }
   const blocks=spans.filter(span=>mapMarker.test(span.marker??''));
+  if(v2Only && !blocks.some(span=>v2Marker.test(span.marker)))return {blocks:[]};
   if(blocks.length>1)throw new Error('Only one map metadata block is allowed.');
+  const type=header?endpointType(parseDocument(header[1]).get('typeOf')):null;
   return {blocks,type,lint:spans.find(span=>span.marker?.toLowerCase()==='lint')};
 }
 
-function inspectMapRecord(text) {
-  const {blocks,type,lint}=mapContext(text);
+function inspectMapRecord(text,v2Only) {
+  const {blocks,type,lint}=mapContext(text,v2Only);
   if(!blocks.length)return {record:null,raw:null,type,lint};
   const [span]=blocks;
   const version=Number(/^Metadata:map:v([12])$/i.exec(span.marker)?.[1]);
@@ -135,6 +155,11 @@ function inspectMapRecord(text) {
 
 export function parseMapRecord(text) {
   return inspectMapRecord(String(text)).record;
+}
+
+export function parseMapRecordV2(text) {
+  const source=String(text);
+  return mightHaveMapRecordV2(source)?inspectMapRecord(source,true).record:null;
 }
 
 export function readMapRecord(text) {

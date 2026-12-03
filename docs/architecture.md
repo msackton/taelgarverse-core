@@ -101,6 +101,7 @@ flowchart LR
 | `obsidian/taelgarverse/maps/tracing-image.mjs` | Temporary local PNG tracing references in the editor: decode validation, Photoshop alignment, opacity, clipping and blob-URL cleanup. No vault writes or publication fields; see [tracing images](map-editor.md#trace-an-existing-photoshop-layer). |
 | `src/map-feature-path.mjs`, `src/browser/map-feature-paths.mjs`, `obsidian/taelgarverse/maps/paths.mjs`, `obsidian/taelgarverse/maps/path-persistence.mjs` | River/road note references, geometry validation, importance-based display, live editor drawing and guarded note/file persistence. `src/map-path-files.mjs` resolves local geometry inputs; working-copy/publication stages preserve validated geometry on note entries without public asset URLs. `src/maps.mjs` resolves published paths against note availability before serializing geometry; see [rivers and roads](map-editor.md#rivers-and-roads). |
 | `scripts/map-export/extract_symbols.py`, `public/images/map-symbols/`, `src/map-symbols.json`, `src/map-symbols.mjs` | Native Photoshop location-symbol extraction, source provenance, embedded PNG assets and supported symbol names. Both hosts resolve explicit and automatic POI symbols; see [symbol provenance](../public/images/map-symbols/README.md). |
+| `obsidian/taelgarverse/maps/photoshop-pois.mjs`, `scripts/map-export/refresh_pois.jsx` | World POI exchange. Obsidian resolves saved note pins into a native-coordinate JSON file. Photoshop rebuilds the generated tier artwork in the full world document. See [the author workflow](map-editor.md#refresh-world-pois-in-photoshop). |
 | `obsidian/taelgarverse/`, `scripts/build-obsidian.mjs`, `scripts/install-obsidian.mjs`, `scripts/release-obsidian.mjs` | Unified desktop plugin with Maps and opt-in Images. Features share core modules and own their Component cleanup; plugin `images.css` owns inline image placement and sizing, scoped by the Images feature. Self-contained releases go to `msackton/taelgarverse-obsidian` for BRAT; installed artifacts stay outside vault Git. See the [plugin guide](../obsidian/taelgarverse/README.md). |
 | `src/browser/image-viewer.mjs`, `src/browser/image-controls.mjs`, `src/browser/images.mjs`, `public/image-viewer.css` | Shared website/Obsidian image viewer, per-image controls and cleanup. The website entry point is bundled by `scripts/build-browser.mjs`; the Obsidian adapter owns Reading View roots and its host-provided CodeMirror Live Preview extension. See [image delivery](images.md). |
 | `scripts/prepare-obsidian-release.mjs` | Read published source provenance, report changes for agent review, prepare version/compatibility/notes files, and validate offline. No Git writes or publication; the uploader also validates the release-note version heading. |
@@ -484,6 +485,10 @@ Agents must update the relevant core docs in the same change:
   change. Link to the owning doc instead of copying its detailed rules. Remove
   superseded prose and repair inbound links. Leave the roadmap untouched unless
   changes to it are requested.
+
+For the Photoshop POI round trip, run the [disposable-document smoke test](../tests/photoshop-poi-smoke.jsx)
+from **File → Scripts → Browse** in desktop Photoshop. It checks placement and
+refresh after saving and reopening a layered PSD.
 
 For behavior changes, run the relevant tests in `tests/`; use `npm test` for shared
 rendering changes and `node scripts/cloudflare.mjs check` for the Worker package.

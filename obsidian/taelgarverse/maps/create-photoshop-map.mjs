@@ -29,6 +29,9 @@ export function openCreatePhotoshopMap(feature){
       for(const [label,select] of [['Saved visibility',row=>row.visible],['Select all supported',()=>true],['Select none',()=>false]]){
         const b=doc.createElement('button');b.type='button';b.textContent=label;b.addEventListener('click',()=>{for(const row of this.layers)row.input.checked=row.supported && select(row);});actions.append(b);
       }
+      this.excludePois=doc.createElement('button');this.excludePois.type='button';this.excludePois.textContent='Exclude Obsidian POIs';
+      this.excludePois.hidden=true;actions.append(this.excludePois);
+      this.excludePois.addEventListener('click',()=>{for(const row of this.layers)if(row.generatedPoi)row.input.checked=false;});
       this.layerList=add('div','');this.layerList.className='map-photoshop-layers';
       add('p','Select drawable layers individually. Unsupported compositing is explained below each disabled layer. The exporter keeps native canvas coordinates.');
       this.cropMode=field('Export area','select');
@@ -54,6 +57,7 @@ export function openCreatePhotoshopMap(feature){
     invalidate(){
       if(this.busy)return;
       this.inventory=null;this.layers=[];this.layerList?.replaceChildren();
+      if(this.excludePois)this.excludePois.hidden=true;
       if(this.create)this.create.disabled=true;
       if(this.canvas)this.canvas.textContent='Source changed. Load its layers before exporting.';
     }
@@ -75,10 +79,12 @@ export function openCreatePhotoshopMap(feature){
         this.inventory=inventory;this.canvas.textContent=`${inventory.width} × ${inventory.height} pixels · ${inventory.layers.length} drawable layers`;
         const doc=this.contentEl.ownerDocument;
         this.layers=inventory.layers.map(row=>{
-          const label=doc.createElement('label'),input=doc.createElement('input'),name=doc.createElement('span');input.type='checkbox';input.checked=row.supported && row.visible;input.disabled=!row.supported;name.textContent=row.path;label.append(input,name);
+          const generatedPoi=row.path.startsWith('/Taelgar POIs (Obsidian)/');
+          const label=doc.createElement('label'),input=doc.createElement('input'),name=doc.createElement('span');input.type='checkbox';input.checked=row.supported && row.visible && !generatedPoi;input.disabled=!row.supported;name.textContent=row.path;label.append(input,name);
           if(!row.supported){const reason=doc.createElement('small');reason.textContent=row.reason || 'Unsupported compositing.';label.append(reason);}
-          this.layerList.append(label);return {...row,input};
+          this.layerList.append(label);return {...row,input,generatedPoi};
         });
+        this.excludePois.hidden=!this.layers.some(row=>row.generatedPoi);
         let sourceName=this.source.value.trim();
         if(isDropbox){try{sourceName=decodeURIComponent(new URL(sourceName).pathname);}catch{sourceName='New map';}}
         const stem=sourceName.split(/[\\/]/).pop().replace(/\.ps[db]$/i,'').replace(/[:*?"<>|#\x00-\x1f\x7f]/g,'-').replace(/^\.+|[. ]+$/g,'').trim() || 'New map';

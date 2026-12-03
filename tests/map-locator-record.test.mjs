@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {captureMapRecord,parseMapRecord,readMapRecord,patchWorldLocation,selectWorldLocation} from '../src/map-locator-record.mjs';
+import {captureMapRecord,parseMapRecord,parseMapRecordV2,readMapRecord,patchWorldLocation,selectWorldLocation} from '../src/map-locator-record.mjs';
 import {routeConnections} from '../src/place-routes.mjs';
 
 const fixtures=JSON.parse(readFileSync(new URL('./fixtures/map-locator-records.json',import.meta.url),'utf8'));
@@ -32,6 +32,18 @@ test('fast reads skip notes without map markers while strict operations still ch
   assert.throws(()=>parseMapRecord(text),/unclosed frontmatter/);
   assert.throws(()=>captureMapRecord(text),/unclosed frontmatter/);
   assert.throws(()=>patchWorldLocation(text,guard,{locator:{x:8,y:12}}),/unclosed frontmatter/);
+});
+
+test('strict v2 reads keep masked openings and skip malformed legacy-only records',()=>{
+  const v2='%%^<!-- placed here -->Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 8, y: 12}, symbol: dot}]\n%%^End%%';
+  assert.deepEqual(parseMapRecordV2(v2),parseMapRecord(v2));
+  assert.throws(()=>parseMapRecordV2(v2.replace('x: 8','x: 14400')), /finite on-map/);
+  assert.throws(()=>parseMapRecordV2(v2.replace('%%^End%%','')), /unterminated/);
+  const example='\n```markdown\n'+v2+'\n```';
+  const legacy='%%^Metadata:map:v1%%\nlocations: [{map: world, locator: [broken';
+  assert.equal(parseMapRecordV2(legacy+'\n%%^End%%'+example),null);
+  assert.equal(parseMapRecordV2(legacy+example),null);
+  assert.throws(()=>parseMapRecordV2(legacy+'\n'+v2), /nested structured block/);
 });
 
 test('new world metadata goes before Lint and leaves the note and line endings intact',()=>{

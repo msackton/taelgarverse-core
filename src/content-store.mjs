@@ -14,13 +14,15 @@ function normalizeYaml(value) {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k,v]) => [k, normalizeYaml(v)]));
   return value;
 }
+export function parseNoteProperties(yaml) {
+  const parsed = parse(yaml, {version: '1.1', merge: true, uniqueKeys: false, maxAliasCount: 100});
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? normalizeYaml(parsed) : {};
+}
 export function parseNote(source) {
   source = source.replace(/\r\n?/g, '\n');
   const match = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(source);
   if (!match) return {metadata: {}, body: source, source};
-  const parsed = parse(match[1], {version: '1.1', merge: true, uniqueKeys: false, maxAliasCount: 100});
-  const metadata = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? normalizeYaml(parsed) : {};
-  return {metadata, body: source.slice(match[0].length), source};
+  return {metadata: parseNoteProperties(match[1]), body: source.slice(match[0].length), source};
 }
 
 // Generated callout fallback text is not authored article content.

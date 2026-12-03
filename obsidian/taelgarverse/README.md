@@ -382,6 +382,8 @@ separate detail workflow. See [creating a map](../../docs/map-editor.md#create-a
 
 On a version 2 map, **Place POI or label** opens the dedicated placement tab. You can also run the command from an existing place note. Filter a folder by type and placement status, click to place, then **Save & Next**. The note’s `Metadata:map:v2` block holds its native pin or square, optional symbol and optional name anchor. See [the placement workflow](../../docs/map-editor.md#place-poi-or-label).
 
+**Export world POIs for Photoshop** downloads the saved world pins from every importance tier. Run the companion script in Photoshop to refresh its six artwork layers. See [Refresh world POIs in Photoshop](../../docs/map-editor.md#refresh-world-pois-in-photoshop).
+
 Choose **Open map editor** for regional art, paths and borders.
 
 Use **Draw or edit river / road** to choose a vault note and author a persistent

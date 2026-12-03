@@ -19,6 +19,11 @@ const compiled=await build({absWorkingDir:ROOT,stdin:{contents:"export {default}
 
 function host(){
   let maps=0,removed=0,disconnected=0;
+  const notices=[],persistentNotices=new Set();
+  class Notice {
+    constructor(message,timeout){notices.push(message);if(timeout===0)persistentNotices.add(this);}
+    hide(){persistentNotices.delete(this);}
+  }
   class Element {
     constructor(doc){this.ownerDocument=doc;this.children=[];this.dataset={};this.style={setProperty(){}};this.classList={add(){},toggle(){}};this.listeners={};this.clientWidth=400;this.clientHeight=300;}
     append(...items){this.children.push(...items);}
@@ -58,16 +63,16 @@ function host(){
     map(){maps++;return {invalidateSize(){},setMinZoom(){},setView(){},fitBounds(){},on(){},off(){},remove(){removed++;},doubleClickZoom:handler(),dragging:handler(),touchZoom:handler(),boxZoom:handler()};},
     imageOverlay(){return {on(){return this;},addTo(){return this;}};},layerGroup(){return {addTo(){return this;},clearLayers(){},remove(){this.clearLayers();}};}};
   const cm=codeMirrorHost();
-  const module={exports:{}},context={__mapTools:[],__mapToolsDisposed:0,module,exports:module.exports,Buffer,TextDecoder,TextEncoder,structuredClone,crypto:globalThis.crypto,console,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},
+  const module={exports:{}},context={__mapTools:[],__mapToolsDisposed:0,module,exports:module.exports,activeDocument:doc,Buffer,TextDecoder,TextEncoder,structuredClone,crypto:globalThis.crypto,console,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},
     ResizeObserver:class{observe(){}disconnect(){disconnected++;}},
-    require:name=>name==='obsidian'?{Plugin,Component,ItemView:class{},PluginSettingTab:class{},Setting:class{},Notice:class{},MarkdownRenderChild,TFile}:name==='leaflet'?L:
+    require:name=>name==='obsidian'?{Plugin,Component,ItemView:class{},PluginSettingTab:class{},Setting:class{},Notice,MarkdownRenderChild,TFile}:name==='leaflet'?L:
       name==='@codemirror/view'?cm.view:name==='@codemirror/state'?cm.state:name==='@codemirror/language'?{}:require(name)};
   vm.runInNewContext(compiled.outputFiles[0].text,context);
   const file=new TFile('assets/local map.png');let reads=0,fail=false,resolve;
   const app={workspace:{on(){return {};},onLayoutReady(fn){fn();},iterateAllLeaves(){}},
     metadataCache:{getFirstLinkpathDest:(image,source)=>{assert.equal(image,'local map.png');assert.equal(source,'Places/Map.md');return file;}},
     vault:{readBinary:async()=>{reads++;if(fail)throw new Error('read failed');if(resolve)return await new Promise(r=>{resolve=r;});return Uint8Array.from([1,2,3,4]).buffer;},getResourcePath:()=> 'app://local/assets/local%20map.png'}};
-  return {...module.exports,TFile,doc,app,file,get toolMounts(){return context.__mapTools;},get toolsDisposed(){return context.__mapToolsDisposed;},get reads(){return reads;},set fail(value){fail=value;},
+  return {...module.exports,TFile,doc,app,file,notices,persistentNotices,get toolMounts(){return context.__mapTools;},get toolsDisposed(){return context.__mapToolsDisposed;},get reads(){return reads;},set fail(value){fail=value;},
     defer(){resolve=true;},release(){resolve(Uint8Array.from([1,2,3,4]).buffer);},get counts(){return {maps,removed,disconnected};}};
 }
 const source='image: [[local map.png]]\nbounds: [[0,0],[100,200]]\nunit: miles\nscale: 0.5\n';
@@ -131,6 +136,137 @@ test('Taelgarverse keeps Images opt-in within the existing plugin and preserves 
     assert.equal(plugin.settings.sessionReviewEnabled,true);assert.equal(Object.hasOwn(plugin.settings,'photoshopExporter'),false);
     assert.deepEqual([...plugin.processors.keys()],['taelgar-map','taelgar-index','taelgar-date-review','taelgar-events','taelgar-interactions','taelgar-relationship','taelgar-roster','taelgar-session']);plugin.unload();
   }
+});
+
+test('Photoshop POI export downloads a complete fresh snapshot from a disposable vault',async t=>{
+  const directory=await fs.mkdtemp(path.join(ROOT,'.cache','obsidian-world-pois-'));
+  t.after(()=>fs.rm(directory,{recursive:true,force:true}));
+  await fs.mkdir(path.join(directory,'Places'));
+  await fs.mkdir(path.join(directory,'assets/maps'),{recursive:true});
+  const defaultsPath='assets/maps/poi-symbols.yaml';
+  const rules=`default: {world: square, continent: square, regional: square, realm: triangle, local: dot, detail: diagonal-square}
+byType:
+  settlement: {continent: crossed-square, regional: open-square}
+`;
+  const note=(fields,{map='world',tags='[place]',type='settlement',version=2}={})=>`---
+tags: ${tags}
+typeOf: ${type}
+created: 9999
+---
+%%^Metadata:map:v${version}%%
+locations:
+  - map: ${map}
+${fields.map(field=>'    '+field).join('\n')}
+%%^End%%
+`;
+  const write=(file,source)=>fs.writeFile(path.join(directory,file),source);
+  const point='locator: {x: 7123, y: 10321}';
+  const world=['locator: {x: 0, y: 14399.75}','importance: world','symbol: open-square','label: {at: {x: 999, y: 333}}'];
+  const worldNote=fields=>'\uFEFF'+note(fields).replace('\n---\n%%^Metadata','\n...\n%%^<!-- Author note -->Metadata').replaceAll('\n','\r\n');
+  await Promise.all([
+    write(defaultsPath,rules),
+    write('Places/a World.md',worldNote(world)),
+    write('Places/b Continent.md',note([point,'importance: continent','symbol: auto'])),
+    write('Places/c Regional.md',note([point,'importance: regional','symbol: gate'])),
+    write('Places/d Realm.md',note([point,'importance: realm','symbol: auto'])),
+    write('Places/e Local.md',note([point,'symbol: auto'])),
+    write('Places/f Détail.md',note([point,'importance: detail','symbol: auto'],{type:'ruin'})),
+    write('Places/Approximate.md',note(['locator: "192.144"','label: true'])),
+    write('Places/Hidden.md',note([point])),
+    write('Places/Label only.md',note(['label: {at: {x: 5900, y: 2000}}'])),
+    write('Places/Label at exact locator.md',note([point,'label: true'])),
+    write('Places/Other map.md',note([point,'symbol: triangle'],{map:'region'})),
+    write('Places/Untagged.md',note([point,'symbol: square'],{tags:'[person]'})),
+    write('Places/Legacy.md',note([point,'symbol: square'],{version:1})),
+    write('Places/Malformed legacy.md',note(['locator: {broken'],{version:1})),
+    write('Places/Example.md',`---\ntags: [place]\n---\n\`\`\`markdown\n${note([point,'symbol: square'])}\`\`\`\n`),
+  ]);
+
+  const h=host(),plugin=new h.default();plugin.app=h.app;
+  const blobs=new Map();
+  const downloads=[];
+  h.doc.defaultView={Blob,URL:{
+    createObjectURL(blob){const url=`blob:${blobs.size}`;blobs.set(url,blob);return url;},
+    revokeObjectURL(url){blobs.delete(url);},
+  },setTimeout:fn=>fn()};
+  h.doc.body={append(link){link.click=()=>downloads.push({filename:link.download,blob:blobs.get(link.href)});}};
+  // Refresh the file listing the same way Obsidian does after saved changes.
+  let filePaths=[];
+  const refreshFiles=async()=>{
+    filePaths=(await fs.readdir(path.join(directory,'Places'))).map(file=>`Places/${file}`).reverse();
+  };
+  await refreshFiles();
+  h.app.vault.getMarkdownFiles=()=>filePaths.map(file=>new h.TFile(file));
+  let haveDefaults=true;
+  h.app.vault.getAbstractFileByPath=file=>file===defaultsPath && haveDefaults?new h.TFile(file):null;
+  h.app.vault.read=file=>{
+    assert.equal(h.persistentNotices.size,1,'a notice remains visible while the vault is scanned');
+    return fs.readFile(path.join(directory,file.path),'utf8');
+  };
+  h.app.metadataCache.getFileCache=()=>assert.fail('Export must read saved metadata');
+  await plugin.onload();t.after(()=>plugin.unload());
+  const command=plugin.commands.find(item=>item.id==='export-world-pois-for-photoshop');
+  assert.equal(command.name,'Export world POIs for Photoshop');
+  const runExport=async()=>{
+    const previous=downloads.length;
+    await command.callback();
+    assert.equal(h.persistentNotices.size,0,'the scan notice is dismissed');
+    assert.equal(downloads.length,previous+1,h.notices.at(-1));
+    const {filename,blob}=downloads.at(-1);
+    assert.equal(filename,'taelgar-world-pois.json');
+    assert.equal(blob.type,'application/json');
+    return JSON.parse(await blob.text());
+  };
+  const first=await runExport();
+  assert.deepEqual(first,{
+    version:1,map:'world',coordinateSpace:'photoshop-canvas-pixels',canvas:{width:14400,height:14400},
+    pins:[
+      {id:'Places/a World.md',x:0,y:14399.75,symbol:'open-square',importance:'world'},
+      {id:'Places/b Continent.md',x:7123,y:10321,symbol:'crossed-square',importance:'continent'},
+      {id:'Places/c Regional.md',x:7123,y:10321,symbol:'gate',importance:'regional'},
+      {id:'Places/d Realm.md',x:7123,y:10321,symbol:'triangle',importance:'realm'},
+      {id:'Places/e Local.md',x:7123,y:10321,symbol:'dot',importance:'local'},
+      {id:'Places/f Détail.md',x:7123,y:10321,symbol:'diagonal-square',importance:'detail'},
+    ],
+  });
+  assert.match(h.notices.at(-1),/Exported 6 world pins/);
+  assert.deepEqual(await runExport(),first);
+
+  await Promise.all([
+    write('Places/a World.md',worldNote(world.toSpliced(0,1,'locator: {x: 7732.5, y: 27}'))),
+    fs.unlink(path.join(directory,'Places/b Continent.md')),
+    write('Places/d Realm.md',note([point,'importance: realm'])),
+    write(defaultsPath,rules.replace('local: dot','local: gate')),
+  ]);
+  await refreshFiles();
+  const second=await runExport();
+  assert.deepEqual(second.pins,[
+    {...first.pins[0],x:7732.5,y:27},first.pins[2],{...first.pins[4],symbol:'gate'},first.pins[5],
+  ]);
+
+  haveDefaults=false;
+  await command.callback();
+  assert.match(h.notices.at(-1),/poi-symbols\.yaml.*missing/i);
+  haveDefaults=true;
+  await write(defaultsPath,'default: {local: square}');
+  await command.callback();
+  assert.match(h.notices.at(-1),/poi-symbols\.yaml.*missing an importance tier/i);
+  await write('Places/a World.md',note(['locator: {x: 14400, y: 1}','symbol: dot']));
+  await command.callback();
+  assert.match(h.notices.at(-1),/a World\.md.*finite on-map/i);
+  await write('Places/a World.md',note(world).replace('created: 9999\n---','created: 9999'));
+  await command.callback();
+  assert.match(h.notices.at(-1),/a World\.md.*frontmatter/i);
+  await fs.unlink(path.join(directory,'Places/a World.md'));
+  await command.callback();
+  assert.match(h.notices.at(-1),/a World\.md.*ENOENT/i);
+  assert.equal(h.persistentNotices.size,0,'failures also dismiss the scan notice');
+  assert.equal(downloads.length,3);
+
+  filePaths=['Places/c Regional.md'];
+  assert.deepEqual((await runExport()).pins,[first.pins[2]],'explicit pins do not need defaults');
+  filePaths=[];
+  assert.deepEqual((await runExport()).pins,[],'an empty snapshot clears prior marks');
 });
 
 test('Obsidian reads calibration from the note block, applies edits without rebuilding, and checks the image fingerprint',async()=>{

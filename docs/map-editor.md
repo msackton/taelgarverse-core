@@ -84,8 +84,9 @@ recommended when the exporter dependencies are installed in a virtual environmen
 Choose **Local Photoshop file** and paste its absolute PSD/PSB path, or choose
 **Dropbox shared link** and paste a public file link. Pasting an HTTPS URL also
 switches to Dropbox mode automatically. Click **Load Photoshop layers**.
-Review individual layer checkboxes (supported saved-visible layers are selected
-initially), choose an **Export area** and a white or transparent background, and
+Review individual layer checkboxes. The dialog initially selects supported,
+saved-visible layers and leaves the Obsidian POI group unchecked.
+Choose an **Export area** and a white or transparent background, and
 review the new PNG, manifest, and note paths.
 **Export, create map and open editor** exports the selected layers, copies the
 PNG into the vault, creates the manifest/note, and opens the map editor.
@@ -242,6 +243,13 @@ The **Points of interest** and **Place names (beta)** layers can be toggled sepa
 The same stylesheet sets label size by the place’s authored importance, from 19 CSS pixels for world names down to 14 for detail names in one-pixel steps. The size stays constant while zooming. A pale outline behind the lettering keeps dark terrain lines from showing through the edges of the letters.
 
 The basemap still contains any lettering or symbols baked into its Photoshop export. When a group of names or pins is ready in the vault, hide the matching artwork for that export. Keep the other Photoshop layers until the corresponding notes are ready.
+
+## Refresh world POIs in Photoshop
+
+1. Save the places you want to draw in Obsidian. In the command palette, run **Taelgarverse: Export world POIs for Photoshop** and save `taelgar-world-pois.json`. The export collects every exact world position with **Map pin** set to **Auto** or a named symbol, across all six importance tiers and all dates. Zoom, the open map’s crop, and the position of any separate name have no effect. A hidden pin, an approximate square, or a name by itself contributes no mark.
+2. In desktop Photoshop, open the full **14,400 × 14,400 px RGB** Taelgar world PSD or PSB at its original scale and registration. Coordinates start at the original canvas’s top-left corner, with X to the right and Y down. Cropped, shifted or resampled documents use a different frame. Choose **File → Scripts → Browse**, run [refresh_pois.jsx](../scripts/map-export/refresh_pois.jsx) from its location in the core checkout, then select the JSON. The script uses the [original symbol PNGs](../public/images/map-symbols/README.md) at their native pixel size and centers each on its authored point, rounding the artwork’s top-left corner to the nearest pixel.
+3. Inspect **Taelgar POIs (Obsidian)** and save the Photoshop document when ready. The group contains one raster layer per tier, from **World** through **Detail**. Keep its name, top-level location and six generated layers together. Put hand-drawn additions on separate layers outside the group. After moving, hiding or deleting a pin in Obsidian, export again and run the script with the new JSON. An empty export clears the generated marks.
+4. When exporting terrain for Obsidian, hide the group in Photoshop or leave its tiers unchecked in **Create map from Photoshop file**. If you used **Saved visibility** or **Select all supported**, click **Exclude Obsidian POIs** before exporting. The core command-line basemap recipe also omits the six tiers. Control any legacy artwork, such as `points-of-interest/locations`, separately.
 
 ## Trace an existing Photoshop layer
 

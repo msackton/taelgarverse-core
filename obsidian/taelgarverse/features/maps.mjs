@@ -13,6 +13,7 @@ import {PlaceNoteIndex} from '../maps/place-note-index.mjs';
 import {mapPlaceIdentity} from '../../../src/map-place.mjs';
 import {watchReadingPlaces} from '../maps/place-visibility.mjs';
 import {mountNotePaths} from '../maps/paths.mjs';
+import {collectWorldPois,downloadWorldPois,WORLD_POI_FILENAME} from '../maps/photoshop-pois.mjs';
 
 // Rendering never writes notes. The separate placement view owns explicit Saves.
 export async function obsidianMapConfig(app,source,sourcePath,hashes) {
@@ -93,6 +94,7 @@ export class MapsFeature extends Component {
     this.placementState=this.plugin.settings?.placePlacement??{};
     this.plugin.addCommand({id:'create-map-from-image',name:'Create map from image',callback:()=>{if(this.active)openCreateMap(this);}});
     this.plugin.addCommand({id:'create-map-from-photoshop',name:'Create map from Photoshop file',callback:()=>{if(this.active)openCreatePhotoshopMap(this);}});
+    this.plugin.addCommand({id:'export-world-pois-for-photoshop',name:'Export world POIs for Photoshop',callback:()=>this.exportPhotoshopPois()});
     this.plugin.registerView(MAP_EDITOR_VIEW,leaf=>new MapEditorView(leaf,this));
     this.plugin.registerView(PLACE_PLACEMENT_VIEW,leaf=>new PlacePlacementView(leaf,this));
     this.plugin.addCommand({id:'place-poi-or-label',name:'Place POI or label',callback:()=>{
@@ -109,6 +111,21 @@ export class MapsFeature extends Component {
     });
   }
   async edit(path,selection){try{await openMapEditor(this,path,selection);}catch(error){new Notice('Map editor: '+error.message);}}
+  async exportPhotoshopPois(){
+    if(!this.active || this.exportingPois)return;
+    this.exportingPois=true;
+    let progress;
+    try{
+      const doc=globalThis.activeDocument??document;
+      progress=new Notice('Scanning saved notes for world POIs…',0);
+      const data=await collectWorldPois(this.app.vault);
+      if(!this.active)return;
+      downloadWorldPois(doc,data);
+      new Notice(`Exported ${data.pins.length} world pins to ${WORLD_POI_FILENAME}.`);
+    }catch(error){
+      if(this.active)new Notice('World POI export failed: '+error.message,10000);
+    }finally{progress?.hide();this.exportingPois=false;}
+  }
   async place({active,...options}={}){
     try{
       if(active?.path?.toLowerCase().endsWith('.md') && mapPlaceIdentity(active.path,this.app.metadataCache.getFileCache(active)?.frontmatter))
