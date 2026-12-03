@@ -151,6 +151,20 @@ try{
   await read.getByLabel('Place names (beta)').check();await layers(read).click();
   assert.equal(await label(read,'03-east').getAttribute('href'),'https://taelgar.org/page/east','catalogue links retain their public origin');
 
+  const panLayout=await read.evaluate(async figure=>{
+    const {map}=window.mapViews.read,center=map.getCenter(),zoom=map.getZoom();
+    const tick=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    map.setView([625,920],1,{animate:false});await tick();
+    const name=()=>figure.querySelector('.map-place-name[data-place-id="02-gate"]');
+    const offset=()=>[name()?.style.left,name()?.style.top];
+    const before=offset(),point=map.latLngToContainerPoint([625,920]);
+    map.panBy([point.x-map.getSize().x+24,0],{animate:false});await tick();
+    const after=offset(),text=name()?.getBoundingClientRect(),edge=figure.querySelector('.map-canvas').getBoundingClientRect().right;
+    map.setView(center,zoom,{animate:false});await tick();
+    return {before,after,clipped:text && text.left<edge && text.right>edge};
+  });
+  assert.deepEqual(panLayout.after,panLayout.before);assert.equal(panLayout.clipped,true);
+
   await page.evaluate(()=>window.mapViews.read.map.setView([507,760],2,{animate:false}));
   await label(read,'00-world').waitFor();
   const zoomed=await snapshot(read);noCollisions(zoomed);
@@ -208,6 +222,24 @@ try{
   await pin(editor,'hidden-new').waitFor();await label(editor,'hidden-new').click();
   assert.deepEqual(await page.evaluate(()=>window.openedPlaces),['02-gate','02-gate','hidden-new']);
   await layers(empty).click();assert.equal(await empty.getByLabel('Points of interest').isVisible(),true);
+  const levels=await empty.evaluate(async figure=>{
+    const {map,dispose}=window.mapViews.empty;
+    const tiers=['world','continent','regional','realm','local','detail'];
+    const point=[5207+800,5533+500];
+    dispose.updatePlaces(tiers.map((importance,i)=>({id:importance,name:importance,importance,symbol:'square',
+      point:[point[0]+i*8,point[1]],...(i===0?{labelPoint:[point[0],point[1]+100],labelAngle:-25}:{})})));
+    map.setMinZoom(-5);
+    const states=[];
+    for(const zoom of [-4,-2,-1,-.25,.5,2]){
+      map.setView([450,800],zoom,{animate:false});
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const name=figure.querySelector('.leaflet-pane .map-place-name');
+      states.push([figure.querySelectorAll('.map-place-pin').length,name?.style.transform??null]);
+    }
+    dispose.updatePlaces([]);
+    return states;
+  });
+  assert.deepEqual(levels,[[1,null],...[2,3,4,5,6].map(n=>[n,'rotate(-25deg)'])]);
   assert.equal(await empty.getByLabel('Place names (beta)').isVisible(),true);
   await page.evaluate(()=>window.mapViews.editor.dispose());assert.equal(await label(editor,'hidden-new').count(),0);
   const raster=await page.evaluate(()=>window.checkLocalImageTiles());

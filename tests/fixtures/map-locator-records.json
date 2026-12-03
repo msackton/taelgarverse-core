@@ -1,5 +1,29 @@
 [
   {
+    "name": "realm label angle preserves geographic lookup",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, importance: realm, locator: {x: 123, y: 456}, label: {at: '002.002', angle: -25.5}}]\n%%^End%%",
+    "version": 2,
+    "worldLocator": {"x": 123, "y": 456},
+    "climatePoint": [123, 456],
+    "lint": "valid"
+  },
+  {
+    "name": "continent label with no geographic position",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, importance: continent, label: {at: {x: 130, y: 150}, angle: 90}}]\n%%^End%%",
+    "version": 2,
+    "lint": "valid"
+  },
+  {
+    "name": "a label rejects an upside-down angle",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, label: {at: '002.002', angle: 100}}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "a label rejects a quoted angle",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, label: {at: '002.002', angle: '-25'}}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
     "name": "exact world point and separate map and label",
     "source": "---\ntypeOf: settlement\nmapLocation: {x: 10, y: 20}\n---\n\n%%^Metadata:map:v2%%\nlocations:\n  - {map: regional, locator: {x: 20, y: 40}}\n  - map: world\n    locator: {x: 123.125, y: 456.875}\n    importance: regional\n    symbol: auto\n    label: {at: {x: 132, y: 465}}\n%%^End%%\n",
     "version": 2,

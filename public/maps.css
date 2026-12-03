@@ -67,7 +67,9 @@
   text-shadow:0 0 4px #fff6e6;
 }
 .map-canvas .map-place-name[data-importance=world] { font-size:19px; }
+.map-canvas .map-place-name[data-importance=continent] { font-size:18px; }
 .map-canvas .map-place-name[data-importance=regional] { font-size:17px; }
+.map-canvas .map-place-name[data-importance=realm] { font-size:16px; }
 .map-canvas .map-place-name[data-importance=detail] { font-size:14px; }
 .map-canvas :is(a,button):is(.map-place-pin,.map-place-name) { pointer-events:auto; cursor:pointer; }
 .map-canvas :is(a,button).map-place-name:hover { color:#251b13; text-decoration:underline; }

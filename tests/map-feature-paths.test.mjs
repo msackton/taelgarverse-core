@@ -52,9 +52,9 @@ test('saved paths align through offsets, clip without joining endpoints and reus
   const config={bounds:[[0,0],[800,1000]],crop:{x:100,y:100,width:200,height:200},sourceOffset:[5000,7000],mapPaths:MAP_IMPORTANCE.map(t=>({...value(),id:t.value,name:'River <unsafe>',importance:t.value}))};
   const api=addMapFeaturePaths(L,map,canvas,config,id=>{opened=id;});
   const svg=overlays[0].svg,groups=[...svg.querySelectorAll('g')],lines=[...svg.querySelectorAll('polyline')];
-  assert.equal(lines.length,4);assert.equal(lines[0].getAttribute('points').split(' ').length,3,'no closed segment added');
+  assert.equal(lines.length,6);assert.equal(lines[0].getAttribute('points').split(' ').length,3,'no closed segment added');
   assert.equal(lines[0].getAttribute('fill'),'none');assert.match(svg.style.clipPath,/inset/);assert.equal(svg.querySelectorAll('unsafe').length,0);
-  assert.deepEqual(groups.map(g=>g.style.display),['','none','none','none']);
+  assert.deepEqual(groups.map(g=>g.style.display),['','none','none','none','none','none']);
   for(const [index,tier] of MAP_IMPORTANCE.slice(1).entries()){
     scale=18/tier.referencePixels;events.zoomend();assert.equal(groups[index+1].style.display,'');
   }

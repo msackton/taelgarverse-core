@@ -410,6 +410,22 @@ test('clicking an existing feature selects its note and label-only editing prese
   assert.deepEqual(h.entry(h.paths.dock),{map:'world',locator:{x:5230,y:7170},symbol:'gate',label:{at:'180.131/02'},importance:'regional'});
 });
 
+test('a separate name angle previews, discards and saves independently of its geographic point',async()=>{
+  const h=fixture(),view=await h.launch({path:h.paths.dock}),[map]=h.renders;
+  const original=h.entry(h.paths.dock);
+  change(h,view,'Edit target','label');change(h,view,'Name angle','-25','input');
+  assert.equal(view.contentEl.querySelector('output').textContent,'-25°');
+  assert.deepEqual(h.entry(h.paths.dock),original);
+  button(view,'Discard draft').click();assert.equal(field(view,'Name angle').value,'0');
+  change(h,view,'Name angle','32','input');button(view,'Save').click();await settle();
+  assert.deepEqual(h.entry(h.paths.dock),{...original,label:{...original.label,angle:32}});
+  map.pick(220,160);button(view,'Save').click();await settle();
+  assert.deepEqual(h.entry(h.paths.dock).label,{at:{x:5220,y:7160},angle:32});
+  change(h,view,'Name angle','0','input');button(view,'Save').click();await settle();
+  assert.deepEqual(h.entry(h.paths.dock).label,{at:{x:5220,y:7160}});
+  assert.deepEqual(h.entry(h.paths.dock).locator,original.locator);
+});
+
 test('a standalone label saves its chosen importance and can change tiers without moving',async()=>{
   const h=fixture(),view=await h.launch({path:h.paths.arch}),[map]=h.renders;
   change(h,view,'Edit target','label');
@@ -508,7 +524,7 @@ test('open editors preserve unsaved prose and closed notes reject a concurrent m
 test('marker and path importance retains the established visibility thresholds, and all symbols have artwork',()=>{
   assert.equal(importanceVisible('world',.001),true);
   for(const [index,tier] of MAP_IMPORTANCE.slice(1).entries()){
-    const scale=18/[40,40/Math.sqrt(7),40/7][index];
+    const scale=18/[120,40,40/7**.25,40/Math.sqrt(7),40/7][index];
     assert.equal(importanceVisible(tier.value,scale-.0001),false);
     assert.equal(importanceVisible(tier.value,scale),true);
     assert.equal(importanceVisible(tier.value,64),true);

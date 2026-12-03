@@ -23,3 +23,12 @@ test('pin names try another nearby position when their preferred position is occ
   const placed=layoutPlaceLabels(labels,pins,bounds);
   assert.deepEqual(placed.map(({id,left,top})=>[id,left,top]),[['square',-30,-10],['pin',-76,-10]]);
 });
+
+test('a sloping name keeps its center and reserves its rotated footprint up to the crop edge',()=>{
+  const river={...centered('river',150,70),angle:-45};
+  const [placed,...others]=layoutPlaceLabels([river,centered('nearby',150,98)],[],bounds);
+  assert.deepEqual([placed.left,placed.top],[-30,-10]);
+  assert.ok(placed.maxY>99);
+  assert.equal(others.length,0);
+  assert.equal(layoutPlaceLabels([{...river,anchor:{x:150,y:12}}],[],bounds).length,0);
+});

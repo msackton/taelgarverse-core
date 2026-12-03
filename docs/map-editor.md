@@ -231,13 +231,15 @@ locations:
 %%^End%%
 ```
 
-Use a quoted square such as `"192.144"` for an approximate position. Both global and atlas addresses accept a finer `/rc` suffix. Use `label: {at: "192.144"}` for an independent label. Omit `symbol` or `label` to hide that component. `importance` defaults to `local`. World places appear at overview, then regional, local and detail places appear at progressively closer zooms.
+Use a quoted square such as `"192.144"` for an approximate position. Both global and atlas addresses accept a finer `/rc` suffix. Use `label: {at: "192.144", angle: -25}` for an independent sloping name. In **Separate name position**, drag **Name angle** to preview it in place before saving. Positive degrees tilt clockwise, negative degrees tilt counterclockwise, and zero gives a horizontal name. Omit `symbol` or `label` to hide that component.
 
-Obsidian and the website read automatic symbols from `assets/maps/poi-symbols.yaml`. Settlement symbols default to squares at world and regional importance and dots at local and detail importance. Other POIs default to triangles. A named symbol such as `gate` overrides the default. The authored importance determines the shape throughout zooming.
+Importance runs from **World → Continent → Regional → Realm → Local → Detail** and defaults to **Local**. The world overview shows only world pins. World names and continent features first appear at continent scale. Each closer zoom admits its own tier and keeps higher-priority features eligible. The lettering keeps its position relative to the terrain when you pan. At the window edge, part of a name can scroll out of view.
+
+Obsidian and the website read automatic symbols from `assets/maps/poi-symbols.yaml`. Settlement symbols default to squares from world through regional importance and dots from realm through detail. Other POIs default to triangles. Existing four-tier files supply their world rule for continent and their local rule for realm. A named symbol such as `gate` overrides the default. The authored importance determines the shape throughout zooming.
 
 The **Points of interest** and **Place names (beta)** layers can be toggled separately. When Obsidian has a viewing date, embedded maps show places available by that date. The placement and drawing editors show places from every date. Names yield to higher-priority labels when there is insufficient space. The shared viewer measures labels in the displayed font. To change the typeface, replace the font files and license under `public/fonts/map-labels/`, update the font declarations and label style in `public/maps.css`, and rebuild the viewer and plugin. Check a crowded crop at several zooms after a change.
 
-The same stylesheet sets label size by the place’s authored importance. World names use 19 CSS pixels, regional 17, local 15, and detail 14. The size stays constant while zooming. A pale outline behind the lettering keeps dark terrain lines from showing through the edges of the letters.
+The same stylesheet sets label size by the place’s authored importance, from 19 CSS pixels for world names down to 14 for detail names in one-pixel steps. The size stays constant while zooming. A pale outline behind the lettering keeps dark terrain lines from showing through the edges of the letters.
 
 The basemap still contains any lettering or symbols baked into its Photoshop export. When a group of names or pins is ready in the vault, hide the matching artwork for that export. Keep the other Photoshop layers until the corresponding notes are ready.
 
@@ -421,9 +423,9 @@ If attaching a newly created file fails, the error gives its recovery filename
 and retains the draft. **Delete saved path** removes the note reference and
 keeps the geometry file for recovery; unused files are not automatically deleted.
 
-**Path importance** uses exactly the settlement thresholds: World at all zooms,
-Regional at the readable 24-mile scale, Local (default) at the 9-mile scale, and
-Detail at the 3-mile scale. This works with grid lines hidden too. Drafts stay
+**Path importance** uses the same six zoom thresholds as pins. World paths appear at
+all zooms. Continent, Regional, Realm, Local (default), and Detail paths appear as
+72, 24, 15, 9, and 3 miles respectively span roughly 18 screen pixels. This works with grid lines hidden too. Drafts stay
 visible while editing. Rivers use blue strokes and roads brown strokes; the
 strokes retain their screen width during zoom.
 

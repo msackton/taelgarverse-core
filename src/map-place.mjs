@@ -17,8 +17,11 @@ export function mapPlaceIdentity(id, metadata) {
 
 export function parsePoiSymbols(text) {
   const config = parse(text, {maxAliasCount: 0});
+  // Four-tier files predate continent and realm. Inherit the adjacent rules
+  // for those files, including their per-type overrides.
+  const legacy = dictionary(config?.default) && !('continent' in config.default) && !('realm' in config.default);
   if (!dictionary(config) || Object.keys(config).some(key => !['default', 'byType'].includes(key)) ||
-      !dictionary(config.default) || !tiers.every(tier => Object.hasOwn(config.default, tier)) ||
+      !dictionary(config.default) ||
       (config.byType !== undefined && !dictionary(config.byType))) {
     throw new Error('POI defaults must define a symbol for every importance tier under default, with optional byType overrides.');
   }
@@ -28,7 +31,12 @@ export function parsePoiSymbols(text) {
       if (!tiers.includes(tier)) throw new Error('Unknown POI importance tier: ' + tier);
       mapSymbol(symbol);
     }
+    if (legacy) {
+      if (!Object.hasOwn(rules,'continent') && Object.hasOwn(rules,'world')) rules.continent=rules.world;
+      if (!Object.hasOwn(rules,'realm') && Object.hasOwn(rules,'local')) rules.realm=rules.local;
+    }
   }
+  if (!tiers.every(tier=>Object.hasOwn(config.default,tier))) throw new Error('Missing an importance tier in the default POI symbols.');
   return config;
 }
 
@@ -51,13 +59,14 @@ export function placeForMap({id, name, typeOf}, entry, defaults) {
   const labelAt = entry.label === true ? entry.locator : entry.label?.at;
   if (!symbol && !labelAt) return null;
   return {id, name, importance, ...(symbol ? {point: anchor(entry.locator), symbol} : {}),
-    ...(labelAt ? {labelPoint: anchor(labelAt)} : {}), labelAtPin: Boolean(symbol && entry.label === true)};
+    ...(labelAt ? {labelPoint: anchor(labelAt)} : {}), ...(entry.label?.angle ? {labelAngle:entry.label.angle} : {}),
+    labelAtPin: Boolean(symbol && entry.label === true)};
 }
 
 export function placeInCrop(place, {crop, sourceOffset}) {
   const inside = point => point && inPixelCrop([point[0] - sourceOffset[0], point[1] - sourceOffset[1]], crop);
   const icon = inside(place.point), label = inside(place.labelPoint);
   if (!icon && !label) return null;
-  const {point, symbol, labelPoint, ...identity} = place;
-  return {...identity, ...(icon ? {point, symbol} : {}), ...(label ? {labelPoint} : {})};
+  const {point, symbol, labelPoint, labelAngle, ...identity} = place;
+  return {...identity, ...(icon ? {point, symbol} : {}), ...(label ? {labelPoint,...(labelAngle?{labelAngle}:{})} : {})};
 }

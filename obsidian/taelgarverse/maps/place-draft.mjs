@@ -5,7 +5,7 @@ import {DEFAULT_MAP_IMPORTANCE} from '../../../src/map-importance.mjs';
 export function newPlaceDraft(guard,{lookupOnly=false}={}){
   const entry=guard?.location??null;
   const hasV2Record=guard?.record?.version===2;
-  return {entry,position:null,labelAt:null,importance:entry?.importance??DEFAULT_MAP_IMPORTANCE,
+  return {entry,position:null,labelAt:null,angle:entry?.label?.angle??0,importance:entry?.importance??DEFAULT_MAP_IMPORTANCE,
     symbol:entry?.symbol??(hasV2Record || lookupOnly?'':'auto'),
     label:entry?.label?.at?'separate':entry?.label===true || (!hasV2Record && !lookupOnly)?'pin':''};
 }
@@ -28,7 +28,8 @@ export function placeDraftChanges(draft){
   if(position && !sameLocator(position,entry?.locator))changes.locator=position;
   const symbol=geographic && typeof geographic==='object'?draft.symbol||null:null;
   if(symbol!==(entry?.symbol??null))changes.symbol=symbol;
-  if(draft.label==='separate' && labelAt && !sameLocator(labelAt,entry?.label?.at))changes.label={at:labelAt};
+  if(draft.label==='separate' && labelAt && (!sameLocator(labelAt,entry?.label?.at) || draft.angle!==(entry?.label?.angle??0)))
+    changes.label={at:labelAt,...(draft.angle?{angle:draft.angle}:{})};
   else if(draft.label==='pin' && geographic && entry?.label!==true)changes.label=true;
   else if(!draft.label && entry?.label)changes.label=null;
   if((geographic || (draft.label==='separate' && labelAt)) && draft.importance!==(entry?.importance??DEFAULT_MAP_IMPORTANCE))

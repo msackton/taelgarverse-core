@@ -82,6 +82,9 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePat
   const symbol=select(appearance,'Map pin',symbolOptions,'auto');
   const preview=create('img','map-placement-symbol');preview.alt='';preview.hidden=true;symbol.parentElement.append(preview);
   const labelAppearance=select(appearance,'Map name',names,'');
+  const angle=input(appearance,'Name angle','range','0'),angleValue=create('output');
+  angle.min='-90';angle.max='90';angle.step='1';angle.setAttribute('aria-label','Name angle');
+  angle.parentElement.append(angleValue);
   const importance=select(appearance,'Importance',MAP_IMPORTANCE.map(item=>[item.value,item.label]),'local');
   const symbolStatus=create('small');appearance.append(symbolStatus);
   const status=create('div','map-placement-status');status.setAttribute('role','status');edit.append(status);
@@ -135,7 +138,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePat
 
   function hasDraftEdits(){
     return Boolean(draft && (draft.position || draft.labelAt || draft.symbol!==initialDraft.symbol ||
-      draft.label!==initialDraft.label || draft.importance!==initialDraft.importance));
+      draft.angle!==initialDraft.angle || draft.label!==initialDraft.label || draft.importance!==initialDraft.importance));
   }
 
   function canLeaveDraft(){
@@ -153,7 +156,8 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePat
     const art=target && !placingLabel && !target.cell?resolvedSymbol():null;
     const showName=target && (placingLabel?draft.label==='separate':draft.label==='pin');
     const noteName=showName?current()?.name:null;
-    const key=JSON.stringify([position,placingLabel,art,noteName,draft?.importance]);
+    unmount?.setPreviewLabel?.(placingLabel && noteName?prefs.path:null);
+    const key=JSON.stringify([position,placingLabel,art,noteName,draft?.importance,draft?.angle]);
     if(key===draftKey)return;
     draftKey=key;draftLayer.clearLayers();
     if(!target)return;
@@ -168,6 +172,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePat
     if(artwork){const img=create('img');img.src=artwork.image;img.alt='';marker.append(img);}
     if(noteName){
       const name=create('span','map-place-name');name.dataset.importance=draft.importance;name.textContent=noteName;
+      if(placingLabel)name.style.setProperty('--map-label-angle',draft.angle+'deg');
       marker.append(name);marker.classList.toggle('has-artwork',Boolean(artwork));
     }
     const pane=map.getPane?.('taelgar-placement-draft')?'taelgar-placement-draft':undefined;
@@ -248,10 +253,14 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePat
       ('symbol' in changes || ('label' in changes && !draft.labelAt) || 'importance' in changes)?'Pending appearance changes':''].filter(Boolean).join(' · ');
     pendingPosition.hidden=!pendingPosition.textContent;
     labelAppearance.disabled=importance.disabled=!canEdit;
+    angle.parentElement.hidden=prefs.target!=='label' || !draft;
+    angle.disabled=!canEdit;
     symbol.disabled=!canEdit || square;
     if(draft){
       symbol.value=square?'':draft.symbol;
       labelAppearance.value=draft.label;importance.value=draft.importance;
+      angle.value=String(draft.angle);angleValue.textContent=draft.angle+'°';
+      angle.setAttribute('aria-valuetext',angleValue.textContent);
     }
     const resolved=!square && resolvedSymbol();
     preview.hidden=!resolved;
@@ -415,6 +424,9 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePat
   advanced.addEventListener('toggle',()=>{prefs.advanced=advanced.open;persist();});
   targetChoice.addEventListener('change',()=>{prefs.target=targetChoice.value;prompt();redraw();persist();});
   precision.addEventListener('change',()=>{prefs.precision=precision.value;redraw();persist();});
+  angle.addEventListener('input',()=>{
+    draft.angle=Number(angle.value);draft.label='separate';prompt();redraw();
+  });
   for(const [field,key] of [[symbol,'symbol'],[labelAppearance,'label'],[importance,'importance']]){
     field.addEventListener('change',()=>{
       draft[key]=field.value;

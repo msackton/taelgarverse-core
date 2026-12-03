@@ -29,11 +29,14 @@ export function layoutPlaceLabels(labels,pins,bounds){
   index.load(pins.map(({anchor,width,height})=>rectangle(anchor.x-width/2,anchor.y-height/2,width,height)));
   const placed=[];
   for(const label of labels){
-    const position=labelPositions({...label,width:label.width+2*inset,height:label.height+2*inset}).find(box=>
+    const angle=(label.angle??0)*Math.PI/180,cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle));
+    const width=label.width+2*inset,height=label.height+2*inset;
+    const position=labelPositions({...label,width:width*cos+height*sin,height:height*cos+width*sin}).find(box=>
       box.minX>=bounds.minX && box.minY>=bounds.minY && box.maxX<=bounds.maxX && box.maxY<=bounds.maxY && !index.collides(box));
     if(!position)continue;
     index.insert(position);
-    placed.push({...label,left:position.minX+inset-label.anchor.x,top:position.minY+inset-label.anchor.y});
+    placed.push({...label,...position,left:(position.minX+position.maxX-label.width)/2-label.anchor.x,
+      top:(position.minY+position.maxY-label.height)/2-label.anchor.y});
   }
   return placed;
 }

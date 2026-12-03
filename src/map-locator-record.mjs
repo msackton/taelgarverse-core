@@ -52,8 +52,13 @@ function checkedV2(data,document,type) {
     }
     if(Object.hasOwn(entry,'label')){
       if(entry.label===true && location.locator!==undefined)location.label=true;
-      else if(hasOnly(entry.label,['at']) && Object.hasOwn(entry.label,'at')){
+      else if(hasOnly(entry.label,['at','angle']) && Object.hasOwn(entry.label,'at')){
         location.label={at:checkedLocator(entry.label.at,node.get('label',true)?.get('at',true),entry.map)};
+        if(Object.hasOwn(entry.label,'angle')){
+          const angle=entry.label.angle;
+          if(!Number.isFinite(angle) || Math.abs(angle)>90)throw new Error('Label angle must be a number between -90 and 90 degrees.');
+          location.label.angle=angle;
+        }
       }else throw new Error('A map label needs a locator or its own label.at position.');
     }
     if(Object.hasOwn(entry,'endpoints')){

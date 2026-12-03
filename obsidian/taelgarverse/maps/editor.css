@@ -28,7 +28,8 @@
 .map-placement-preview { display:grid; place-items:center; width:100%; height:100%; border:2px dashed #087aa6; outline:1px solid white; border-radius:50%; }
 .map-placement-preview.is-label { border-radius:2px; }
 .map-placement-preview img { display:block; max-width:18px; max-height:18px; pointer-events:none; }
-.map-placement-preview .map-place-name { left:50%; top:50%; transform:translate(-50%,-50%); }
+.map-placement-preview .map-place-name { left:50%; top:50%; transform:translate(-50%,-50%) rotate(var(--map-label-angle,0deg)); }
+.map-placement-appearance output { min-width:3em; text-align:right; font-variant-numeric:tabular-nums; }
 .map-placement-preview.has-artwork .map-place-name { left:100%; transform:translate(5px,-50%); }
 @container (max-width: 650px) {
   .map-placement { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(11rem,1fr) minmax(16rem,2fr); }

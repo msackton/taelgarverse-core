@@ -186,7 +186,7 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   const pin='locator: {x: 2140, y: 3120}\n    importance: regional\n    symbol: auto\n    label: true';
   await fs.writeFile(path.join(f.directory,'assets/maps/poi-symbols.yaml'),'default: {world: triangle, regional: triangle, local: triangle, detail: triangle}\nbyType: {settlement: {regional: square}}');
   await fs.writeFile(path.join(f.directory,'Market.md'),placeNote('name: Old Market',pin));
-  await fs.writeFile(path.join(f.directory,'Wood.md'),placeNote('','label: {at: {x: 2260, y: 3120}}').replace('Metadata:map:v2','metadata:map:v2'));
+  await fs.writeFile(path.join(f.directory,'Wood.md'),placeNote('','importance: realm\n    label: {at: {x: 2260, y: 3120}, angle: -25}').replace('Metadata:map:v2','metadata:map:v2'));
   await fs.writeFile(path.join(f.directory,'Hidden.md'),placeNote('noPublish: true',pin));
   await fs.writeFile(path.join(f.directory,'Future.md'),placeNote('created: 9999',pin));
   await fs.writeFile(path.join(f.directory,'Unmarked.md'),placeNote('','locator: {x: 2140, y: 3120}'));
@@ -235,6 +235,7 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
     [['Market.md','Old Market',[2140,3120],[2140,3120],'square']]);
   assert.match(maps[0].places[0].href,/^\/page\/market/);
   assert.deepEqual(maps[1].places.map(p=>[p.id,p.point,p.labelPoint]),[['Wood.md',undefined,[2260,3120]]]);
+  assert.deepEqual(maps[1].places.map(p=>[p.importance,p.labelAngle]),[['realm',-25]]);
   const catalogue=await (await request('/api/maps?page=Map')).json();
   const catalogueMap=await (await request('/api/maps?id='+catalogue.maps[0].id)).json();
   assert.match(catalogueMap.map.config.places[0].href,/^https:\/\/taelgar\.org\/page\//);

@@ -179,7 +179,7 @@ test('legacy road endpoints stay endpoints when upgrading an explicit world loca
 });
 
 test('guards reject concurrent map edits and malformed records while permitting a concurrent prose edit',()=>{
-  const text=fixtures[0].source,guard=captureMapRecord(text);
+  const text=fixtures.find(fixture=>fixture.name==='exact world point and separate map and label').source,guard=captureMapRecord(text);
   const edited=text.replace('---\n\n%%','---\n\nCurrent prose.\n\n%%');
   const patch=patchWorldLocation(edited,guard,{locator:{x:10,y:20}});
   assert.ok(patch.text.includes('Current prose.'));

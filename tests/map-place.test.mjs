@@ -42,6 +42,11 @@ test('automatic symbols use authored importance and partial byType overrides', (
   assert.equal(resolvePoiSymbol('gate','settlement','detail',null),'gate');
   assert.equal(resolvePoiSymbol('auto','settlement','world',null),null);
   assert.equal(resolvePoiSymbol(undefined,'settlement','world',defaults),null);
+  assert.equal(resolvePoiSymbol('auto','settlement','continent',defaults),'square');
+  assert.equal(resolvePoiSymbol('auto','settlement','realm',defaults),'dot');
+  const six=parsePoiSymbols(rules.replace('world: triangle','continent: gate, realm: square, world: triangle'));
+  assert.equal(resolvePoiSymbol('auto','settlement','continent',six),'gate');
+  assert.equal(resolvePoiSymbol('auto','spring','realm',six),'square');
   for (const bad of [rules.replace('local: triangle, ',''),rules.replace('dot','rectangle'),rules.replace('world: square','overview: square')])
     assert.throws(() => parsePoiSymbols(bad));
 });

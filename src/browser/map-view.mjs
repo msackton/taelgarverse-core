@@ -148,6 +148,7 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
       config={...config,places};
       if(disposePlaces?.update(config)!==false)figure.dataset.map=JSON.stringify(config);
     };
+    dispose.setPreviewLabel=id=>disposePlaces?.setPreviewLabel(id);
     return dispose;
   } catch (error) {
     observer?.disconnect();disposeDecoration?.();disposeDetails?.();disposePaths?.();disposeRegions?.();disposeMeasurement?.();disposeBaseline?.();disposePlaces?.();map?.remove();fit?.remove();canvas.hidden = true;
