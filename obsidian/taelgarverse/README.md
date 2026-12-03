@@ -384,6 +384,8 @@ On a version 2 map, **Place POI or label** opens the dedicated placement tab. Yo
 
 **Export world POIs for Photoshop** downloads the saved world pins from every importance tier. Run the companion script in Photoshop to refresh its six artwork layers. See [Refresh world POIs in Photoshop](../../docs/map-editor.md#refresh-world-pois-in-photoshop).
 
+Choose **Edit this map** to frame a region, fade the terrain around it or add numbered locations and a key. The tab saves to the clicked block. See [Edit this map](../../docs/map-editor.md#edit-this-map).
+
 Choose **Open map editor** for regional art, paths and borders.
 
 Use **Draw or edit river / road** to choose a vault note and author a persistent

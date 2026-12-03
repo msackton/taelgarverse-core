@@ -76,6 +76,26 @@
 .map-canvas :is(.map-place-pin,.map-place-name):focus-visible { outline:2px solid #126c9a; outline-offset:2px; }
 .map-canvas:is(.map-editing,.map-measuring) :is(a,button):is(.map-place-pin,.map-place-name) { pointer-events:none; }
 
+.map-number-anchor,.map-focus-layer { pointer-events:none; }
+.map-number-marker,.map-number-key-number {
+  display:grid; place-items:center; box-sizing:border-box; border:1.5px solid #3a3024; border-radius:50%;
+  background:#fffbef; color:#241c13; font:700 13px/1 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+}
+.map-number-marker {
+  position:absolute; width:var(--map-number-diameter); height:var(--map-number-diameter);
+  transform:translate(-50%,-50%); box-shadow:0 1px 3px #38291555;
+  /* Take the hit above place links while letting pointer gestures bubble to the map. */
+  pointer-events:auto; user-select:none;
+}
+html figure.leaflet-map > ul.map-number-key {
+  display:flex; flex-wrap:wrap; column-gap:1.15rem; row-gap:.35rem; margin:.5rem 0 0; padding:0;
+  list-style:none; font:14px/1.35 system-ui,sans-serif;
+}
+html figure.leaflet-map > ul.map-number-key > li {
+  display:flex; align-items:baseline; gap:.35rem; margin:0; padding:0; min-width:0; overflow-wrap:anywhere;
+}
+.map-number-key-number { min-width:1.25em; padding:.14em .23em; font-size:.8em; }
+
 /* Shared tool strip follows the host's website, Obsidian or room palette. */
 .map-with-tools,.map-widget-header,.map-tools,.map-grid-readout {
   --map-ui-surface:var(--surface,var(--background-secondary,var(--surface-control,#fffef8)));

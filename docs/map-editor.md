@@ -1,13 +1,13 @@
 # Obsidian map editor
 
-The development plugin opens map authoring in its own Obsidian tab. Choose
+Choose **Edit this map** beneath a version 2 embed to change its [crop, focus and numbers](#edit-this-map). For shared borders, rivers, roads and regional artwork, choose
 **Open map editor** beneath a version 2 map, or put the cursor inside its fence
 and run **Taelgarverse: Open current map in editor**. The tab uses the full
 exported image, regardless of that note's crop. Opening the same originating map block again
 reuses its editor and preserves its current draft. Tabs remember their source and
 originating block across workspace restoration; unsaved drawing drafts are temporary.
 
-Embedded maps show place symbols and labels, navigation, measurement and the optional grid. **Place POI or label** opens a dedicated placement tab. Use the drawing editor for shared borders and paths. Polygon masking, dimming, and hide-content controls have been removed.
+Embedded maps show place symbols and labels, navigation, measurement and the optional grid. **Place POI or label** opens the dedicated placement tab for editing place notes.
 Old development blocks' `overlays` fields are ignored and can be deleted.
 
 Keep the PNG and its `.map.json` together in the vault. Quote wikilinks:
@@ -202,6 +202,28 @@ The crop clips the image, limits panning, determines **Fit map** and the zoom-ou
 limit, and excludes town markers outside it. Omit `crop` for the whole image.
 The viewer applies `sourceOffset` and intersects the crop with the available PNG.
 A disjoint crop is an error. The website uses the same crop and grid settings.
+
+## Edit this map
+
+Choose **Edit this map** beneath the embed you want to change. Two embeds can share a basemap and have different crops, focus outlines and numbers. Opening the same block again brings its editor tab forward.
+
+- Drag a frame around the part of the source you want to show. Move or resize it, or choose **Pan source** to look beyond the frame. For an exact frame, enter pixel bounds or two inclusive grid addresses and choose **Apply bounds**. **Use full source** restores the full image. A smaller frame clips the outline and numbers for readers. Widening it reveals them again.
+- Draw a focus outline by dragging around the area to keep clear. Release to close it. Pull any part of the edge to bend it locally, or redraw the whole outline. A crossing stroke leaves the last valid outline in place. **Feather** sets how far the transition extends outward in original canvas pixels. Zero makes a sharp edge. At 100% outside fade, the exterior becomes a solid neutral color.
+- Add a number, give it optional key text and click its location. Drag a number to move it. Numbers can have gaps. The key lists the numbered locations inside the frame that have text, in numeric order. Hide the key to keep the numbers alone.
+- **Preview** shows the draft as a reader would see it. **Undo** reverses the last change, including a whole lasso or drag. **Save** applies the edited fields to the originating block. **Cancel** closes the draft. If the block changed elsewhere, the editor keeps the draft and reports the conflict.
+
+The optional fields below can accompany either crop notation. All points use original Photoshop canvas pixels, including on a PNG with a nonzero `sourceOffset`. The last outline point connects directly to the first.
+
+```yaml
+focus:
+  outline: [[6900, 4100], [8100, 4000], [8500, 4750], [7300, 5100]]
+  featherPx: 80
+  outsideFade: 70
+numberedMarkers:
+  - {number: 1, at: {x: 7100, y: 4250}, text: Western shore}
+  - {number: 4, at: {x: 8100, y: 4650}}
+showKey: true
+```
 
 ## Place POI or label
 

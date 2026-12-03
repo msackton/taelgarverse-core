@@ -2,6 +2,7 @@ import {detailSources} from './map-details.mjs';
 // Shared, host-independent coordinates and validation for manifest-based maps.
 // Saved geometry uses Photoshop canvas pixels. Only view configs use PNG-local pixels.
 import {mapLayerPath} from './map-layers.mjs';
+import {validateMapFocus,validateMapNumberedMarkers} from './map-presentation.mjs';
 import geometry from './map-geometry.json' with {type:'json'};
 import {SQUARE_GRID,squareRangeBounds} from './map-square-grid.mjs';
 
@@ -31,6 +32,12 @@ export function mapSourceOffset(config) {
 export const sourceExtent=({sourceOffset:[x,y],width,height})=>({x,y,width,height});
 export const inCrop=([x,y],crop)=>x>=crop.x && y>=crop.y && x<=crop.x+crop.width && y<=crop.y+crop.height;
 export const inPixelCrop=([x,y],crop)=>x>=crop.x && y>=crop.y && x<crop.x+crop.width && y<crop.y+crop.height;
+
+// Presentation geometry stays native until a viewer projects it.
+export function mapMarkersInCrop(config) {
+  const [offsetX,offsetY]=mapSourceOffset(config);
+  return (config.numberedMarkers??[]).filter(({at})=>inPixelCrop([at.x-offsetX,at.y-offsetY],config.crop));
+}
 
 // The Photoshop graticule is linear in native Y, increasing to the north.
 export const latitudeAtY=y=>(equatorY-y)/pixelsPerDegree;
@@ -98,6 +105,8 @@ export function validateMapDefinition(data,manifest) {
   require(data.grid===undefined || record(data.grid),'grid must be an object');
   for(const key of ['visible','showCoordinates'])require(data.grid?.[key]===undefined || typeof data.grid[key]==='boolean','grid.'+key+' must be boolean');
   require(data.grid?.view===undefined || ['grid','atlas'].includes(data.grid.view),'grid.view must be grid or atlas');
+  const focus=validateMapFocus(data.focus), numberedMarkers=validateMapNumberedMarkers(data.numberedMarkers);
+  require(data.showKey===undefined || typeof data.showKey==='boolean','showKey must be boolean');
   detailSources(data.details);
   const toggles=data.toggleableLayers??[];
   require(Array.isArray(toggles) && toggles.length<=2000 && toggles.every(v=>typeof v==='string' && v.length>0 && v.length<=1200) && new Set(toggles).size===toggles.length,'toggleableLayers must be an array of unique layer IDs or qualified keys');
@@ -114,6 +123,8 @@ export function validateMapDefinition(data,manifest) {
   require(right>left && bottom>top,'Crop does not intersect the exported image');
   const sourceOffset=[...manifest.sourceOffset];
   return {sourceOffset,...(data.details?.length?{detailLayers:manifest.detailLayers??[]}:{}),...(regionLayers.length?{regionLayers}:{}),
+    ...(focus===undefined?{}:{focus}),...(numberedMarkers===undefined?{}:{numberedMarkers}),
+    ...(data.showKey===undefined?{}:{showKey:data.showKey}),
     crop:{x:left-extent.x,y:top-extent.y,width:right-left,height:bottom-top},
     grid:{squareOrigin:SQUARE_GRID.origin.map((value,index)=>value-sourceOffset[index]),view:data.grid?.view??'grid',
       visible:data.grid?.visible??false,showCoordinates:data.grid?.showCoordinates??true},

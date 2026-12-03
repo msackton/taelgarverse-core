@@ -206,7 +206,11 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   await fs.writeFile(path.join(f.directory,'assets/maps/detail.png'),detailPNG);
   await fs.writeFile(path.join(f.directory,'assets/maps/detail.map-detail.json'),JSON.stringify(detail));
   f.block.details=['assets/maps/detail.map-detail.json'];
-  await fs.writeFile(path.join(f.directory,'Map.md'),fence(f.block)+'\n\n'+fence({...f.block,id:'second',details:[],crop:{x:2250,y:3110,width:50,height:70}}));
+  f.block.focus={outline:[[2110,3110],[2200,3110],[2200,3160],[2110,3160]],featherPx:14,outsideFade:70};
+  f.block.numberedMarkers=[{number:1,at:{x:2140,y:3120},text:'<Gate>'}];
+  f.block.showKey=true;
+  const second={...f.block,id:'second',details:[],focus:undefined,numberedMarkers:undefined,showKey:undefined,crop:{x:2250,y:3110,width:50,height:70}};
+  await fs.writeFile(path.join(f.directory,'Map.md'),fence(f.block)+'\n\n'+fence(second));
   const report=await prepareContent(f.settings,path.join(f.directory,'output'),{commit:'a'.repeat(40),dirty:false});
   const uploads=JSON.parse(await fs.readFile(report.manifestFile,'utf8'));
   const objects=new Map(await Promise.all(uploads.map(async item=>[item.key,await fs.readFile(item.file)])));
@@ -231,6 +235,12 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   assert.deepEqual(maps[0].regionLayers[0].regions,layers.layers[0].regions);
   assert.equal(maps[0].regionLayers[0].toggleable,false);
   assert.deepEqual(maps[0].sourceOffset,[2100,3100]);
+  assert.deepEqual(maps[0].focus,f.block.focus);
+  assert.deepEqual(maps[0].numberedMarkers,f.block.numberedMarkers);
+  assert.equal(maps[0].showKey,true);
+  assert.equal(maps[1].focus,undefined);
+  assert.equal(maps[1].numberedMarkers,undefined);
+  assert.equal(maps[1].showKey,undefined);
   assert.deepEqual(maps[0].places.map(p=>[p.id,p.name,p.point,p.labelPoint,p.symbol]),
     [['Market.md','Old Market',[2140,3120],[2140,3120],'square']]);
   assert.match(maps[0].places[0].href,/^\/page\/market/);

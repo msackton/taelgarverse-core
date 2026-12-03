@@ -5,9 +5,11 @@ import {createHash} from 'node:crypto';
 import {parseMap} from '../../../src/maps.mjs';
 import {mountMap} from '../../../src/browser/map-view.mjs';
 import {parseMapBlock,mapFences} from '../../../src/map-block.mjs';
+import {capturePresentationBlock} from '../../../src/map-presentation-edit.mjs';
 import {loadObsidianBaseline} from '../maps/manifest.mjs';
 import {localImageTiles} from '../maps/local-image-tiles.mjs';
 import {MAP_EDITOR_VIEW,MapEditorView,openMapEditor} from '../maps/view.mjs';
+import {MAP_BLOCK_VIEW,MapBlockView,openMapBlockEditor} from '../maps/block-view.mjs';
 import {PLACE_PLACEMENT_VIEW,PlacePlacementView,openPlacePlacement} from '../maps/place-view.mjs';
 import {PlaceNoteIndex} from '../maps/place-note-index.mjs';
 import {mapPlaceIdentity} from '../../../src/map-place.mjs';
@@ -42,12 +44,44 @@ export async function obsidianMapConfig(app,source,sourcePath,hashes) {
   return config;
 }
 
+// Obsidian supplies a Markdown section for ordinary embeds. Live Preview
+// delegates the contents of callout widgets to a nested Markdown renderer,
+// where getSectionInfo returns null. CodeMirror still owns the whole widget.
+function clickedBlock(element,context,source,app,previousSection){
+  let section=context.getSectionInfo?.(element)??previousSection;
+  const scope=element.closest?.('.markdown-embed-content, .markdown-preview-view, .markdown-source-view');
+  if(!scope)return {source,section};
+  let peers;
+  if(!section && scope.matches('.markdown-source-view')){
+    const view=app.workspace.getLeavesOfType('markdown').map(leaf=>leaf.view)
+      .find(view=>view.file?.path===context.sourcePath && view.containerEl.contains(element));
+    const cm=view?.editor?.cm;
+    const widget=element.closest('.cm-content > .cm-embed-block');
+    if(cm && widget && cm.contentDOM.contains(widget)){
+      const parent=widget.parentNode,index=Array.from(parent.childNodes).indexOf(widget);
+      const doc=cm.state.doc;
+      const start=cm.posAtDOM(parent,index),end=cm.posAtDOM(parent,index+1);
+      section={text:doc.toString(),lineStart:doc.lineAt(start).number-1,lineEnd:doc.lineAt(Math.max(start,end-1)).number-1};
+      peers=[...widget.querySelectorAll('.block-language-taelgar-map')].filter(candidate=>candidate.closest('.markdown-embed-content, .markdown-source-view')===scope);
+    }
+  }
+  if(!section)return {source};
+  peers??=[...scope.querySelectorAll('.block-language-taelgar-map')].filter(candidate=>{
+    if(candidate.closest('.markdown-embed-content, .markdown-preview-view, .markdown-source-view')!==scope)return false;
+    const info=context.getSectionInfo?.(candidate);
+    return info && info.lineStart===section.lineStart && info.lineEnd===section.lineEnd && info.text===section.text;
+  });
+  return {source,section,sectionOrdinal:peers.indexOf(element),sectionCount:peers.length};
+}
+
 class MapChild extends MarkdownRenderChild {
   constructor(plugin,source,container,context){super(container);this.plugin=plugin;this.source=source;this.context=context;this.disposed=false;plugin.maps.add(this);}
   async onload(){
     const sequence=this.sequence=(this.sequence??0)+1;
     this.stopPlaces?.();this.stopPlaces=null;this.dispose?.();this.dispose=null;this.paths=null;
     const element=this.containerEl,doc=element.ownerDocument;
+    const section=this.context.getSectionInfo?.(element);
+    this.renderedSection=section;
     element.classList.add('taelgar-map-tools');
     try{
       const baseline=parseMapBlock(this.source).version===2?await loadObsidianBaseline(this.plugin.app,this.source,this.context.sourcePath):null;
@@ -69,6 +103,8 @@ class MapChild extends MarkdownRenderChild {
         void this.plugin.placeNotes.ready();
         this.stopPlaces=watchReadingPlaces(this.plugin,this.context.sourcePath,places=>this.dispose?.updatePlaces?.(places));
         this.lineHint=this.context.getSectionInfo?.(element)?.lineStart;
+        const presentation=doc.createElement('button');presentation.type='button';presentation.textContent='Edit this map';caption.append(presentation);
+        presentation.addEventListener('click',()=>void this.plugin.editBlock(this.context.sourcePath,clickedBlock(element,this.context,this.source,this.plugin.app,section)));
         const edit=doc.createElement('button');edit.type='button';edit.textContent='Open map editor';caption.append(edit);
         edit.addEventListener('click',()=>void this.plugin.edit(this.context.sourcePath,{source:this.source,lineHint:this.context.getSectionInfo?.(element)?.lineStart}));
         const place=doc.createElement('button');place.type='button';place.textContent='Place POI or label';caption.append(place);
@@ -89,12 +125,15 @@ export class MapsFeature extends Component {
     this.hashes=new Map();
     this.maps=new Set();
     this.editors=new Set();
+    this.blockEditors=new Set();
+    this.openingBlocks=new Map();
     this.creators=new Set();
     this.placeNotes=new PlaceNoteIndex(this.app);
     this.placementState=this.plugin.settings?.placePlacement??{};
     this.plugin.addCommand({id:'create-map-from-image',name:'Create map from image',callback:()=>{if(this.active)openCreateMap(this);}});
     this.plugin.addCommand({id:'create-map-from-photoshop',name:'Create map from Photoshop file',callback:()=>{if(this.active)openCreatePhotoshopMap(this);}});
     this.plugin.addCommand({id:'export-world-pois-for-photoshop',name:'Export world POIs for Photoshop',callback:()=>this.exportPhotoshopPois()});
+    this.plugin.registerView(MAP_BLOCK_VIEW,leaf=>new MapBlockView(leaf,this));
     this.plugin.registerView(MAP_EDITOR_VIEW,leaf=>new MapEditorView(leaf,this));
     this.plugin.registerView(PLACE_PLACEMENT_VIEW,leaf=>new PlacePlacementView(leaf,this));
     this.plugin.addCommand({id:'place-poi-or-label',name:'Place POI or label',callback:()=>{
@@ -110,6 +149,7 @@ export class MapsFeature extends Component {
       context.addChild(new MapChild(this,source,element,context));
     });
   }
+  async editBlock(path,selection){try{await openMapBlockEditor(this,path,selection);}catch(error){new Notice('Edit this map: '+error.message);}}
   async edit(path,selection){try{await openMapEditor(this,path,selection);}catch(error){new Notice('Map editor: '+error.message);}}
   async exportPhotoshopPois(){
     if(!this.active || this.exportingPois)return;
@@ -147,16 +187,28 @@ export class MapsFeature extends Component {
   }
   refreshMap(path,id,source,previous){
     const normalized=s=>s.replace(/\r\n/g,'\n').trim();
-    const unique=mapFences(previous.note).filter(b=>b.raw===previous.raw).length===1;
+    const unique=mapFences(previous.note).filter(b=>normalized(b.body)===normalized(previous.body)).length===1;
     for(const child of this.maps){
       if(child.context.sourcePath!==path)continue;
       let data;try{data=parseMapBlock(child.source);}catch{continue;}
-      if(data.id===id || (!data.id && normalized(child.source)===normalized(previous.body) && (unique || child.lineHint===previous.lineHint))){child.source=source;void child.onload();}
+      let selected=data.id===id;
+      if(!data.id && normalized(child.source)===normalized(previous.body)){
+        if(unique)selected=true;
+        else{
+          try{
+            const selection=clickedBlock(child.containerEl,child.context,child.source,this.app,child.renderedSection);
+            selected=capturePresentationBlock(previous.note,selection).start===previous.start;
+          }catch{/* A rerender from the note will refresh an unidentifiable old embed. */}
+        }
+      }
+      if(selected){child.source=source;void child.onload();}
     }
   }
   onunload(){
     this.active=false;this.flushPlacementState();
     for(const creator of this.creators)creator.close();for(const child of this.maps)child.unload();for(const editor of this.editors)editor.onClose();
+    for(const view of this.blockEditors)view.onClose();
+    this.app.workspace.detachLeavesOfType?.(MAP_BLOCK_VIEW);
     this.placement?.onClose();this.placeNotes.dispose();
     this.app.workspace.detachLeavesOfType?.(MAP_EDITOR_VIEW);this.app.workspace.detachLeavesOfType?.(PLACE_PLACEMENT_VIEW);this.hashes.clear();
   }

@@ -1070,7 +1070,7 @@ as described in [the baseline guide](map-baseline-progress.md#older-drafts). Cho
 **Grid** or **Grid atlas** for square overlays, hover for the address,
 and click a cell to select it for copying. See [map addresses](map-editor.md#map-addresses). Use **Open map editor** in
 Obsidian for river/road paths and region border authoring. Embedded maps remain viewers. Retired `overlays`
-fields are ignored; masks, dimming and hide-content editing are removed. Publication validates the manifest/image
+fields are ignored. **Edit this map** sets a crop, focus outline, outward terrain fade, numbered markers and an optional key for the individual block. Both readers use the same [block fields](map-editor.md#edit-this-map). Publication validates the manifest/image
 pair and shares one tile pyramid across crops. See [map editor](map-editor.md)
 and [manifest delivery](maps.md#delivery-and-maintenance). Ordinary JSON files
 remain excluded; `.map.json`, `.map-layers.json`, and `.map-detail.json` are the additional supported

@@ -1,8 +1,9 @@
 import RBush from 'rbush';
-import {coreToLatLng,inPixelCrop} from '../map-core.mjs';
+import {coreToLatLng,inPixelCrop,mapMarkersInCrop} from '../map-core.mjs';
 import {DEFAULT_MAP_IMPORTANCE,FEATURE_DETAIL_MIN_PIXELS,MAP_IMPORTANCE,importanceVisible,mapImportance} from '../map-importance.mjs';
 import symbols from '../map-symbols.json' with {type:'json'};
 import {layoutPlaceLabels} from './map-place-layout.mjs';
+import {mapNumberDiameter} from './map-number-markers.mjs';
 
 const priority=new Map(MAP_IMPORTANCE.map(({value},index)=>[value,index]));
 const iconScale=FEATURE_DETAIL_MIN_PIXELS/mapImportance(DEFAULT_MAP_IMPORTANCE).referencePixels;
@@ -148,7 +149,12 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     }
     labels.sort(comparePlaces);
     measureNames(labels);
-    const placed=layoutPlaceLabels(labels.map(item=>({...item,...sizes.get(item.place.id)})),symbols,bounds);
+    const [offsetX,offsetY]=config.sourceOffset;
+    const numberObstacles=mapMarkersInCrop(config).map(({number,at})=>{
+      const diameter=mapNumberDiameter(number);
+      return {anchor:project(coreToLatLng([at.x-offsetX,at.y-offsetY],imageHeight)),width:diameter,height:diameter};
+    });
+    const placed=layoutPlaceLabels(labels.map(item=>({...item,...sizes.get(item.place.id)})),[...symbols,...numberObstacles],bounds);
     return {zoom,pins:showPins.checked,names:showNames.checked,symbols:new RBush().load(symbols),labels:new RBush().load(placed)};
   }
 
@@ -171,6 +177,11 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
   function update(next){
     const frameChanged=!config || !samePoint(config.sourceOffset,next.sourceOffset) || !samePoint(config.bounds[1],next.bounds[1]) ||
       cropFields.some(field=>config.crop[field]!==next.crop[field]);
+    const previousMarkers=config?.numberedMarkers??[], nextMarkers=next.numberedMarkers??[];
+    const obstaclesChanged=previousMarkers.length!==nextMarkers.length || previousMarkers.some(({number,at},index)=>{
+      const next=nextMarkers[index];
+      return number!==next.number || at.x!==next.at.x || at.y!==next.at.y;
+    });
     config=next;
     const {crop,bounds,sourceOffset}=config;
     const toLatLng=point=>{
@@ -179,7 +190,7 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
       if(inPixelCrop(local,crop))return coreToLatLng(local,bounds[1][0]);
     };
     const updated=new Map();
-    let changed=frameChanged;
+    let changed=frameChanged || obstaclesChanged;
     const entries=Array.isArray(config.places)?config.places:[];
     for(const entry of entries){
       if(!entry || typeof entry.id!=='string' || typeof entry.name!=='string' || !entry.name.trim() || updated.has(entry.id))continue;

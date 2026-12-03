@@ -32,6 +32,15 @@ const places=[
 ];
 const config={version:2,image:'/image.svg',bounds:[[0,0],[1000,1600]],crop:{x:200,y:100,width:1200,height:800},sourceOffset:native(0,0),
   fitBounds:true,minZoom:-3,maxZoom:4,measurement:null,places};
+const at=(x,y)=>{const [nativeX,nativeY]=native(x,y);return {x:nativeX,y:nativeY};};
+const presentation={...config,focus:{outline:[[500,250],[1050,250],[1050,720],[500,720]].map(([x,y])=>native(x,y)),featherPx:100,outsideFade:70},
+  numberedMarkers:[
+    {number:9,at:at(1200,550),text:'<b>Shore</b>'},
+    {number:4,at:at(760,484),text:'The Crossing'},
+    {number:1,at:at(620,600),text:'Marsh'},
+    {number:6,at:at(920,375)},
+    {number:14,at:at(200,900),text:'Outside the crop'},
+  ],showKey:true};
 const figure=(id,settings)=>`<figure id="${id}" class="leaflet-map" data-map='${JSON.stringify(settings).replaceAll("'",'&#39;')}'>
   <div class="map-canvas" tabindex="0" role="region" aria-label="Map canvas"></div><figcaption><span class="map-status"></span></figcaption></figure>`;
 const art='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="#d8d4aa"/><path fill="#b4cbd0" d="M0 0H1600V270L1170 270Q1100 410 980 345Q780 250 690 260L0 230ZM0 690Q380 610 560 650Q670 720 785 695L800 950 0 1000Z"/><path fill="none" d="M230 574Q410 425 670 480Q800 530 920 375Q1020 320 1250 650" stroke="#918f6e" stroke-width="4" stroke-dasharray="12 8"/></svg>';
@@ -55,7 +64,7 @@ const server=createServer(async (req,res)=>{
   res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <link rel="stylesheet" href="/theme/leaflet.css"><link rel="stylesheet" href="/theme/maps.css">
     <style>body{margin:0;font-family:system-ui} figure{margin:1rem auto;width:90%;max-width:850px}.map-canvas{height:520px}</style></head><body>
-    ${figure('read',config)}${figure('editor',config)}${figure('empty',{...config,places:[]})}<script src="/fixture.js"></script></body></html>`);
+    ${figure('read',config)}${figure('editor',config)}${figure('empty',{...config,places:[]})}${figure('presentation',presentation)}<script src="/fixture.js"></script></body></html>`);
 }).listen(0,'127.0.0.1');
 await once(server,'listening');
 const executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
@@ -167,6 +176,7 @@ try{
 
   await page.evaluate(()=>window.mapViews.read.map.setView([507,760],2,{animate:false}));
   await label(read,'00-world').waitFor();
+  await label(read,'03-east').waitFor({state:'detached'});
   const zoomed=await snapshot(read);noCollisions(zoomed);
   assert.ok(zoomed.length>overview.length,'zoom reveals additional independent labels');
   assert.equal(await label(read,'03-east').count(),0,'offscreen anchors leave the rendered viewport');
@@ -267,6 +277,134 @@ try{
     }finally{host.remove();}
   });
   assert.deepEqual(widths,[true,true],'long place options stay inside wide and stacked placement sidebars');
+  const presentationMap=page.locator('#presentation'),number=number=>presentationMap.locator(`.map-number-marker[data-number="${number}"]`);
+  const key=presentationMap.getByRole('list',{name:'Map key'});
+  await page.addStyleTag({path:path.join(root,'public/vendor/material.css')});
+  await page.addStyleTag({path:path.join(root,'public/quiet-library.css')});
+  await presentationMap.evaluate(figure=>{
+    figure.ownerDocument.documentElement.dir='ltr';
+    const prose=figure.ownerDocument.createElement('div');
+    prose.className='md-typeset';
+    figure.before(prose);
+    prose.append(figure);
+  });
+  await page.setViewportSize({width:1000,height:760});
+  await presentationMap.scrollIntoViewIfNeeded();
+  await number(4).waitFor();
+  assert.equal(await number(4).evaluate(node=>node.tagName),'SPAN');
+  assert.equal(await label(presentationMap,'00-world').count(),0,'a numbered marker reserves its space ahead of automatic labels');
+  assert.deepEqual(await key.locator('.map-number-key-number').allTextContents(),['1','4','9']);
+  assert.deepEqual(await key.evaluate(list=>[getComputedStyle(list).display,getComputedStyle(list).paddingInlineStart,
+    new Set([...list.children].map(item=>item.offsetTop)).size]),['flex','0px',1],'the article theme keeps short key entries on one row');
+  assert.equal(await key.getByText('<b>Shore</b>',{exact:true}).count(),1,'key text displays literally');
+  assert.equal(await number(6).count(),1,'a marker may have no key entry');
+  assert.equal(await number(14).count(),0,'a marker at the crop’s far edge is excluded');
+  const overlap=number(6), linkedPin=pin(presentationMap,'02-gate');
+  const originalView=await presentationMap.evaluate(()=>{
+    const {map}=window.mapViews.presentation;
+    const center=map.getCenter(), zoom=map.getZoom();
+    map.options.inertia=false;
+    map.setView([625,920],1,{animate:false});
+    return {center,zoom};
+  });
+  await linkedPin.waitFor();
+  await presentationMap.evaluate(figure=>{
+    window.presentationLinkClicks=0;
+    figure.addEventListener('click',event=>{
+      if(!event.target.closest('.map-place-pin[data-place-id="02-gate"]'))return;
+      window.presentationLinkClicks++;
+      event.preventDefault();
+    });
+  });
+  const overlapDistance=await linkedPin.evaluate(pin=>{
+    const pinBox=pin.getBoundingClientRect();
+    const badgeBox=pin.closest('figure').querySelector('.map-number-marker[data-number="6"]').getBoundingClientRect();
+    return Math.hypot(pinBox.x+pinBox.width/2-badgeBox.x-badgeBox.width/2,pinBox.y+pinBox.height/2-badgeBox.y-badgeBox.height/2);
+  });
+  assert.ok(overlapDistance<1,
+    'linked place and unlinked number share an anchor');
+  await overlap.click();
+  assert.equal(await page.evaluate(()=>window.presentationLinkClicks),0,'clicking the number does not open the underlying pin');
+  await overlap.evaluate(node=>{node.style.visibility='hidden';});
+  await linkedPin.click();
+  assert.equal(await page.evaluate(()=>window.presentationLinkClicks),1,'the uncovered pin can handle a click');
+  await overlap.evaluate(node=>{node.style.visibility='';});
+  await overlap.click({trial:true});
+  const badgeBox=await overlap.boundingBox();
+  const clickX=badgeBox.x+badgeBox.width/2, clickY=badgeBox.y+badgeBox.height/2;
+  await page.mouse.move(clickX,clickY);
+  await page.mouse.down();
+  await page.mouse.move(clickX-75,clickY+20,{steps:8});
+  await page.mouse.up();
+  assert.ok(Math.abs((await overlap.boundingBox()).x-badgeBox.x)>35,'a drag from a numeral still pans a reader map');
+  await page.evaluate(({center,zoom})=>window.mapViews.presentation.map.setView(center,zoom,{animate:false}),originalView);
+  await page.waitForFunction(()=>{
+    const {map}=window.mapViews.presentation;
+    const mask=document.querySelector('#presentation .map-focus-layer');
+    return mask && !map._animatingZoom && Math.abs(mask.getBoundingClientRect().width-1200*map.getZoomScale(map.getZoom(),0))<=4;
+  });
+  const fade=await presentationMap.evaluate(async (figure,config)=>{
+    const {map,dispose}=window.mapViews.presentation;
+    const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const layer=()=>figure.querySelector('.map-focus-layer');
+    const readAlpha=(x,y)=>{
+      const display=layer(),rect=display.getBoundingClientRect();
+      const canvas=figure.querySelector('.map-canvas'),canvasRect=canvas.getBoundingClientRect();
+      const point=map.latLngToContainerPoint([1000-y,x]);
+      const px=Math.floor((point.x+canvasRect.left+canvas.clientLeft-rect.left)*display.width/rect.width);
+      const py=Math.floor((point.y+canvasRect.top+canvas.clientTop-rect.top)*display.height/rect.height);
+      return display.getContext('2d').getImageData(px,py,1,1).data[3];
+    };
+    await tick();
+    const samples=[readAlpha(520,480),readAlpha(450,480),readAlpha(380,480),readAlpha(470,220)];
+    const opacity=layer().style.opacity;
+    const badge=figure.querySelector('.map-number-marker[data-number="4"]');
+    const badgeWidth=badge.getBoundingClientRect().width;
+    const sharp={...config.focus,featherPx:0,outsideFade:100};
+    dispose.updatePresentation({...config,focus:sharp});
+    await tick();
+    const sharpSamples=[readAlpha(520,480),readAlpha(498,480)];
+    const sharpOpacity=layer().style.opacity;
+    dispose.updatePresentation({...config,focus:{...sharp,outsideFade:0}});
+    await tick();
+    const noFocus=layer()===null;
+    dispose.updatePresentation(config);
+    map.setView([515,755],2,{animate:false});
+    await tick();
+    const mask=layer(),key=figure.querySelector('.map-number-key'),keyHTML=key.innerHTML;
+    let rasterUpdates=0;
+    const observer=new MutationObserver(records=>{rasterUpdates+=records.length;});
+    observer.observe(mask,{attributes:true,attributeFilter:['width','height']});
+    for(let i=0;i<6;i++){map.panBy([12,0],{animate:false});await tick();}
+    rasterUpdates+=observer.takeRecords().length;
+    observer.disconnect();
+    const bounded=mask.width*mask.height<=2_600_000;
+    const sameKey=key===figure.querySelector('.map-number-key') && keyHTML===key.innerHTML;
+    const sameWidth=badgeWidth===badge.getBoundingClientRect().width;
+    return {samples,opacity,sharpSamples,sharpOpacity,noFocus,rasterUpdates,bounded,sameKey,sameWidth};
+  },presentation);
+  assert.equal(fade.samples[0],0,'focus interior is clear');
+  assert.ok(Math.abs(fade.samples[1]-128)<=5,`straight edge feathers by native distance: ${JSON.stringify(fade)}`);
+  assert.equal(fade.samples[2],255,'beyond the feather has full authored fade');
+  assert.ok(Math.abs(fade.samples[3]-108)<=5,`corners feather by radial distance: ${JSON.stringify(fade)}`);
+  assert.deepEqual({...fade,samples:undefined},{samples:undefined,opacity:'0.7',sharpSamples:[0,255],sharpOpacity:'1',
+    noFocus:true,rasterUpdates:0,bounded:true,sameKey:true,sameWidth:true});
+  await presentationMap.evaluate((figure,config)=>{
+    const view=window.mapViews.presentation;
+    view.dispose.update({...config,crop:{x:520,y:280,width:480,height:400}});
+  },presentation);
+  assert.equal(await number(9).count(),0);
+  assert.deepEqual(await key.locator('.map-number-key-number').allTextContents(),['1','4']);
+  await presentationMap.evaluate((figure,config)=>{
+    const view=window.mapViews.presentation;
+    view.dispose.update(config);
+    view.dispose.updatePresentation({...config,numberedMarkers:config.numberedMarkers.filter(item=>item.number!==4),showKey:false});
+  },presentation);
+  assert.equal(await number(4).count(),0);assert.equal(await number(9).count(),1);assert.equal(await key.count(),0);
+  await presentationMap.evaluate((figure,config)=>window.mapViews.presentation.dispose.updatePresentation({
+    ...config,numberedMarkers:config.numberedMarkers.filter(item=>item.number!==4),
+  }),presentation);
+  assert.deepEqual(await key.locator('.map-number-key-number').allTextContents(),['1','9']);
   assert.deepEqual(errors,[]);
   console.log(`Map places browser checks passed with ${overview.length} labels at overview and ${zoomed.length} at close zoom.`);
 }finally{

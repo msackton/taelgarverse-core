@@ -2,6 +2,8 @@ import {addMapDetails} from './map-details.mjs';
 import {addMapRegions} from './map-regions.mjs';
 import {addMapFeaturePaths} from './map-feature-paths.mjs';
 import {addMapPlaces} from './map-places.mjs';
+import {addMapFocus} from './map-focus.mjs';
+import {addMapNumberMarkers} from './map-number-markers.mjs';
 import L from 'leaflet';
 import {addMeasurement} from './map-measurement.mjs';
 import {addMapTools} from './map-tools.mjs';
@@ -19,7 +21,7 @@ function withSourceOffset(config) {
 
 export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane,imageTiles,allowSketch=true,tools,latitude=false}={}) {
   const canvas = figure.querySelector('.map-canvas'), status = figure.querySelector('.map-status');
-  let map,observer,disposeMeasurement,disposeBaseline,disposeDecoration,disposeRegions,disposePaths,disposeDetails,disposePlaces,fit;
+  let map,observer,disposeMeasurement,disposeBaseline,disposeDecoration,disposeRegions,disposePaths,disposeDetails,disposePlaces,disposeFocus,disposeNumbers,fit;
   try {
     let config = withSourceOffset(JSON.parse(figure.dataset.map));
     const bounds = L.latLngBounds(config.bounds);
@@ -86,7 +88,13 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
     if(config.version===2)disposeBaseline=addMapBaseline(L,map,canvas,figure,config,{latitude});
     if(config.version===2)disposeRegions=addMapRegions(L,map,canvas,figure,config,openRegionNote);
     if(config.version===2)disposePaths=addMapFeaturePaths(L,map,canvas,config);
-    if(config.version===2)disposePlaces=addMapPlaces(L,map,canvas,figure,config,openPlace);
+    if(config.version===2){
+      disposeFocus=addMapFocus(L,map,canvas);
+      disposeNumbers=addMapNumberMarkers(L,map,canvas,figure);
+      disposePlaces=addMapPlaces(L,map,canvas,figure,config,openPlace);
+      disposeFocus.update(config);
+      disposeNumbers.update(config);
+    }
     if(tools)fit.remove();
     disposeMeasurement=tools?addMapTools(L,map,canvas,figure,config,viewBounds,tools):addMeasurement(L,map,canvas,figure,config.measurement,viewBounds,{allowSketch});
     // Host-only authoring controls stay outside serialized map definitions and
@@ -111,7 +119,7 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
     let disposed=false;
     const dispose=()=>{
       disposed=true;observer.disconnect();
-      disposeDecoration?.();disposeDetails?.();disposePaths?.();disposeRegions?.();disposeMeasurement?.();disposeBaseline?.();disposePlaces?.();
+      disposeDecoration?.();disposeDetails?.();disposePaths?.();disposeRegions?.();disposeMeasurement?.();disposeBaseline?.();disposePlaces?.();disposeFocus?.();disposeNumbers?.();
       // Leaflet 1.9's pan animator can retain callbacks after a source swap.
       // Stop dragging and detach those callbacks before removing its pane.
       map.dragging?.disable();map._panAnim?.off();map.off();map.stop?.();map.remove();fit.remove();delete figure.dataset.mapReady;
@@ -137,6 +145,8 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
       disposeRegions?.update(config);
       disposePaths?.update(config);
       disposePlaces?.update(config);
+      disposeFocus?.update(config);
+      disposeNumbers?.update(config);
       if(disposeDetails)disposeDetails.update(config);else if(config.detailLayers?.length)disposeDetails=addMapDetails(L,map,canvas,figure,config);
       disposeDecoration?.update?.(config);
       if(oldCrop!==JSON.stringify(config.crop))map.fitBounds(viewBounds);
@@ -149,9 +159,18 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
       if(disposePlaces?.update(config)!==false)figure.dataset.map=JSON.stringify(config);
     };
     dispose.setPreviewLabel=id=>disposePlaces?.setPreviewLabel(id);
+    dispose.updatePresentation=({focus,numberedMarkers,showKey})=>{
+      if(disposed || config.version!==2)return;
+      const markersChanged=numberedMarkers!==config.numberedMarkers, keyChanged=showKey!==config.showKey;
+      config={...config,focus,numberedMarkers,showKey};
+      figure.dataset.map=JSON.stringify(config);
+      if(markersChanged)disposePlaces.update(config);
+      disposeFocus.update(config);
+      if(markersChanged || keyChanged)disposeNumbers.update(config);
+    };
     return dispose;
   } catch (error) {
-    observer?.disconnect();disposeDecoration?.();disposeDetails?.();disposePaths?.();disposeRegions?.();disposeMeasurement?.();disposeBaseline?.();disposePlaces?.();map?.remove();fit?.remove();canvas.hidden = true;
+    observer?.disconnect();disposeDecoration?.();disposeDetails?.();disposePaths?.();disposeRegions?.();disposeMeasurement?.();disposeBaseline?.();disposePlaces?.();disposeFocus?.();disposeNumbers?.();map?.remove();fit?.remove();canvas.hidden = true;
     status.textContent = 'Interactive map could not load. ';
     console.error('Unable to initialize map',error);
     return ()=>{};

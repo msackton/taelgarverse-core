@@ -115,6 +115,54 @@
         "pattern": "^(?!/)(?!.*(?:[:?#\\\\]|\\.\\.))[^\\u0000-\\u001f]+\\.map-detail\\.json$"
       },
       "description": "Regional artwork manifests, exact vault-root-relative paths. Listed artwork appears automatically on zoom; no layer toggle is added."
+    },
+    "focus": {
+      "type": "object",
+      "required": ["outline", "featherPx", "outsideFade"],
+      "additionalProperties": false,
+      "properties": {
+        "outline": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 2048,
+          "items": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {"$ref": "#/$defs/nativeCoordinate"}
+          },
+          "description": "One simple, implicitly closed contour in original Photoshop canvas pixels."
+        },
+        "featherPx": {"$ref": "#/$defs/nativeCoordinate"},
+        "outsideFade": {"type": "number", "minimum": 0, "maximum": 100}
+      }
+    },
+    "numberedMarkers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["number", "at"],
+        "additionalProperties": false,
+        "properties": {
+          "number": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+          "at": {
+            "type": "object",
+            "required": ["x", "y"],
+            "additionalProperties": false,
+            "properties": {
+              "x": {"$ref": "#/$defs/nativeCoordinate"},
+              "y": {"$ref": "#/$defs/nativeCoordinate"}
+            }
+          },
+          "text": {"type": "string"}
+        }
+      },
+      "description": "Per-map markers with unique numbers and native Photoshop pixel anchors."
+    },
+    "showKey": {
+      "type": "boolean",
+      "default": false,
+      "description": "Show numbered markers with text whose anchors are inside the crop."
     }
   },
   "$defs": {
@@ -126,6 +174,11 @@
     "id": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
+    },
+    "nativeCoordinate": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000
     }
   },
   "$comment": "Runtime resolves locator strings, intersects the crop with available image bounds, and rejects empty intersections. Retired overlays fields are ignored.",
