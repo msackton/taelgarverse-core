@@ -6,7 +6,7 @@ import {once} from 'node:events';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
 const root=process.cwd(),outputs=path.join(root,'outputs');await fs.mkdir(outputs,{recursive:true});
-const bundle=await build({entryPoints:['tests/fixtures/map-tools-browser.mjs'],outfile:'fixture.js',bundle:true,format:'iife',platform:'browser',target:'es2022',write:false,loader:{'.png':'dataurl','.svg':'dataurl'},logLevel:'silent'});
+const bundle=await build({entryPoints:['tests/fixtures/map-tools-browser.mjs'],outfile:'fixture.js',bundle:true,format:'iife',platform:'browser',target:'es2022',write:false,loader:{'.png':'dataurl','.svg':'dataurl','.woff2':'dataurl'},logLevel:'silent'});
 const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outputFiles.find(f=>f.path.endsWith('.css')).text;
 const real=process.env.MAP_PREVIEW_IMAGE,art=real?await fs.readFile(real):Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="#b7d8df"/><path d="M0 0H950L800 200 1100 380 900 700 500 600 200 1000H0Z" fill="#d9d8b9" stroke="#72876b" stroke-width="8"/><text x="500" y="350" font-family="serif" font-size="55" fill="#526750">The Green Sea</text></svg>');
 const config={image:'/map-image',bounds:[[0,0],real?[4070,6268]:[1000,1600]],height:'620px',width:'100%',minZoom:-5,maxZoom:4,fitBounds:true,measurement:{xScale:.6,yScale:.6,unit:'miles'}};

@@ -1069,7 +1069,7 @@ dimensions are decoded. Old draft `coordinateFrame` blocks require conversion
 as described in [the baseline guide](map-baseline-progress.md#older-drafts). Choose
 **Grid** or **Grid atlas** for square overlays, hover for the address,
 and click a cell to select it for copying. See [map addresses](map-editor.md#map-addresses). Use **Open map editor** in
-Obsidian for town placement, river/road paths and region border authoring. Embedded maps remain viewers. Retired `overlays`
+Obsidian for river/road paths and region border authoring. Embedded maps remain viewers. Retired `overlays`
 fields are ignored; masks, dimming and hide-content editing are removed. Publication validates the manifest/image
 pair and shares one tile pyramid across crops. See [map editor](map-editor.md)
 and [manifest delivery](maps.md#delivery-and-maintenance). Ordinary JSON files
@@ -1078,15 +1078,7 @@ asset suffixes. See [shared region layers](map-layers.md) for the schema, visibi
 controls, publication behavior and authoring limits. Each map offers no region
 layer checkboxes unless its block opts in with `toggleableLayers: [layer-id]`.
 
-The development Obsidian plugin also offers **Place town** in the separate map editor.
-Choose an existing note with `typeOf: settlement`, click a position and
-explicitly save. Only settlement notes appear in the picker. Its `mapLocation`
-frontmatter contains Photoshop `x` and `y` and an `importance` tier (`world`,
-`regional`, `local`, or `detail`). Local is the default. Increasing map detail
-reveals less prominent markers. New positions use whole native pixels and are
-independent of export crops.
-The plugin displays these notes as markers, excluding points outside the crop. Other note fields and prose are preserved. The website does not yet
-render these town markers. See [town placement](map-editor.md#place-towns).
+A note tagged `place` can have one `Metadata:map:v2` block with a `locations` list and one entry per map. Its geographic locator is an exact native pixel or a quoted square. Its optional symbol and label control what readers see. The placement command can save a geographic position with neither, or a label with its own anchor. The shared viewer draws eligible places on version 2 maps in both hosts. See [Place POI or label](map-editor.md#place-poi-or-label).
 
 River and road notes instead use `mapPath`, containing a `kind` (`river` or
 `road`), an optional `importance` (the same tiers, default `local`), and `source`,

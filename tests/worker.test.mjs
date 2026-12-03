@@ -141,6 +141,8 @@ test('Worker renders context-filtered maps and serves packaged tile assets witho
   assert.equal((await request(config.tile.baseUrl+'/0/999/999.webp')).status,404);
   assert.equal(await (await request('/theme/maps.js')).text(),'/generated/maps.js');
   assert.equal(await (await request('/theme/leaflet.css')).text(),'/generated/leaflet.css');
+  assert.equal(await (await request('/theme/fonts/map-labels/latin.woff2')).text(),'/fonts/map-labels/latin.woff2');
+  assert.equal(await (await request('/theme/fonts/map-labels/latin-ext.woff2')).text(),'/fonts/map-labels/latin-ext.woff2');
 });
 
 test('footer follows each publication pointer and rollback without cached metadata leaking',async()=>{

@@ -29,6 +29,7 @@ function absoluteConfig(config,origin) {
   if(result.tile)result.tile.baseUrl=absolute(result.tile.baseUrl);
   for(const layer of result.detailLayers??[])if(layer.image)layer.image=absolute(layer.image);
   for(const path of result.mapPaths??[])if(path.href)path.href=absolute(path.href);
+  for(const place of result.places??[])if(place.href)place.href=absolute(place.href);
   if(result.regionLinks)for(const key of Object.keys(result.regionLinks))result.regionLinks[key]=absolute(result.regionLinks[key]);
   return result;
 }

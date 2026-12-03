@@ -57,7 +57,7 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
   const viewport=doc.createElement('span');viewport.className='map-tool-viewport';root.append(viewport);
   button('Zoom out',()=>map.zoomOut(),{container:viewport}).textContent='−';button('Zoom in',()=>map.zoomIn(),{container:viewport}).textContent='+';
   button('Fit map',()=>map.fitBounds(bounds),{icon:'fit',container:viewport,small:true});
-  const layers=menu('Layers'),movedLayers=[...figure.querySelectorAll('.map-grid-controls,.map-region-controls,.map-detail-controls')];for(const controls of movedLayers)layers.panel.append(controls);layers.details.hidden=!movedLayers.length;
+  const layers=menu('Layers'),movedLayers=[...figure.querySelectorAll('.map-grid-controls,.map-region-controls,.map-detail-controls,.map-place-controls')];for(const controls of movedLayers)layers.panel.append(controls);layers.details.hidden=!movedLayers.length;
   const caption=figure.querySelector('figcaption'),sourceImage=caption.querySelector('a');
   let restoreSourceImage=()=>{};
   if(sourceImage){

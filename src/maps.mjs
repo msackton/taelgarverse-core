@@ -10,6 +10,7 @@ import {baselineViewConfig} from './map-block.mjs';
 
 import {resolvedMapLayers} from './map-layers.mjs';
 import {resolveMapPath,pathIntersectsCrop} from './map-feature-path.mjs';
+import {placeInCrop} from './map-place.mjs';
 
 const point = value => Array.isArray(value) && value.length === 2 && value.every(v => Number.isFinite(v) && Math.abs(v) <= 10_000_000);
 function number(value, fallback, name) {
@@ -105,6 +106,13 @@ export function parseMap(source, store, author, {verifyImage=true}={}) {
 export function resolveMap(source, env) {
   const {entry,config,manifest} = parseMap(source,env.store,env.entry);
   if(config.version===2){
+    const places=[];
+    for(const target of env.store.mapPlaces ?? []){
+      if(!availableInContext(target,env.context ?? {date:env.date,campaigns:[]}))continue;
+      const place=placeInCrop(target.mapPlace,config);
+      if(place)places.push({...place,href:pageUrl(target.slug,env.date,env.context)});
+    }
+    if(places.length)config.places=places;
     const paths=[];
     for(const target of env.store.entries??[]){
       if(!target.note?.metadata?.mapPath || !availableInContext(target,env.context??{date:env.date,campaigns:[]}))continue;

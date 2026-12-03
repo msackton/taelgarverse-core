@@ -13,7 +13,8 @@
     "publish": "node scripts/publish-content.mjs",
     "maps:build": "node scripts/build-map-package.mjs",
     "maps:pack": "node scripts/build-map-package.mjs --pack",
-    "test:ui:maps": "node tests/browser/map-tools.mjs"
+    "test:ui:maps": "node tests/browser/map-tools.mjs",
+    "test:ui:map-places": "node tests/browser/map-places.mjs"
   },
   "dependencies": {
     "cheerio": "1.2.0",
@@ -23,6 +24,7 @@
     "markdown-it-deflist": "4.0.0",
     "markdown-it-emoji": "3.1.0",
     "markdown-it-footnote": "4.0.0",
+    "rbush": "4.0.1",
     "sharp": "0.35.5",
     "yaml": "2.9.1"
   },

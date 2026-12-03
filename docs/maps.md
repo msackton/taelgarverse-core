@@ -199,12 +199,7 @@ overlay is on. It reads the hovered or selected point, including south of the
 equator. Latitude labels and lines use the full source coordinates on cropped
 exports.
 
-The Obsidian map editor offers **Place town** in a separate tab. A new placement
-saves whole-pixel X/Y in the town note's `mapLocation` and displays a clickable
-marker. The selected `symbol` and `importance` control its appearance and zoom
-visibility. World, Regional, Local (default), and Detail retain progressively
-closer visibility thresholds, independent of the active grid. Placement requires
-an explicit Save. See [town placement](map-editor.md#place-towns).
+Version 2 maps draw opt-in symbols and names from place notes’ `Metadata:map:v2` blocks. Both hosts use the same zoom thresholds, independent controls for points of interest and place names, and collision handling. The website includes only places available to the reader and links them in the current date and campaign context. Place notes can also carry an invisible geographic position. See [Place POI or label](map-editor.md#place-poi-or-label).
 
 River and road notes can carry `mapPath: {kind, importance, source}`. The source
 is a vault-root-relative `.map-path.json` file containing `{version: 1, points}`;
@@ -350,7 +345,9 @@ npm ci
 npm run maps:pack
 ```
 
-The archive is `.cache/packages/taelgar-maps-0.5.0.tgz`. CI also builds it and
+Run `npm run test:ui:map-places` to check the shared labels at overview and close zoom, including font loading, collision priority, native offsets and both layer toggles in Chromium.
+
+The archive is `.cache/packages/taelgar-maps-0.6.0.tgz`. CI also builds it and
 attaches it as the **taelgar-maps** artifact. A consuming app installs the archive
 and locks its integrity; its own build bundles the viewer. `maps:build` produces
 the unpacked package. These commands do not publish to a package registry or

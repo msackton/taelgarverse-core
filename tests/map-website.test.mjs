@@ -182,6 +182,14 @@ test('publication rejects map assets changed after validation and before packagi
 
 test('prepared maps survive Node and compiled Worker rendering with fetchable assets',async t=>{
   const f=await fixture(t,{sourceOffset:[2100,3100]});
+  const placeNote=(metadata,fields)=>'---\ntags: [place]\ntypeOf: settlement\n'+metadata+'\n---\n# Place\n\n%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    '+fields+'\n%%^End%%\n';
+  const pin='locator: {x: 2140, y: 3120}\n    importance: regional\n    symbol: auto\n    label: true';
+  await fs.writeFile(path.join(f.directory,'assets/maps/poi-symbols.yaml'),'default: {world: triangle, regional: triangle, local: triangle, detail: triangle}\nbyType: {settlement: {regional: square}}');
+  await fs.writeFile(path.join(f.directory,'Market.md'),placeNote('name: Old Market',pin));
+  await fs.writeFile(path.join(f.directory,'Wood.md'),placeNote('','label: {at: {x: 2260, y: 3120}}').replace('Metadata:map:v2','metadata:map:v2'));
+  await fs.writeFile(path.join(f.directory,'Hidden.md'),placeNote('noPublish: true',pin));
+  await fs.writeFile(path.join(f.directory,'Future.md'),placeNote('created: 9999',pin));
+  await fs.writeFile(path.join(f.directory,'Unmarked.md'),placeNote('','locator: {x: 2140, y: 3120}'));
   f.manifest.layers=['borders.map-layers.json'];
   const layers={version:1,layers:[{id:'regions',name:'Regions',regions:[{id:'one',name:'One',note:'One.md',points:[[2100,3100],[2400,3100],[2300,3190]]}]}]};
   await fs.writeFile(f.manifestFile,JSON.stringify(f.manifest));
@@ -223,6 +231,13 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   assert.deepEqual(maps[0].regionLayers[0].regions,layers.layers[0].regions);
   assert.equal(maps[0].regionLayers[0].toggleable,false);
   assert.deepEqual(maps[0].sourceOffset,[2100,3100]);
+  assert.deepEqual(maps[0].places.map(p=>[p.id,p.name,p.point,p.labelPoint,p.symbol]),
+    [['Market.md','Old Market',[2140,3120],[2140,3120],'square']]);
+  assert.match(maps[0].places[0].href,/^\/page\/market/);
+  assert.deepEqual(maps[1].places.map(p=>[p.id,p.point,p.labelPoint]),[['Wood.md',undefined,[2260,3120]]]);
+  const catalogue=await (await request('/api/maps?page=Map')).json();
+  const catalogueMap=await (await request('/api/maps?id='+catalogue.maps[0].id)).json();
+  assert.match(catalogueMap.map.config.places[0].href,/^https:\/\/taelgar\.org\/page\//);
   assert.deepEqual(maps[0].detailLayers,[{...detail,image:'/assets/assets/maps/detail.png'}]);
   assert.equal(maps[1].detailLayers,undefined,'separate map blocks opt in independently');
   assert.deepEqual(Buffer.from(await (await request(maps[0].detailLayers[0].image)).arrayBuffer()),detailPNG);
@@ -329,6 +344,24 @@ test('regional publication validates full PNGs, dimensions, exact paths and excl
   await fs.writeFile(path.join(f.directory,'assets/private/detail.map-detail.json'),JSON.stringify(detail));
   f.block.details=['assets/private/detail.map-detail.json'];await fs.writeFile(path.join(f.directory,'Map.md'),fence(f.block));
   await assert.rejects(prepareMaps(f.store(),path.join(f.directory,'tiles')),/Regional manifest missing/);
+});
+
+test('symbol-rule changes reach the working vault and invalidate the publication fingerprint',async t=>{
+  const f=await fixture(t,{width:210,height:96});
+  const filename='assets/maps/poi-symbols.yaml';
+  const rules='default: {world: triangle, regional: triangle, local: dot, detail: dot}';
+  await fs.writeFile(path.join(f.directory,filename),rules);
+  const working=await fs.mkdtemp(path.join(ROOT,'.cache','poi-working-'));await fs.rmdir(working);
+  t.after(()=>fs.rm(working,{recursive:true,force:true}));
+  await copyWorkingVault(f.directory,working);
+  const snapshot=new Store({...f.settings,source_dir:working});
+  assert.equal(snapshot.poiSymbols.default.world,'triangle');
+  assert.equal(snapshot.lookup(filename).entry,undefined);
+  const old=buildFingerprint(f.settings,{});
+  await fs.writeFile(path.join(f.directory,filename),rules.replace('world: triangle','world: gate'));
+  assert.notEqual(buildFingerprint(f.settings,{}),old);
+  assert.equal(f.store().poiSymbols.default.world,'gate');
+  assert.equal(snapshot.poiSymbols.default.world,'triangle');
 });
 
 test('map catalogue prepares local maps before the first article request',async t=>{

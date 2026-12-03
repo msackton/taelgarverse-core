@@ -30,6 +30,7 @@ const assets=new Map([
   ['/maps.css',{filename:path.join(ROOT,'public/maps.css'),type:'text/css'}],
   ['/editor.css',{filename:path.join(ROOT,'obsidian/taelgarverse/maps/editor.css'),type:'text/css'}],
 ]);
+for(const file of ['latin.woff2','latin-ext.woff2'])assets.set('/fonts/map-labels/'+file,{filename:path.join(ROOT,'public/fonts/map-labels',file),type:'font/woff2'});
 let tile;
 if(!values['no-tiles']){
   const entry={id:'map.png',target:'map.png',extension:'.png',filename:image,note:null};

@@ -1,0 +1,202 @@
+[
+  {
+    "name": "exact world point and separate map and label",
+    "source": "---\ntypeOf: settlement\nmapLocation: {x: 10, y: 20}\n---\n\n%%^Metadata:map:v2%%\nlocations:\n  - {map: regional, locator: {x: 20, y: 40}}\n  - map: world\n    locator: {x: 123.125, y: 456.875}\n    importance: regional\n    symbol: auto\n    label: {at: {x: 132, y: 465}}\n%%^End%%\n",
+    "version": 2,
+    "worldLocator": {"x": 123.125, "y": 456.875},
+    "climatePoint": [123.125, 456.875],
+    "lint": "valid"
+  },
+  {
+    "name": "fine square label shares approximate geographic locator",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: '01.01.11/23', label: true}]\n%%^End%%",
+    "version": 2,
+    "worldLocator": "01.01.11/23",
+    "climatePoint": [75, 65],
+    "lint": "valid"
+  },
+  {
+    "name": "independent label has no geographic locator",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, label: {at: '002.002'}}]\n%%^End%%",
+    "version": 2,
+    "lint": "valid"
+  },
+  {
+    "name": "world map entry without position",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world}]\n%%^End%%",
+    "version": 2,
+    "lint": "valid"
+  },
+  {
+    "name": "road endpoints are distinct from a place locator",
+    "source": "---\ntypeOf: road\n---\n\n%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    label: {at: {x: 120, y: 130}}\n    endpoints:\n      - {feature: North Town, locator: {x: 50, y: 40}}\n      - {feature: South Town, locator: '002.002'}\n%%^End%%",
+    "version": 2,
+    "targets": ["North Town", "South Town"],
+    "lint": "valid"
+  },
+  {
+    "name": "waterway endpoints have directional roles",
+    "source": "---\ntypeOf: waterway\n---\n\n%%^Metadata:map:v2%%\nlocations: [{map: world, endpoints: [{role: outlet, feature: Lake}, {role: source, locator: {x: 55, y: 65}}]}]\n%%^End%%",
+    "version": 2,
+    "targets": ["Lake"],
+    "lint": "valid"
+  },
+  {
+    "name": "v1 current quoted square remains queryable",
+    "source": "%%^Metadata:map:v1%%\nlocations: [{map: world, locator: '002.002'}]\n%%^End%%",
+    "version": 1,
+    "worldLocator": "002.002",
+    "climatePoint": [60, 60],
+    "lint": "valid"
+  },
+  {
+    "name": "v1 historical address stays unresolved",
+    "source": "%%^Metadata:map:v1%%\nlocations: [{map: world, locator: '02.02.A.18'}]\n%%^End%%",
+    "version": 1,
+    "lint": "invalid"
+  },
+  {
+    "name": "v1 named route endpoints stay relationships only",
+    "source": "---\ntypeOf: waterway\n---\n\n%%^Metadata:map:v1%%\nlocations: [{map: world, role: source, feature: Mountain, locator: '002.002'}, {map: world, role: outlet, feature: Lake, locator: '01.01.11/23'}]\n%%^End%%",
+    "version": 1,
+    "targets": ["Mountain", "Lake"],
+    "lint": "valid"
+  },
+  {
+    "name": "old frontmatter point is ignored",
+    "source": "---\nmapLocation: {x: 50, y: 60}\n---\nTown.",
+    "lint": "skip"
+  },
+  {
+    "name": "example is not authored metadata",
+    "source": "~~~yaml\n%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 50, y: 60}}]\n%%^End%%\n~~~",
+    "lint": "skip"
+  },
+  {
+    "name": "duplicate blocks are invalid even across versions",
+    "source": "%%^Metadata:map:v1%%\nlocations: [{map: world, locator: '002.002'}]\n%%^End%%\n\n%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 50, y: 60}}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "duplicate location maps are invalid",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 50, y: 60}}, {map: world}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "duplicate YAML field names are invalid",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 50, x: 60, y: 70}}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "an atlas locator must also be quoted",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: 01.01.11/23}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "a symbol requires an exact point",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: '002.002', symbol: gate}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "boolean label needs a geographic locator",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, label: true}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "world point must be inside the native canvas",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 14400, y: 10}}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "point coordinates cannot be booleans",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: true, y: 10}}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "invalid waterway role profile",
+    "source": "---\ntypeOf: waterway\n---\n\n%%^Metadata:map:v2%%\nlocations: [{map: world, endpoints: [{role: source}, {role: source}]}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "YAML 1.2 exponent and leading-zero decimal coordinates",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 6.0250123e1, y: 060}, label: True}]\n%%^End%%",
+    "version": 2,
+    "worldLocator": {
+      "x": 60.250123,
+      "y": 60
+    },
+    "climatePoint": [
+      60.250123,
+      60
+    ],
+    "lint": "valid"
+  },
+  {
+    "name": "legacy boolean words are plain endpoint names in v2",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, endpoints: [{feature: yes}, {feature: 2026-12-03}]}]\n%%^End%%",
+    "version": 2,
+    "targets": [
+      "yes",
+      "2026-12-03"
+    ],
+    "lint": "valid"
+  },
+  {
+    "name": "legacy boolean words cannot enable labels",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 60, y: 60}, label: yes}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "a second YAML document invalidates a v2 block",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 60, y: 60}}]\n---\nlocations: [{map: world}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "v2 rejects explicit YAML 1.2 directives",
+    "source": "%%^Metadata:map:v2%%\n%YAML 1.2\n---\nlocations: [{map: world, locator: {x: 60, y: 60}}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "v2 rejects YAML 1.1 directives",
+    "source": "%%^Metadata:map:v2%%\n%YAML 1.1\n---\nlocations: [{map: world, locator: {x: 60, y: 60}}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "v2 rejects explicit scalar YAML tags",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: !!int 60, y: 60}}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "a square must use quotes rather than a YAML block scalar",
+    "source": "%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    locator: |-\n      002.002\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "blank geographic locator with a separately placed label",
+    "source": "%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    locator:\n    label: {at: '002.002'}\n%%^End%%",
+    "version": 2,
+    "lint": "valid"
+  },
+  {
+    "name": "route endpoints can be named with blank or null locators",
+    "source": "---\ntypeOf: road\n---\n\n%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    locator: null\n    endpoints:\n      - feature: Town\n        locator:\n      - feature: Bridge\n        locator: null\n%%^End%%",
+    "version": 2,
+    "targets": ["Town", "Bridge"],
+    "lint": "valid"
+  },
+  {
+    "name": "a blank locator cannot place a symbol",
+    "source": "%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    locator:\n    symbol: auto\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "a null locator cannot anchor a label",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: null, label: true}]\n%%^End%%",
+    "lint": "invalid"
+  },
+  {
+    "name": "an unresolved v2 string is still invalid",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: '13.06.B.82', label: {at: '002.002'}}]\n%%^End%%",
+    "lint": "invalid"
+  }
+]

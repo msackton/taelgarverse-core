@@ -12,11 +12,14 @@ import {validateManifest} from './map-core.mjs';
 import {validateMapLayers} from './map-layers.mjs';
 import {validateMapPath} from './map-feature-path.mjs';
 import {readMapPathFile} from './map-path-files.mjs';
+import {mapPlaceIdentity, parsePoiSymbols, placeForMap, POI_SYMBOLS_PATH} from './map-place.mjs';
+import {readMapRecord, selectWorldLocation} from './map-locator-record.mjs';
 export * from './content-store.mjs';
 
 export class Store extends ContentStore {
   constructor(settings) {
     const entries = [], warnings = [],pathFiles=new Map();
+    let poiSymbols = null;
     const excludedFolders = new Set(readFolderExclusions(settings.vault_dir));
     const walk = directory => {
       const folder = path.relative(settings.source_dir,directory).split(path.sep).join('/');
@@ -28,6 +31,11 @@ export class Store extends ContentStore {
         if (!isInside(settings.source_dir, fs.realpathSync(filename))) continue;
         if (file.isDirectory()) {
           walk(filename);
+          continue;
+        }
+        if (relative === POI_SYMBOLS_PATH) {
+          try { poiSymbols = parsePoiSymbols(fs.readFileSync(filename, 'utf8')); }
+          catch (error) { throw new Error(relative + ': ' + error.message); }
           continue;
         }
         const extension = path.extname(file.name).toLowerCase();
@@ -69,11 +77,22 @@ export class Store extends ContentStore {
     const calendar=loadCalendarDefinitions(settings.vault_dir,{optional:true});
     for(const entry of entries) {
       const metadata=entry.note?.metadata;
+      if (metadata && /%%\^Metadata:map:v2%%/i.test(entry.note.body)) {
+        const identity = mapPlaceIdentity(entry.id, metadata);
+        if (identity) {
+          const location = selectWorldLocation(readMapRecord(entry.note.source));
+          const place = placeForMap(identity, location, poiSymbols);
+          if (place) entry.mapPlace = place;
+          if (location?.symbol === 'auto' && !poiSymbols)
+            warnings.push(entry.id + ': automatic map symbol needs ' + POI_SYMBOLS_PATH);
+        }
+      }
       if(metadata && isCalendarExpression(metadata.born || metadata.created))
         entry.availability=compileAvailability(entry,calendar?.backend);
     }
     super(entries,warnings,settings);
     this.calendar=calendar;
     this.mapPathFiles=pathFiles;
+    this.poiSymbols=poiSymbols;
   }
 }

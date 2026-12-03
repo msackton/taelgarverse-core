@@ -1,3 +1,15 @@
+/* Radley Regular v24, distributed under the SIL Open Font License 1.1.
+   Copyright 2011 The Radley Project Authors. See fonts/map-labels/OFL.txt. */
+@font-face {
+  font-family:Radley; font-style:normal; font-weight:400; font-display:swap;
+  src:url(fonts/map-labels/latin-ext.woff2) format('woff2');
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+@font-face {
+  font-family:Radley; font-style:normal; font-weight:400; font-display:swap;
+  src:url(fonts/map-labels/latin.woff2) format('woff2');
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
 .article-main .leaflet-map { margin:1.5rem 0; width:100%; max-width:100%; }
 .map-canvas { height:min(var(--map-height,600px),75vh); width:var(--map-width,100%); max-width:100%; min-height:240px; border:1px solid #aaa; border-radius:4px; background:#e7e4dc; isolation:isolate; z-index:0; }
 .map-canvas[hidden] { display:none; }
@@ -36,6 +48,30 @@
 .map-detail-controls { display:inline-flex; flex-wrap:wrap; align-items:center; gap:.5rem; }
 .map-detail-controls[hidden] { display:none; }
 .map-detail-controls select { max-width:18rem; }
+.map-place-controls { display:inline-flex; flex-wrap:wrap; gap:.6rem; }
+.map-place-controls label { display:inline-flex; gap:.25rem; align-items:center; cursor:pointer; }
+.map-place-anchor,.map-place-measure { pointer-events:none; }
+.map-place-measure { position:absolute; inset:0; visibility:hidden; overflow:hidden; }
+.map-canvas :is(.map-place-pin,.map-place-name) {
+  position:absolute; display:block; box-sizing:border-box; width:max-content; max-width:none; height:auto; min-height:0;
+  margin:0; padding:0; border:0; border-radius:0; box-shadow:none; background:transparent;
+}
+.map-canvas .map-place-pin {
+  display:grid; place-items:center; width:max(22px,var(--map-pin-width)); height:max(22px,var(--map-pin-height));
+  transform:translate(-50%,-50%);
+}
+.map-canvas .map-place-pin img { display:block; width:var(--map-pin-width); height:var(--map-pin-height); max-width:none; margin:0; pointer-events:none; }
+.map-canvas .map-place-name {
+  color:#251b13; font:400 15px/1.12 Radley,Georgia,serif; white-space:nowrap; letter-spacing:normal; text-decoration:none;
+  text-shadow:-1px -1px 1px #fff6e6,1px -1px 1px #fff6e6,-1px 1px 1px #fff6e6,1px 1px 1px #fff6e6,0 0 4px #fff6e6;
+}
+.map-canvas .map-place-name[data-importance=world] { font-size:19px; }
+.map-canvas .map-place-name[data-importance=regional] { font-size:17px; }
+.map-canvas .map-place-name[data-importance=detail] { font-size:14px; }
+.map-canvas :is(a,button):is(.map-place-pin,.map-place-name) { pointer-events:auto; cursor:pointer; }
+.map-canvas :is(a,button).map-place-name:hover { color:#251b13; text-decoration:underline; }
+.map-canvas :is(.map-place-pin,.map-place-name):focus-visible { outline:2px solid #126c9a; outline-offset:2px; }
+.map-canvas:is(.map-editing,.map-measuring) :is(a,button):is(.map-place-pin,.map-place-name) { pointer-events:none; }
 
 /* Shared tool strip follows the host's website, Obsidian or room palette. */
 .map-with-tools,.map-widget-header,.map-tools,.map-grid-readout {
@@ -71,7 +107,7 @@
 .map-tool-popover label { display:flex; align-items:center; gap:6px; font-size:12px; }
 .map-tool-popover input[type=color] { width:35px; height:30px; padding:2px; }
 .map-tool-popover select { font:inherit; min-height:30px; }
-.map-tool-popover .map-grid-controls,.map-tool-popover .map-region-controls,.map-tool-popover .map-detail-controls { display:flex; flex-direction:column; align-items:flex-start; margin-bottom:12px; }
+.map-tool-popover .map-grid-controls,.map-tool-popover .map-region-controls,.map-tool-popover .map-detail-controls,.map-tool-popover .map-place-controls { display:flex; flex-direction:column; align-items:flex-start; margin-bottom:12px; }
 .map-tool-help,.map-tool-popover .map-measure-help { flex-basis:100%; margin:0; font:12px/1.5 system-ui,sans-serif; color:var(--map-ui-muted); }
 .map-with-tools .map-canvas { border-radius:0 0 4px 4px; }
 .map-tool-readout { position:absolute; z-index:500; left:12px; bottom:12px; max-width:calc(100% - 24px); box-sizing:border-box; padding:7px 10px; border:1px solid var(--map-ui-border); border-radius:5px; background:var(--map-ui-surface); color:var(--map-ui-text); font:12px/1.4 system-ui,sans-serif; pointer-events:none; }

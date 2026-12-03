@@ -1,0 +1,161 @@
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import fs from 'node:fs/promises';
+import {createServer} from 'node:http';
+import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+import {build} from 'esbuild';
+import {chromium} from 'playwright';
+
+const root=fileURLToPath(new URL('../../',import.meta.url));
+const {outputFiles:[fixture]}=await build({absWorkingDir:root,entryPoints:['tests/fixtures/map-places-browser.mjs'],bundle:true,
+  format:'iife',platform:'browser',target:'es2022',write:false});
+const native=(x,y)=>[5207+x,5533+y];
+const placement=(id,name,x,y,fields={})=>({id,name,importance:'world',labelPoint:native(x,y),...fields});
+const namedPin=(id,name,x,y,fields={})=>placement(id,name,x,y,{point:native(x,y),symbol:'square',labelAtPin:true,...fields});
+const places=[
+  placement('00-world','The World Crossing',760,484),
+  placement('00-competing','Crossing Marsh',760,484,{importance:'regional'}),
+  placement('01-center','Great Marsh',500,300),
+  namedPin('02-gate','Cairn Gate',920,375,{href:'/page/cairn-gate?context=dunmar',symbol:'gate'}),
+  placement('03-east','Ālendā Shore',1270,400,{href:'https://taelgar.org/page/east'}),
+  {id:'04-plain',name:'Unmarked Exact Place',point:native(700,690),importance:'world'},
+  namedPin('05-outside','Beyond the crop',180,400),
+  namedPin('06-near','Longwater Watch',1080,750,{importance:'detail'}),
+  namedPin('07-pin-only','Moor Cross',550,720,{labelPoint:undefined}),
+  ...Array.from({length:48},(_,index)=>{
+    const x=700+(index%8)*18,y=520+Math.floor(index/8)*15;
+    const position=placement('crowded-'+String(index).padStart(2,'0'),['Orchard','South Gate','Cairn','Flint bridge','Abbot’s Ford','Upper Moss'][index%6]+' '+(1+index),x,y,{labelAtPin:true,importance:index%4?'regional':'world'});
+    if(index%5===0)Object.assign(position,{point:native(x,y),symbol:'dot'});
+    return position;
+  }),
+];
+const config={version:2,image:'/image.svg',bounds:[[0,0],[1000,1600]],crop:{x:200,y:100,width:1200,height:800},sourceOffset:native(0,0),
+  fitBounds:true,minZoom:-3,maxZoom:4,measurement:null,places};
+const figure=(id,settings)=>`<figure id="${id}" class="leaflet-map" data-map='${JSON.stringify(settings).replaceAll("'",'&#39;')}'>
+  <div class="map-canvas" tabindex="0" role="region" aria-label="Map canvas"></div><figcaption><span class="map-status"></span></figcaption></figure>`;
+const art='<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="#d8d4aa"/><path fill="#b4cbd0" d="M0 0H1600V270L1170 270Q1100 410 980 345Q780 250 690 260L0 230ZM0 690Q380 610 560 650Q670 720 785 695L800 950 0 1000Z"/><path fill="none" d="M230 574Q410 425 670 480Q800 530 920 375Q1020 320 1250 650" stroke="#918f6e" stroke-width="4" stroke-dasharray="12 8"/></svg>';
+const routes=new Map([
+  ['/fixture.js',['text/javascript',fixture.contents]],
+  ['/theme/leaflet.css',['text/css',await fs.readFile(path.join(root,'node_modules/leaflet/dist/leaflet.css'))]],
+  ['/theme/maps.css',['text/css',await fs.readFile(path.join(root,'public/maps.css'))]],
+  ['/image.svg',['image/svg+xml',art]],
+]);
+for(const file of ['latin.woff2','latin-ext.woff2'])routes.set('/theme/fonts/map-labels/'+file,['font/woff2',await fs.readFile(path.join(root,'public/fonts/map-labels',file))]);
+let releaseFonts;
+const waitForFonts=new Promise(resolve=>{releaseFonts=resolve;});
+const server=createServer(async (req,res)=>{
+  const route=routes.get(req.url);
+  if(route){
+    if(route[0]==='font/woff2')await waitForFonts;
+    res.setHeader('Content-Type',route[0]);res.end(route[1]);return;
+  }
+  res.setHeader('Content-Type','text/html');
+  if(req.url.startsWith('/page/')){res.end('<h1>Cairn Gate</h1>');return;}
+  res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="stylesheet" href="/theme/leaflet.css"><link rel="stylesheet" href="/theme/maps.css">
+    <style>body{margin:0;font-family:system-ui} figure{margin:1rem auto;width:90%;max-width:850px}.map-canvas{height:520px}</style></head><body>
+    ${figure('read',config)}${figure('editor',config)}${figure('empty',{...config,places:[]})}<script src="/fixture.js"></script></body></html>`);
+}).listen(0,'127.0.0.1');
+await once(server,'listening');
+const executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+let browser;
+try{
+  browser=await chromium.launch({executablePath});
+  const page=await browser.newPage({viewport:{width:1000,height:760}});
+  page.setDefaultTimeout(5000);
+  const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(`http://127.0.0.1:${server.address().port}`,{waitUntil:'domcontentloaded'});
+  const read=page.locator('#read'),editor=page.locator('#editor'),empty=page.locator('#empty');
+  const pin=(map,id)=>map.locator(`.map-place-pin[data-place-id="${id}"]`);
+  const label=(map,id)=>map.locator(`.map-place-name[data-place-id="${id}"]`);
+  const center=label(read,'01-center');
+  await center.waitFor();
+  const fallbackWidth=(await center.boundingBox()).width;
+  releaseFonts();
+  await page.waitForFunction(()=>[...document.fonts].filter(face=>face.family==='Radley' && face.status==='loaded').length===2);
+  await page.waitForFunction(()=>document.querySelector('#read .map-place-name[data-place-id="01-center"]').getBoundingClientRect().width>0);
+  const metrics=await center.evaluate(node=>({font:getComputedStyle(node).fontFamily,width:node.getBoundingClientRect().width}));
+  assert.match(metrics.font,/^Radley/);assert.notEqual(metrics.width,fallbackWidth,'the bundled font changes the measured label');
+
+  async function snapshot(map){
+    return map.evaluate(figure=>[...figure.querySelectorAll('.leaflet-pane .map-place-name')].map(node=>{
+      const {x,y,width,height}=node.getBoundingClientRect();return {id:node.dataset.placeId,x,y,width,height};
+    }));
+  }
+  function noCollisions(labels){
+    for(const [i,a] of labels.entries())for(const b of labels.slice(i+1)){
+      assert.ok(a.x+a.width<=b.x || b.x+b.width<=a.x || a.y+a.height<=b.y || b.y+b.height<=a.y,`${a.id} overlaps ${b.id}`);
+    }
+  }
+  const project=async (x,y)=>read.evaluate((figure,[x,y])=>{
+    const canvas=figure.querySelector('.map-canvas'),frame=canvas.getBoundingClientRect();
+    const point=window.mapViews.read.map.latLngToContainerPoint([1000-y,x]);
+    return {x:frame.x+canvas.clientLeft+point.x,y:frame.y+canvas.clientTop+point.y};
+  },[x,y]);
+  const coordinate=await project(500,300),centerBox=await center.boundingBox();
+  assert.ok(Math.abs(centerBox.x+centerBox.width/2-coordinate.x)<1 && Math.abs(centerBox.y+centerBox.height/2-coordinate.y)<1,
+    'the named square stays exactly centered in the non-zero native source frame after the font loads');
+  const gate=pin(read,'02-gate'),gateBox=await gate.boundingBox(),gateName=await label(read,'02-gate').boundingBox(),gatePoint=await project(920,375);
+  assert.ok(Math.abs(gateBox.x+gateBox.width/2-gatePoint.x)<1 && Math.abs(gateBox.y+gateBox.height/2-gatePoint.y)<1);
+  assert.ok(gateName.x>gatePoint.x && gateName.x-gatePoint.x<30,'the name uses a nearby offset around its pin');
+  assert.equal(await pin(read,'04-plain').count(),0);assert.equal(await label(read,'05-outside').count(),0);
+  assert.equal(await pin(read,'05-outside').count(),0);assert.equal(await pin(read,'06-near').count(),0);
+  assert.equal(await pin(read,'07-pin-only').count(),1);assert.equal(await label(read,'07-pin-only').count(),0);
+  const overview=await snapshot(read);
+  assert.ok(overview.some(place=>place.id==='00-world'));assert.ok(!overview.some(place=>place.id==='00-competing'));
+  assert.ok(overview.filter(place=>place.id.startsWith('crowded-')).length<48);
+  assert.ok(overview.filter(place=>place.id.startsWith('crowded-')).length>=4);noCollisions(overview);
+  await page.evaluate(places=>window.mapViews.read.dispose.updatePlaces(places),[...places].reverse());
+  assert.deepEqual(await snapshot(read),overview,'tie breaking and coordinates survive a reversed feature array');
+
+  const layers=map=>map.getByText('Layers',{exact:true});
+  await layers(read).click();
+  await read.getByLabel('Points of interest').uncheck();assert.equal(await gate.count(),0);assert.equal(await label(read,'02-gate').count(),1);
+  await read.getByLabel('Place names (beta)').uncheck();assert.equal((await snapshot(read)).length,0);
+  await read.getByLabel('Points of interest').check();assert.equal(await gate.count(),1);assert.equal((await snapshot(read)).length,0);
+  await read.getByLabel('Place names (beta)').check();await layers(read).click();
+  assert.equal(await label(read,'03-east').getAttribute('href'),'https://taelgar.org/page/east','catalogue links retain their public origin');
+
+  await page.evaluate(()=>window.mapViews.read.map.setView([507,760],2,{animate:false}));
+  await label(read,'00-world').waitFor();
+  const zoomed=await snapshot(read);noCollisions(zoomed);
+  assert.ok(zoomed.length>overview.length,'zoom reveals additional independent labels');
+  assert.equal(await label(read,'03-east').count(),0,'offscreen anchors leave the rendered viewport');
+  await page.evaluate(()=>{window.mapViews.read.map.options.inertia=false;});
+  const view=await read.locator('.map-canvas').boundingBox();
+  const beforeDrag=await project(760,484);
+  await page.mouse.move(view.x+view.width*.68,view.y+view.height*.25);
+  await page.mouse.down();
+  await page.mouse.move(view.x+view.width*.28,view.y+view.height*.25,{steps:10});
+  await page.mouse.up();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.ok(Math.abs((await project(760,484)).x-beforeDrag.x)>100,'the panned map reprojects the source anchor');
+  noCollisions(await snapshot(read));
+  await page.evaluate(()=>window.mapViews.read.map.setView([250,1080],2,{animate:false}));
+  await pin(read,'06-near').waitFor();assert.equal(await label(read,'00-world').count(),0);
+  noCollisions(await snapshot(read));
+  await page.setViewportSize({width:560,height:730});
+  await page.waitForFunction(()=>window.mapViews.read.map.getSize().x<560);
+  noCollisions(await snapshot(read));
+  await page.evaluate(()=>window.mapViews.read.map.fitBounds(window.mapViews.read.map.options.maxBounds,{animate:false}));
+  await label(read,'02-gate').waitFor();
+  await Promise.all([page.waitForURL('**/page/cairn-gate?context=dunmar'),label(read,'02-gate').click()]);
+  await page.goBack();
+
+  await pin(editor,'02-gate').click();await label(editor,'02-gate').click();
+  assert.deepEqual(await page.evaluate(()=>window.openedPlaces),['02-gate','02-gate']);
+  const updateCheck=await editor.evaluate((figure,place)=>{
+    const view=window.mapViews.editor,canvas=figure.querySelector('.map-canvas'),toolbar=figure.querySelector('.map-tools'),center=view.map.getCenter();
+    view.dispose.updatePlaces([place]);
+    return [canvas===figure.querySelector('.map-canvas'),toolbar===figure.querySelector('.map-tools'),center.equals(view.map.getCenter())];
+  },placement('saved','New name',750,455));
+  assert.deepEqual(updateCheck,[true,true,true]);await label(editor,'saved').waitFor();assert.equal(await pin(editor,'02-gate').count(),0);
+  await layers(empty).click();assert.equal(await empty.getByLabel('Points of interest').isVisible(),true);
+  assert.equal(await empty.getByLabel('Place names (beta)').isVisible(),true);
+  await page.evaluate(()=>window.mapViews.editor.dispose());assert.equal(await label(editor,'saved').count(),0);
+  assert.deepEqual(errors,[]);
+  console.log(`Map places browser checks passed with ${overview.length} labels at overview and ${zoomed.length} at close zoom.`);
+}finally{
+  releaseFonts();await browser?.close();await new Promise(resolve=>server.close(resolve));
+}

@@ -13,7 +13,6 @@ const bundle=await build({absWorkingDir:ROOT,entryPoints:['obsidian/taelgarverse
     b.onResolve({filter:/\/tracing-image\.mjs$/},()=>({path:'test-tracing',external:true}));
     b.onResolve({filter:/\/regions\.mjs$/},()=>({path:'test-regions',external:true}));
     b.onResolve({filter:/\/paths\.mjs$/},()=>({path:'test-paths',external:true}));
-    b.onResolve({filter:/\/towns\.mjs$/},()=>({path:'test-towns',external:true}));
   }}]});
 const plain=value=>JSON.parse(JSON.stringify(value));
 function host(){
@@ -36,8 +35,8 @@ function host(){
       const row={config:JSON.parse(figure.dataset.map),figure,disposed:false};renders.push(row);
       const decoration=options?.decorate?.({config:row.config,canvas:figure.querySelector('.map-canvas')});
       return ()=>{row.disposed=true;decoration?.();};
-    }}:name==='test-details'?{mountDetailEditor:()=>()=>{}}:name==='test-paths'?{mountNotePaths:()=>()=>{}}:name==='test-tracing'?{mountTracingImage:()=>()=>{}}:name==='test-regions'?{mountRegionEditor:()=>()=>{}}:name==='test-towns'?{mountTownPlacement:options=>{placements.push(options);const dispose=()=>{};dispose.updateNote=()=>{};return dispose;}}:require(name)});
-  const api=module.exports,feature={app,active:true,editors:new Set(),maps:new Set()};
+    }}:name==='test-details'?{mountDetailEditor:()=>()=>{}}:name==='test-paths'?{mountNotePaths:()=>()=>{}}:name==='test-tracing'?{mountTracingImage:()=>()=>{}}:name==='test-regions'?{mountRegionEditor:()=>()=>{}}:require(name)});
+  const api=module.exports,feature={app,active:true,editors:new Set(),maps:new Set(),place:options=>placements.push(options)};
   return {api,app,feature,document,renders,placements,leaves,revealed,block,get note(){return note;},set note(value){note=value;},set delay(value){delay=value;}};
 }
 
@@ -48,11 +47,12 @@ test('opening a cropped embed creates a full-source editor tab without changing 
   assert.deepEqual(plain(view.getState()),{source:'assets/core.map.json',sourcePath:'Map.md',blockSource:JSON.stringify(h.block)+'\n',blockLine:2});
   assert.deepEqual(h.renders[0].config.crop,{x:0,y:0,width:1000,height:800});
   assert.equal(h.renders[0].config.overlays,undefined);
-  assert.equal(h.placements[0].editable,true);
+  const place=[...view.contentEl.querySelectorAll('button')].find(button=>button.textContent==='Place POI or label');
+  place.click();assert.equal(h.placements[0].selection.source,'assets/core.map.json');
   assert.equal(h.note,before);
   assert.equal(view.contentEl.querySelectorAll('input,select').length,0,'no old mask/crop inspector');
   const again=await h.api.openMapEditor(h.feature,'Map.md',{source:JSON.stringify(h.block)});
-  assert.equal(again,view);assert.equal(h.renders.length,1,'reopening keeps the editor and town draft');
+  assert.equal(again,view);assert.equal(h.renders.length,1,'reopening keeps the editor and its draft');
   view.onClose();assert.equal(h.renders[0].disposed,true);assert.equal(h.feature.editors.size,0);
 });
 

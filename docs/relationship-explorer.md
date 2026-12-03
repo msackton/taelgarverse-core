@@ -239,16 +239,19 @@ are required. The retired geographic/hierarchy layouts and `graphPositions`
 parser have been removed. Existing `graphPositions` metadata is ignored and
 can stay in notes; the explorer does not load map images.
 
-Road/river connections come only from `locations[].feature` in existing
-`%%^Metadata:map:v1%%` blocks, resolved relative to the route note:
+Road and waterway connections come from each named `endpoints[].feature` in the world entry of a `Metadata:map:v2` block, resolved relative to the route note. The explorer also reads named connections from existing v1 blocks.
 
 ```yaml
-%%^Metadata:map:v1%%
+%%^Metadata:map:v2%%
 locations:
-  - {role: source, feature: Aine Hills}
-  - {role: outlet, feature: Wistel}
+  - map: world
+    endpoints:
+      - {role: source, feature: Aine Hills}
+      - {role: outlet, feature: Wistel}
 %%^End%%
 ```
+
+A surveyed endpoint may have its own locator alongside its feature name. Its position can differ from the linked feature’s pin.
 
 Coordinates are optional. Roads can omit `role`. Source/outlet roles are
 retained as evidence in the connection details, with an action to open the

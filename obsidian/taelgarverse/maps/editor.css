@@ -4,16 +4,34 @@
 .map-editor-map { display:flex; flex-direction:column; flex:1; min-height:0; margin:0; }
 .map-editor-map .map-canvas { flex:1; min-height:240px; width:100%; height:auto; }
 .map-editor-map figcaption { flex:none; max-height:40%; overflow:auto; }
-.map-canvas.map-placing-town { cursor:crosshair; }
-.map-town-controls { display:flex; flex-wrap:wrap; gap:.5rem; align-items:center; flex-basis:100%; margin-top:.5rem; }
-.map-town-controls [hidden] { display:none !important; }
-.map-town-status { font-size:.9em; overflow-wrap:anywhere; }
-.map-town-symbol { display:inline-flex; align-items:center; gap:.4rem; }
-.map-town-symbol img { width:auto !important; height:18px !important; max-width:none !important; pointer-events:none; }
-.map-town-marker { display:flex; align-items:center; justify-content:center; background:transparent; border:0; }
-.map-town-marker img { display:block; width:auto !important; height:var(--map-town-icon-height,18px) !important; max-width:none !important; max-height:none !important; pointer-events:none; user-select:none; }
-.map-town-marker-draft::after { content:''; position:absolute; inset:1px; border:2px dashed #126c9a; border-radius:3px; pointer-events:none; }
-.map-town-marker:focus-visible { outline:2px solid #126c9a; outline-offset:1px; }
+.taelgar-placement-view { container-type:inline-size; }
+.map-placement { display:grid; grid-template-columns:minmax(15rem,21rem) minmax(0,1fr); gap:.85rem; height:100%; min-height:340px; }
+.map-placement [hidden] { display:none !important; }
+.map-placement-sidebar { min-width:0; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:.55rem; }
+.map-placement-sidebar label { display:flex; align-items:center; justify-content:space-between; gap:.35rem; font-size:.9em; }
+.map-placement-sidebar label input:not([type=checkbox]), .map-placement-sidebar select { min-width:0; max-width:65%; font-size:inherit; }
+.map-placement-sidebar small { overflow-wrap:anywhere; color:var(--text-muted,#555); }
+.map-placement-filters, .map-placement-edit { padding:.6rem; border:1px solid var(--background-modifier-border,#aaa); border-radius:.35rem; }
+.map-placement-filters label { margin-top:.35rem; }
+.map-placement-queue { flex:1 1 8rem; min-height:4rem; overflow:auto; display:grid; align-content:start; gap:.25rem; }
+.map-placement-queue button { min-width:0; height:auto; display:flex; flex-direction:column; align-items:flex-start; padding:.3rem .55rem; text-align:left; white-space:normal; }
+.map-placement-queue button[aria-pressed=true] { background:var(--background-modifier-hover,#dfe6e1); box-shadow:inset 3px 0 var(--interactive-accent,#087aa6); }
+.map-placement-edit, .map-placement-appearance { display:flex; flex-direction:column; gap:.35rem; }
+.map-placement-actions { display:flex; gap:.35rem; flex-wrap:wrap; }
+.map-placement-actions button[aria-keyshortcuts] { background:var(--interactive-accent,#087aa6); color:var(--text-on-accent,#fff); }
+.map-placement-symbol { height:18px; width:auto; }
+.map-placement-status { overflow-wrap:anywhere; font-size:.9em; }
+.map-placement-figure { min-width:0; min-height:0; display:flex; flex-direction:column; margin:0; }
+.map-placement-figure .map-canvas { flex:1; min-height:220px; height:auto; width:100%; }
+.map-canvas.map-placing-feature:not(.map-measuring) { cursor:crosshair !important; }
+.map-placement-preview { display:grid; place-items:center; width:100%; height:100%; border:2px dashed #087aa6; outline:1px solid white; border-radius:50%; }
+.map-placement-preview.is-label { border-radius:2px; }
+.map-placement-preview img { display:block; max-width:18px; max-height:18px; pointer-events:none; }
+.map-placement-preview .map-place-name { left:50%; top:50%; transform:translate(-50%,-50%); }
+.map-placement-preview.has-artwork .map-place-name { left:100%; transform:translate(5px,-50%); }
+@container (max-width: 650px) {
+  .map-placement { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(11rem,1fr) minmax(16rem,2fr); }
+}
 
 .map-region-editor { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem; width:100%; min-width:0; margin:.5rem 0; padding:.6rem; border:1px solid var(--background-modifier-border,#aaa); }
 .map-region-editor label { display:inline-flex; align-items:center; gap:.3rem; }

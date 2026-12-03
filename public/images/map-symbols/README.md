@@ -6,13 +6,7 @@ partial transparency are preserved; no recoloring, tracing or generated artwork.
 `source.json` records the source hash, exact Photoshop rectangles and PNG hashes.
 Names describe their visual shapes, not a settlement hierarchy or a map legend.
 
-The Obsidian town marker uses the note's `mapLocation.symbol`, defaulting to
-`square`, at 18 CSS pixels tall and centered on the saved point. All seven
-variants are available through the placement control's **Symbol** selector or
-direct frontmatter edits. Allowed values are `square`, `open-square`,
-`diagonal-square`, `crossed-square`, `dot`, `triangle`, and `gate`. Importance controls
-visibility independently of symbol shape. The native source pixels limit how
-sharp these symbols can be when enlarged.
+On an exact pin, `symbol: auto` reads the appropriate type and importance rule from the vault’s `assets/maps/poi-symbols.yaml`. An explicit `square`, `open-square`, `diagonal-square`, `crossed-square`, `dot`, `triangle` or `gate` selects that artwork in both hosts. Omitting the symbol hides the icon.
 
 Rebuild from the local source using the map-export Python dependencies:
 

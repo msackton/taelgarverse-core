@@ -26,7 +26,7 @@ export async function saveMapSession(app,session,draft,manifest){
   return {session:{path:session.path,guard:result.guard},block:result.block,source:result.guard.body};
 }
 
-// Both map drawing and town placement preserve live editor buffers and use
+// Map drawing and place placement preserve live editor buffers and use
 // atomic vault updates for closed notes. The patcher owns its conflict guard.
 export async function writeMapNote(app,path,patcher){
   const editors=mapEditors(app,path);let result;
@@ -42,6 +42,7 @@ export async function writeMapNote(app,path,patcher){
   }else{
     const file=app.vault.getAbstractFileByPath(path);if(!file)throw new Error('The originating note was moved or deleted.');
     await app.vault.process(file,text=>{
+      if(file.path!==path)throw new Error('The originating note was moved during Save.');
       if(mapEditors(app,path).length)throw new Error('The note opened in an editor during Save. Retry Save against its current buffer.');
       result=patcher(text);return result.text;
     });

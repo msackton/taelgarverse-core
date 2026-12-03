@@ -21,11 +21,11 @@ test('Wrangler custom build produces map and diagram assets without a prior loca
   });
   await fs.symlink(path.join(ROOT,'node_modules'),path.join(directory,'node_modules'),'junction');
   await fs.mkdir(path.join(directory,'scripts'));
-  for (const file of ['build-browser.mjs','build-core-release.mjs','repository-version.mjs']) {
+  for (const file of ['build-browser.mjs','build-core-release.mjs','repository-version.mjs','map-assets.mjs']) {
     await fs.copyFile(path.join(ROOT,'scripts',file),path.join(directory,'scripts',file));
   }
   await fs.cp(path.join(ROOT,'src/browser'),path.join(directory,'src/browser'),{recursive:true});
-  for(const file of ['map-details.mjs','map-feature-path.mjs','map-importance.mjs','map-layers.mjs','map-distance.mjs','map-path.mjs','map-sketch.mjs','map-core.mjs','map-square-grid.mjs','map-geometry.json'])await fs.copyFile(path.join(ROOT,'src',file),path.join(directory,'src',file));
+  for(const file of ['map-details.mjs','map-feature-path.mjs','map-importance.mjs','map-layers.mjs','map-distance.mjs','map-path.mjs','map-sketch.mjs','map-core.mjs','map-square-grid.mjs','map-geometry.json','map-symbols.json'])await fs.copyFile(path.join(ROOT,'src',file),path.join(directory,'src',file));
   const config = JSON.parse(await fs.readFile(path.join(ROOT,'wrangler.json'),'utf8'));
   await run(config.build.command,{cwd:directory,windowsHide:true});
   for (const file of ['maps.js','leaflet.css','diagrams.js','image-viewer.js','interactions.js']) {

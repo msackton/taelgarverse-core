@@ -1,0 +1,139 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {captureMapRecord,readMapRecord,patchWorldLocation,selectWorldLocation} from '../src/map-locator-record.mjs';
+import {routeConnections} from '../src/place-routes.mjs';
+
+const fixtures=JSON.parse(readFileSync(new URL('./fixtures/map-locator-records.json',import.meta.url),'utf8'));
+for(const fixture of fixtures){
+  test(fixture.name,()=>{
+    const record=readMapRecord(fixture.source);
+    assert.equal(record?.version,fixture.version);
+    assert.deepEqual(selectWorldLocation(record)?.locator,fixture.worldLocator);
+    if(record?.version===2){
+      const fromJson=JSON.parse(JSON.stringify(record));
+      assert.deepEqual(selectWorldLocation(fromJson),selectWorldLocation(record));
+    }
+    if(fixture.targets)assert.deepEqual(routeConnections(fixture.source).map(({target})=>target),fixture.targets);
+  });
+}
+
+test('new world metadata goes before Lint and leaves the note and line endings intact',()=>{
+  const before='\uFEFF---\r\nname: Test\r\n---\r\n\r\nA note.\r\n\r\n';
+  const lint='%%^Lint%%\r\n- [ ] Open item\r\n%%^End%%\r\n';
+  const text=before+lint;
+  const patch=patchWorldLocation(text,captureMapRecord(text),{locator:{x:8,y:12},symbol:'auto'});
+  assert.equal(patch.from,before.length);
+  assert.equal(patch.to,patch.from);
+  assert.equal(patch.text,before+patch.replacement+lint);
+  assert.ok(!/(?<!\r)\n/.test(patch.text));
+  assert.deepEqual(patch.location,{map:'world',locator:{x:8,y:12},importance:'local',symbol:'auto'});
+});
+
+test('existing body patches preserve endpoints, other entries, and comments byte for byte',()=>{
+  const text='%%^Metadata:map:v2%%\nlocations:\n'+
+    '  - map: world\n    locator:\n      x: 5.25 # coordinate\n      y: 6.5\n'+
+    '    label: {at: "002.002"} # offset\n    endpoints: [{feature: North, locator: {x: 30,y: 5}}, {feature: South}]\n'+
+    '  # other map\n  - {map: local, locator: {x: 0,y: 1}} # overview\n%%^End%%';
+  const patch=patchWorldLocation(text,captureMapRecord(text),{locator:{x:9,y:6.5}});
+  assert.equal(patch.text,text.replace('x: 5.25 #','x: 9 #'));
+  assert.deepEqual(patch.location.endpoints,[{feature:'North',locator:{x:30,y:5}},{feature:'South'}]);
+  assert.deepEqual(patch.location.label,{at:'002.002'});
+  assert.deepEqual(patchWorldLocation(patch.text,patch.guard,{importance:'world'}).location.locator,{x:9,y:6.5});
+});
+
+test('flow entries support additions and simultaneous removals',()=>{
+  const first='%%^Metadata:map:v2%%\nlocations: [{symbol: auto, label: true, map: world, locator: {x: 5, y: 6},}, {map: local},]\n%%^End%%';
+  const patch=patchWorldLocation(first,captureMapRecord(first),{symbol:null,label:null,importance:'world'});
+  assert.deepEqual(patch.location,{map:'world',importance:'world',locator:{x:5,y:6}});
+  assert.ok(patch.text.includes('{map: local},]'));
+  const second='%%^Metadata:map:v2%%\nlocations: [{map: local},]\n%%^End%%';
+  const added=patchWorldLocation(second,captureMapRecord(second),{label:{at:'002.002'}});
+  assert.deepEqual(added.location,{map:'world',importance:'local',label:{at:'002.002'}});
+});
+
+test('placement can fill a blank locator and add a symbol without displacing comments',()=>{
+  for(const text of [
+    '%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    locator: # awaiting placement\n%%^End%%',
+    '%%^Metadata:map:v2%%\nlocations: [{map: world, locator:}]\n%%^End%%',
+    '%%^Metadata:map:v2%%\nlocations: [{map: world, locator: null}]\n%%^End%%',
+  ]){
+    const guard=captureMapRecord(text);
+    assert.equal(guard.location.locator,undefined);
+    const patch=patchWorldLocation(text,guard,{locator:{x:8,y:12},symbol:'auto'});
+    assert.deepEqual(patch.location,{map:'world',importance:'local',locator:{x:8,y:12},symbol:'auto'});
+    if(text.includes('#'))assert.ok(patch.text.includes('locator: {"x":8,"y":12} # awaiting placement'));
+  }
+});
+
+test('moving nested flow coordinates preserves their comments and other fields byte for byte',()=>{
+  const text='%%^Metadata:map:v2%%\nlocations: [{map: world,\n'+
+    '  label: {at: {x: 20, # surveyed from the bridge\n    y: 25}},\n'+
+    '  locator: {x: 10, # original authority\n    y: 15}, # location note\n'+
+    '  importance: local}, {map: regional}]\n%%^End%%';
+  const patch=patchWorldLocation(text,captureMapRecord(text),{
+    label:{at:{x:22,y:25}},locator:{x:10,y:18},importance:'world',
+  });
+  assert.equal(patch.text,text.replace('x: 20','x: 22').replace('y: 15','y: 18').replace('importance: local','importance: "world"'));
+  assert.deepEqual(patch.location,{map:'world',importance:'world',locator:{x:10,y:18},label:{at:{x:22,y:25}}});
+});
+
+test('block rewrites preserve key separator comments, trailing comments, and neighboring fields',()=>{
+  const text='%%^Metadata:map:v2%%\r\nlocations:\r\n'+
+    '  - map: world\r\n'+
+    '    locator: # approximate after survey\r\n      # method note\r\n      x: 10\r\n      y: 15\r\n'+
+    '    label: {at: "002.002"} # name placement\r\n'+
+    '    importance: regional # display tier\r\n'+
+    '  - {map: local}\r\n%%^End%%';
+  const patch=patchWorldLocation(text,captureMapRecord(text),{locator:'001.001',label:true,importance:'detail'});
+  assert.equal(patch.text,text.replace('locator: #','locator: "001.001" #')
+    .replace('      x: 10\r\n      y: 15\r\n','')
+    .replace('{at: "002.002"} #','true #').replace('regional #','"detail" #'));
+  assert.deepEqual(patch.location,{map:'world',locator:'001.001',label:true,importance:'detail'});
+});
+
+test('destructive edits with enclosed comments give manual guidance before a multi-field patch is returned',()=>{
+  for(const value of [
+    '    label: {at: {x: 20, # surveyed from the bridge\n      y: 25}}\n',
+    '    label:\n      at:\n        x: 20\n        y: 25 # surveyed from the bridge\n',
+  ]){
+    const text='%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    locator: {x: 10, y: 15}\n'+value+'%%^End%%';
+    const guard=captureMapRecord(text);
+    assert.throws(()=>patchWorldLocation(text,guard,{importance:'world',label:null}),/label.*YAML comment.*outside the field/);
+    assert.throws(()=>patchWorldLocation(text,guard,{importance:'world',label:{at:'002.002'}}),/label\.at.*YAML comment.*outside the field/);
+    const patch=patchWorldLocation(text,guard,{label:{at:{x:21,y:25}}});
+    assert.equal(patch.text,text.replace('x: 20','x: 21'));
+  }
+  const text='%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 10, # original authority\n y: 15}}]\n%%^End%%';
+  assert.throws(()=>patchWorldLocation(text,captureMapRecord(text),{locator:'001.001'}),/locator.*YAML comment.*outside the field/);
+});
+
+test('legacy upgrade preserves unresolved strings without creating a false location',()=>{
+  const historic="  - {map: world, locator: '13.06.B.82'} # map of record";
+  const other="  - {map: regional, locator: 'Old source'}";
+  const text=['%%^Metadata:map:v1%%','locations:',historic,other,'%%^End%%'].join('\n');
+  const patch=patchWorldLocation(text,captureMapRecord(text),{label:{at:{x:8,y:12}}});
+  assert.deepEqual(patch.location,{map:'world',importance:'local',label:{at:{x:8,y:12}}});
+  assert.ok(patch.text.includes('# '+historic));
+  assert.ok(patch.text.includes('# '+other));
+  assert.deepEqual(patch.guard.record.locations[1],{map:'regional',importance:'local'});
+});
+
+test('legacy road endpoints stay endpoints when upgrading an explicit world locator',()=>{
+  const legacy=fixtures.find(fixture=>fixture.name==='v1 named route endpoints stay relationships only').source;
+  const patch=patchWorldLocation(legacy,captureMapRecord(legacy),{locator:{x:10,y:20}});
+  assert.deepEqual(patch.location.locator,{x:10,y:20});
+  assert.deepEqual(patch.location.endpoints,[{role:'source',feature:'Mountain',locator:'002.002'},
+    {role:'outlet',feature:'Lake',locator:'01.01.11/23'}]);
+});
+
+test('guards reject concurrent map edits and malformed records while permitting a concurrent prose edit',()=>{
+  const text=fixtures[0].source,guard=captureMapRecord(text);
+  const edited=text.replace('---\n\n%%','---\n\nCurrent prose.\n\n%%');
+  const patch=patchWorldLocation(edited,guard,{locator:{x:10,y:20}});
+  assert.ok(patch.text.includes('Current prose.'));
+  assert.throws(()=>patchWorldLocation(text.replace('regional\n','world\n'),guard,{locator:{x:10,y:20}}),/changed/);
+  assert.throws(()=>captureMapRecord(text+text),/map metadata block is allowed/);
+  const without='Town.\n',withoutGuard=captureMapRecord(without);
+  assert.throws(()=>patchWorldLocation(without+guard.raw,withoutGuard,{locator:{x:10,y:20}}),/changed/);
+});

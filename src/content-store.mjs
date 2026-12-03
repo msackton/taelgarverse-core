@@ -78,6 +78,7 @@ export class ContentStore {
   constructor(entries,warnings = [],settings = {},lookups) {
     this.settings = settings;
     this.entries = entries;
+    this.mapPlaces = entries.filter(entry => entry.mapPlace);
     this.warnings = warnings;
     this.bySlug = new Map(); this.assets = new Map(); this.canonical = new Map(); this.aliases = new Map();
     if (lookups) {

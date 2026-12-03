@@ -81,7 +81,7 @@ export function mountNotePaths({L,map,canvas,figure,config,manifest,app,sourcePa
     save.disabled ||= points.length<2;del.hidden=!session || session.guard.raw===null;
     confirm.hidden=!deleting;confirm.disabled=busy;trace.setAttribute('aria-pressed',String(tracing));
     canvas.classList.toggle('map-editing-path',!!session || busy);
-    canvas.classList.toggle('map-editing',canvas.classList.contains('map-editing-detail') || !!session || busy || canvas.classList.contains('map-placing-town') || canvas.classList.contains('map-editing-region'));
+    canvas.classList.toggle('map-editing',canvas.classList.contains('map-editing-detail') || !!session || busy || canvas.classList.contains('map-editing-region'));
   }
   function navigation(){
     canvas.classList.toggle('map-path-tracing',!!session && tracing);
@@ -183,7 +183,7 @@ export function mountNotePaths({L,map,canvas,figure,config,manifest,app,sourcePa
     map.off('click',click);map.off('movestart zoomstart',viewChange);figure.removeEventListener('keydown',keys);
     for(const [name,fn] of Object.entries(pointerEvents))canvas.removeEventListener(name,fn);
     for(const [owner,ref] of refs)owner.offref?.(ref);saved();drawing.remove();controls.remove();
-    if(editable){canvas.classList.remove('map-editing-path');if(!canvas.classList.contains('map-placing-town') && !canvas.classList.contains('map-editing-region'))canvas.classList.remove('map-editing');}
+    if(editable){canvas.classList.remove('map-editing-path');if(!canvas.classList.contains('map-editing-region') && !canvas.classList.contains('map-editing-detail'))canvas.classList.remove('map-editing');}
   };
   dispose.update=next=>{config=next;refresh();};
   dispose.updateNote=(file,path)=>{if(disposed)return;loads.delete(file.path);if(path)notes.set(file.path,{...path,id:file.path,name:file.basename??file.name??file.path});else notes.delete(file.path);refresh();};

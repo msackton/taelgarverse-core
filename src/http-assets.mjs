@@ -5,8 +5,10 @@ Object.assign(themeFiles,{'indexes.css':'indexes.css'});
 Object.assign(themeFiles,{'campaign-blocks.css':'campaign-blocks.css'});
 Object.assign(themeFiles,{'homepage.css':'homepage.css','home-map.webp':'images/home-map.webp','site-logo.webp':'images/site-logo.webp'});
 Object.assign(themeFiles,{'interactions.css':'interactions.css','interactions.js':'generated/interactions.js'});
+for(const file of ['latin.woff2','latin-ext.woff2','OFL.txt'])themeFiles['fonts/map-labels/'+file]='fonts/map-labels/'+file;
 export const contentTypes = {'.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg',
   '.jpeg':'image/jpeg','.webp':'image/webp','.gif':'image/gif','.pdf':'application/pdf','.heic':'image/heic','.json':'application/json; charset=utf-8',
+  '.woff2':'font/woff2','.txt':'text/plain; charset=utf-8',
   '.mp3':'audio/mpeg','.m4a':'audio/mp4','.wav':'audio/wav','.ogg':'audio/ogg','.flac':'audio/flac'};
 
 export async function serveAsset(request,entry,read) {

@@ -1,0 +1,354 @@
+import {Document,isMap,isScalar,isSeq,parseDocument,visit} from 'yaml';
+import {filterComments} from './comments.mjs';
+import {DEFAULT_MAP_IMPORTANCE,MAP_IMPORTANCE} from './map-importance.mjs';
+import {MAP_SYMBOLS} from './map-symbols.mjs';
+import {parseSquareLocator,SQUARE_GRID} from './map-square-grid.mjs';
+
+const mapMarker=/^Metadata:map(?::.*)?$/i;
+const frontmatter=/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^(?:---|\.\.\.)[ \t]*(?:\r?\n|$)/m;
+const allowedFields=['locator','importance','symbol','label'];
+const importanceNames=new Set(MAP_IMPORTANCE.map(({value})=>value));
+const symbolNames=new Set(['auto',...MAP_SYMBOLS.map(({value})=>value)]);
+const details=new WeakMap();
+
+const mapping=value=>value!==null && typeof value==='object' && !Array.isArray(value);
+const hasOnly=(value,keys)=>mapping(value) && Object.keys(value).every(key=>keys.includes(key));
+const nonblank=value=>typeof value==='string' && value.trim()!=='' && value.trim()===value;
+const exactLocator=value=>hasOnly(value,['x','y']) && [value.x,value.y].every(axis=>Number.isFinite(axis) && axis>=0);
+const blank=source=>source.replace(/[^\r\n]/g,' ');
+const endpointType=value=>value==='waterway'?'river':value==='road'?'road':null;
+
+function checkedLocator(value,node,map) {
+  if(exactLocator(value) && (map!=='world' || value.x<SQUARE_GRID.width && value.y<SQUARE_GRID.height)){
+    return {x:value.x,y:value.y};
+  }
+  if(map==='world' && nonblank(value) && ['QUOTE_SINGLE','QUOTE_DOUBLE'].includes(node?.type)){
+    try{parseSquareLocator(value);return value;}catch{/* Old addresses stay unresolved. */}
+  }
+  throw new Error('Use a finite on-map x/y point or a quoted world square.');
+}
+
+function checkedV2(data,document,type) {
+  if(!hasOnly(data,['locations']) || !Array.isArray(data.locations) || !data.locations.length)
+    throw new Error('Map metadata requires a nonempty locations list.');
+  const maps=new Set(),locations=document.get('locations',true);
+  return data.locations.map((entry,index)=>{
+    const node=locations.items[index];
+    if(!hasOnly(entry,['map',...allowedFields,'endpoints']) || !nonblank(entry.map) || maps.has(entry.map))
+      throw new Error('Map metadata requires one entry per map, using only supported fields.');
+    maps.add(entry.map);
+    const location={map:entry.map,importance:DEFAULT_MAP_IMPORTANCE};
+    if(entry.locator!=null)location.locator=checkedLocator(entry.locator,node.get('locator',true),entry.map);
+    if(Object.hasOwn(entry,'importance')){
+      if(!importanceNames.has(entry.importance))throw new Error('Invalid map importance.');
+      location.importance=entry.importance;
+    }
+    if(Object.hasOwn(entry,'symbol')){
+      if(!symbolNames.has(entry.symbol) || !exactLocator(location.locator))
+        throw new Error('A map symbol needs a known symbol name or auto and an exact locator.');
+      location.symbol=entry.symbol;
+    }
+    if(Object.hasOwn(entry,'label')){
+      if(entry.label===true && location.locator!==undefined)location.label=true;
+      else if(hasOnly(entry.label,['at']) && Object.hasOwn(entry.label,'at')){
+        location.label={at:checkedLocator(entry.label.at,node.get('label',true)?.get('at',true),entry.map)};
+      }else throw new Error('A map label needs a locator or its own label.at position.');
+    }
+    if(Object.hasOwn(entry,'endpoints')){
+      if(!Array.isArray(entry.endpoints) || entry.endpoints.length!==2 ||
+        !entry.endpoints.every(endpoint=>hasOnly(endpoint,['role','feature','locator']))){
+        throw new Error('Map endpoints require two endpoint dictionaries.');
+      }
+      const roles=entry.endpoints.map(endpoint=>endpoint.role);
+      const river=roles.includes('source') && roles.includes('outlet');
+      const road=entry.endpoints.every(endpoint=>!Object.hasOwn(endpoint,'role'));
+      if(!river && !road || type==='road' && !road || type==='river' && !river)
+        throw new Error('Use unordered road endpoints or one source and one outlet for a waterway.');
+      const nodes=node.get('endpoints',true).items;
+      location.endpoints=entry.endpoints.map((endpoint,endpointIndex)=>{
+        const result={};
+        if(river)result.role=endpoint.role;
+        if(Object.hasOwn(endpoint,'feature')){
+          if(typeof endpoint.feature!=='string' || !endpoint.feature.trim())
+            throw new Error('An endpoint feature must name a place.');
+          result.feature=endpoint.feature.trim();
+        }
+        if(endpoint.locator!=null)
+          result.locator=checkedLocator(endpoint.locator,nodes[endpointIndex].get('locator',true),entry.map);
+        return result;
+      });
+    }
+    return location;
+  });
+}
+
+function mapContext(text) {
+  const header=frontmatter.exec(text);
+  if(/^\uFEFF?---[ \t]*\r?\n/.test(text) && (!header || header.index!==0))
+    throw new Error('The note has unclosed frontmatter.');
+  const type=header?.index===0?endpointType(parseDocument(header[1]).get('typeOf')):null;
+  const masked=(header?.index===0?blank(header[0])+text.slice(header[0].length):text)
+    .replace(/<!--[\s\S]*?(?:-->|$)/g,blank);
+  const spans=[];
+  filterComments(masked,{spans,date:'9999-12-31'});
+  const blocks=spans.filter(span=>mapMarker.test(span.marker??''));
+  if(blocks.length>1)throw new Error('Only one map metadata block is allowed.');
+  return {blocks,type,lint:spans.find(span=>span.marker?.toLowerCase()==='lint')};
+}
+
+function inspectMapRecord(text) {
+  const {blocks,type,lint}=mapContext(text);
+  if(!blocks.length)return {record:null,raw:null,type,lint};
+  const [span]=blocks;
+  const version=Number(/^Metadata:map:v([12])$/i.exec(span.marker)?.[1]);
+  if(!version)throw new Error('Unsupported map metadata version.');
+  const body=text.slice(span.bodyStart,span.bodyEnd);
+  if(body.length>262144)throw new Error('Map metadata block is too large.');
+  if(version===2 && /^%(?:YAML|TAG)\b/m.test(body))
+    throw new Error('YAML directives are unsupported in map metadata v2.');
+  const document=parseDocument(body,{keepSourceTokens:true,uniqueKeys:true});
+  if(document.errors.length || document.warnings.length)
+    throw new Error('Invalid map metadata: '+(document.errors[0]??document.warnings[0]).message);
+  if(version===2){
+    visit(document,(_key,node)=>{
+      if(node.tag)throw new Error('Explicit YAML tags are unsupported in map metadata v2.');
+    });
+  }
+  const data=document.toJS({maxAliasCount:0});
+  if(version===1 && !mapping(data))throw new Error('Map metadata requires a dictionary.');
+  const locations=version===2?checkedV2(data,document,type):data.locations??[];
+  if(!Array.isArray(locations))throw new Error('Map metadata locations must be a list.');
+  if(!locations.every(mapping))throw new Error('Map metadata locations must be dictionaries.');
+
+  const record={version,locations};
+  const state={record,raw:text.slice(span.start,span.end),span,body,document,type,line:text.slice(0,span.start).split('\n').length-1};
+  details.set(record,state);
+  return state;
+}
+
+export function parseMapRecord(text) {
+  return inspectMapRecord(String(text)).record;
+}
+
+export function readMapRecord(text) {
+  try{return parseMapRecord(text);}catch{return null;}
+}
+
+export function mapRecordLine(record) {
+  return details.get(record)?.line;
+}
+
+export function selectWorldLocation(record) {
+  if(record?.version===2)return record.locations.find(location=>location.map==='world')??null;
+  if(record?.version!==1 || record.locations.length!==1)return null;
+  const state=details.get(record),[entry]=record.locations;
+  if(!state || state.type || entry.map!=='world' || entry.role || entry.feature || typeof entry.locator!=='string')return null;
+  try{
+    const locator=checkedLocator(entry.locator,state.document.get('locations',true).items[0].get('locator',true),'world');
+    return {map:'world',locator,importance:DEFAULT_MAP_IMPORTANCE};
+  }catch{return null;}
+}
+
+export function captureMapRecord(text) {
+  const state=inspectMapRecord(text);
+  return {record:state.record,raw:state.raw,location:selectWorldLocation(state.record),type:state.type};
+}
+
+function legacyLocations(state) {
+  const {document,record,type}=state, maps=new Map();
+  for(const [index,entry] of record.locations.entries()){
+    if(!nonblank(entry.map))throw new Error('Identify the map for each legacy location before placing this note.');
+    const entryNode=document.get('locations',true).items[index];
+    const legacyLocator=entryNode.get('locator',true);
+    let locator;
+    // v1 only defines square locators. Its archived body retains every field.
+    if(typeof entry.locator==='string'){
+      try{locator=checkedLocator(entry.locator,legacyLocator,entry.map);}catch{/* Do not interpret historical grid strings. */}
+    }
+    const group=maps.get(entry.map)??[];
+    group.push({locator,entry});
+    maps.set(entry.map,group);
+  }
+  return [...maps].map(([map,group])=>{
+    if(!type){
+      if(group.length!==1 || group[0].entry.feature || group[0].entry.role)
+        throw new Error('Reconcile the legacy map entries before placing this note.');
+      const [{locator}]=group;
+      return locator===undefined?{map}:{map,locator};
+    }
+    if(group.length!==2)throw new Error('Reconcile the legacy endpoints for each map before placing this note.');
+    const endpoints=group.map(({entry,locator})=>({
+      ...(typeof entry.role==='string' && entry.role.trim()?{role:entry.role.trim()}:{}),
+      ...(typeof entry.feature==='string' && entry.feature.trim()?{feature:entry.feature.trim()}:{}),
+      ...(locator!==undefined?{locator}:{}),
+    }));
+    return {map,endpoints};
+  });
+}
+
+function flowValue(value) {
+  // JSON uses YAML's flow syntax and explicitly quotes map-square strings.
+  return JSON.stringify(value);
+}
+
+function hasTrailingComma(node) {
+  return node.srcToken.items.length>node.items.length &&
+    node.srcToken.items.at(-1).start.some(token=>token.type==='comma');
+}
+
+function applyEdits(body,edits) {
+  return edits.sort((a,b)=>b.from-a.from).reduce((text,{from,to,value})=>text.slice(0,from)+value+text.slice(to),body);
+}
+
+function containsAnnotation(token,from,to) {
+  if(!token || typeof token!=='object')return false;
+  if(['comment','anchor','tag'].includes(token.type) && token.offset>=from && token.offset<to)return true;
+  return Object.values(token).some(part=>containsAnnotation(part,from,to));
+}
+
+function preserveAnnotations(pair,from,to,field) {
+  if(containsAnnotation(pair.srcToken,from,to))
+    throw new Error(`Moving or removing ${field} would overwrite a YAML comment or annotation. Move it outside the field in the note and reopen placement.`);
+}
+
+function patchPlacementPair(body,pair,value,edits,newline,field) {
+  const old=pair.value;
+  if(value!==null && JSON.stringify(old.toJSON())===JSON.stringify(value))return;
+  if(isMap(old) && mapping(value) && Object.keys(value).length===old.items.length &&
+    old.items.every(child=>Object.hasOwn(value,child.key.value))){
+    for(const child of old.items)patchPlacementPair(body,child,value[child.key.value],edits,newline,field+'.'+child.key.value);
+    return;
+  }
+
+  const [start,end]=old.range, inline=isScalar(old)||old.flow;
+  if(value===null){
+    const from=pair.key.range[0];
+    preserveAnnotations(pair,from,end,field);
+    edits.push({from,to:end,value:inline?'':newline});
+    return;
+  }
+  if(start===end){
+    // An implicit null has no token to replace. Include the colon so a
+    // simultaneous insertion at the end of the entry comes after its value.
+    const colon=pair.srcToken.sep.find(token=>token.type==='map-value-ind').offset;
+    edits.push({from:colon,to:colon+1,value:': '+flowValue(value)});
+    return;
+  }
+  preserveAnnotations(pair,start,end,field);
+  if(inline){
+    edits.push({from:start,to:end,value:flowValue(value)});
+    return;
+  }
+
+  // Keep the key's separator comments and whitespace. The old child keys
+  // occupy following lines and can only be replaced as one block.
+  const colon=pair.srcToken.sep.find(token=>token.type==='map-value-ind');
+  const from=colon.offset+1,childLine=body.lastIndexOf('\n',start-1)+1;
+  if(pair.srcToken.sep.some(token=>['anchor','tag'].includes(token.type)))
+    throw new Error(`Edit the annotated ${field} field in the note before changing its layout in placement.`);
+  edits.push({from,to:end,value:' '+flowValue(value)+body.slice(from,childLine)});
+}
+
+function patchExistingEntry(body,node,changes,newline) {
+  const edits=[],additions=[];
+  const removed=new Set(Object.keys(changes).filter(key=>changes[key]===null));
+  if(node.flow){
+    const firstKept=node.items.findIndex(pair=>!removed.has(pair.key.value));
+    for(const [index,pair] of node.items.entries()){
+      if(index && (index<=firstKept || removed.has(pair.key.value))){
+        const comma=pair.srcToken.start.find(token=>token.type==='comma');
+        edits.push({from:comma.offset,to:comma.offset+1,value:''});
+      }
+    }
+  }
+  for(const [key,value] of Object.entries(changes)){
+    const index=node.items.findIndex(pair=>pair.key?.value===key);
+    if(index<0){
+      if(value!==null)additions.push(`${key}: ${flowValue(value)}`);
+      continue;
+    }
+    patchPlacementPair(body,node.items[index],value,edits,newline,key);
+  }
+  if(additions.length){
+    if(node.flow){
+      const closer=node.range[1]-1;
+      edits.push({from:closer,to:closer,value:(hasTrailingComma(node)?' ':', ')+additions.join(', ')});
+    }else{
+      const from=node.range[2],indent=' '.repeat(node.srcToken.indent);
+      const leading=body[from-1]==='\n'?'':newline;
+      edits.push({from,to:from,value:leading+additions.map(field=>indent+field+newline).join('')});
+    }
+  }
+  return applyEdits(body,edits);
+}
+
+function patchV2(state,changes,newline) {
+  const {record,document,body}=state,locations=document.get('locations',true);
+  const index=record.locations.findIndex(({map})=>map==='world');
+  if(index!==-1)return patchExistingEntry(body,locations.items[index],changes,newline);
+  const entry={map:'world'};
+  for(const [key,value] of Object.entries(changes))if(value!==null)entry[key]=value;
+  const value=flowValue(entry);
+  if(locations.flow){
+    const from=locations.range[1]-1;
+    return applyEdits(body,[{from,to:from,value:(hasTrailingComma(locations)?' ':', ')+value}]);
+  }
+  const from=locations.range[2],leading=body[from-1]==='\n'?'':newline;
+  return applyEdits(body,[{from,to:from,value:leading+' '.repeat(locations.srcToken.indent)+'- '+value+newline}]);
+}
+
+function newMapBody(state,changes,newline) {
+  const locations=state.record?legacyLocations(state):[];
+  let world=locations.find(entry=>entry.map==='world');
+  if(!world){world={map:'world'};locations.push(world);}
+  for(const [key,value] of Object.entries(changes)){
+    if(value===null)delete world[key];
+    else world[key]=value;
+  }
+  const document=new Document({locations});
+  for(const location of document.get('locations',true).items){
+    for(const field of ['locator','label','endpoints']){
+      const node=location.get(field,true);
+      if(node)quoteLocatorScalars(node,field);
+    }
+  }
+  // Retain the original authored YAML verbatim under comment prefixes. A
+  // historical address that cannot be decoded remains evidence for review.
+  const archive=state.body?.replace(/^\r?\n/,'').replace(/\r?\n[ \t]*$/,'').split(/\r?\n/).map(line=>'# '+line);
+  const notes=archive?.length?['# Previous Metadata:map:v1 YAML',...archive,''].join(newline):'';
+  return newline+document.toString({lineWidth:0}).replaceAll('\n',newline)+notes;
+}
+
+function quoteLocatorScalars(node,field) {
+  if(isScalar(node) && field==='locator' && typeof node.value==='string')node.type='QUOTE_DOUBLE';
+  else if(isMap(node)){
+    for(const key of field==='label'?['at']:['locator']){
+      const child=node.get(key,true);
+      if(child)quoteLocatorScalars(child,'locator');
+    }
+  }else if(isSeq(node)){
+    for(const item of node.items)quoteLocatorScalars(item,'endpoint');
+  }
+}
+
+export function patchWorldLocation(text,guard,changes) {
+  const state=inspectMapRecord(text);
+  if(state.raw!==guard.raw || state.type!==guard.type)
+    throw new Error('The saved map metadata changed. Reopen the place before saving.');
+  if(!hasOnly(changes,allowedFields))throw new Error('Unsupported world location change.');
+  const defined=Object.fromEntries(Object.entries(changes).filter(([,value])=>value!==undefined));
+  if(!Object.keys(defined).length)return {text,from:0,to:0,replacement:'',guard,location:guard.location};
+  const newline=(state.raw??text).includes('\r\n')?'\r\n':'\n';
+  const from=state.span?.start??state.lint?.start??text.length,to=state.span?.end??from;
+  const leading=state.span||!from?'':text.slice(0,from).endsWith(newline+newline)?'':
+    text.slice(0,from).endsWith(newline)?newline:newline+newline;
+  const trailing=!state.span?(state.lint?newline+newline:newline):'';
+  const body=state.record?.version===2?patchV2(state,defined,newline):newMapBody(state,defined,newline);
+  const opener=state.record?.version===2?text.slice(from,state.span.bodyStart):'%%^Metadata:map:v2%%';
+  const closer=state.span?text.slice(state.span.bodyEnd,to):'%%^End%%';
+  const replacement=leading+opener+body+closer+trailing;
+  const result=text.slice(0,from)+replacement+text.slice(to);
+  const updated=captureMapRecord(result);
+  if(updated.record?.version!==2)throw new Error('Could not save a standalone map metadata block.');
+  return {text:result,from,to,replacement,guard:updated,location:updated.location};
+}

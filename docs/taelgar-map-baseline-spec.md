@@ -69,10 +69,9 @@ viewport-culled and redrawn after gestures settle. See [map addresses](map-edito
 
 The Obsidian map editor is a separate workspace tab using the full exported
 source. Embedded maps have viewer controls and an editor-opening button.
-Town placement and its importance/symbol controls live in the editor; Save
-patches only the town's guarded `mapLocation`, preserving other metadata and
-live editor text. Opening or viewing never writes a note. Existing source tabs
-are reused without resetting their town draft. Workspace restoration remembers
+The separate **Place POI or label** tab writes guarded `Metadata:map:v2` blocks on explicit save. Opening a map or place note loads its data.
+
+Workspace restoration remembers
 the source; unsaved drafts are temporary. Region authoring saves shared
 `.map-layers.json` files referenced by the manifest. Both hosts display these
 layers with per-map opt-in visibility controls (`toggleableLayers`, empty by

@@ -219,7 +219,7 @@ manifests and frame-bearing blocks rather than guessing their coordinate system.
 
 ## Checks and rollout
 
-See [town placement](map-editor.md#place-towns) for the current point and marker
+See [Place POI or label](map-editor.md#place-poi-or-label) for the current point and marker
 workflow. The 2026-10-27 town update passed
 1,732 JavaScript tests, including atomic/live-buffer saves, cancel/conflict
 behavior and marker visibility. A browser-only demo verified placement and saved
@@ -227,10 +227,8 @@ YAML without modifying real town notes. The Worker dry-run package check passed;
 the rebuilt plugin is installed in `D:\personal\taelgar`, with settings and the
 demo note unchanged. Reload Taelgarverse or restart Obsidian to activate it.
 
-Town markers now offer seven source symbols, defaulting to the burgundy square.
-The **Symbol** selector previews and saves `mapLocation.symbol`, with direct
-frontmatter editing also supported. Symbol-only edits keep the exact position
-and importance; missing or unknown values render as a filled square.
+The October 2026 town editor offered seven source symbols, defaulting to the burgundy square.
+Its **Symbol** selector saved the then-current frontmatter symbol. Symbol-only edits kept the position and importance.
 Seven transparent
 native variants were extracted from `/points-of-interest/locations`; their
 source rectangles, hashes and regeneration command are recorded in

@@ -49,7 +49,7 @@ export function mountDetailEditor({L,map,canvas,figure,manifest,manifestPath,app
   }
   function stop(){
     selecting=false;first=null;canvas.classList.remove('map-editing-detail');
-    if(!['map-placing-town','map-editing-path','map-editing-region'].some(c=>canvas.classList.contains(c)))canvas.classList.remove('map-editing');
+    if(!['map-editing-path','map-editing-region'].some(c=>canvas.classList.contains(c)))canvas.classList.remove('map-editing');
     select.textContent='Select two corners';
   }
   const select=button('Select two corners',()=>{

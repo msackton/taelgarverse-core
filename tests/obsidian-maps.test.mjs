@@ -115,6 +115,7 @@ test('Taelgarverse keeps Images opt-in within the existing plugin and preserves 
     assert.ok(!plugin.commands.some(c=>c.id==='materialize-dataview'));
     assert.ok(plugin.commands.some(c=>c.id==='create-map-from-image' && typeof c.callback==='function'));
     assert.ok(plugin.commands.some(c=>c.id==='create-map-from-photoshop' && typeof c.callback==='function'));
+    assert.ok(plugin.commands.some(c=>c.id==='place-poi-or-label' && c.name==='Place POI or label' && typeof c.callback==='function'));
     assert.equal(plugin.images.enabled,enabled===true);assert.equal(Object.hasOwn(plugin.settings,'legacyLeafletBlocks'),false);
     assert.equal(plugin.settings.calendarEnabled,false);assert.equal(plugin.calendar.enabled,false);
     assert.equal(plugin.settings.sessionReviewEnabled,true);assert.equal(Object.hasOwn(plugin.settings,'photoshopExporter'),false);

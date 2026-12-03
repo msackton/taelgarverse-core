@@ -380,14 +380,9 @@ world offset, and create a new map note and manifest. The editor opens immediate
 Use native world-scale imagery; higher-resolution regional artwork uses the
 separate detail workflow. See [creating a map](../../docs/map-editor.md#create-a-map-from-an-image).
 
-Development version 2 maps offer **Open map editor**, which opens a separate tab.
-Use **Place town** there: choose an existing note,
-click the map and **Save town position**. The note stores native Photoshop X/Y
-in `mapLocation`. Saved towns reappear as
-clickable markers; choose the note again to move its point or change its
-**Importance**. World, Regional, Local (default), and Detail tiers reveal markers
-at progressively closer zooms. Other note contents
-are preserved. See [town placement](../../docs/map-editor.md#place-towns).
+On a version 2 map, **Place POI or label** opens the dedicated placement tab. You can also run the command from an existing place note. Filter a folder by type and placement status, click to place, then **Save & Next**. The note’s `Metadata:map:v2` block holds its native pin or square, optional symbol and optional name anchor. See [the placement workflow](../../docs/map-editor.md#place-poi-or-label).
+
+Choose **Open map editor** for regional art, paths and borders.
 
 Use **Draw or edit river / road** to choose a vault note and author a persistent
 path. Click vertices or enable **Trace river / road** for freehand drawing, set
@@ -411,7 +406,7 @@ tiny edge loops; choose **Close shape** for larger overlaps. Multiple outlines
 have separate readings; outlines with no usable interior report that area is
 unavailable. All measurements are temporary. Map viewing and measurement use local images without network requests.
 The optional Photoshop import can download source artwork from public Dropbox shared links. Measurements do not rewrite
-notes; town and path authoring in the separate editor writes only on explicit Save.
+notes; place and path authoring tools write only on explicit Save.
 Per-map `crop` accepts Photoshop pixels or inclusive cell addresses and limits
 panning. Use **Layers → Grid** for global addresses and **Grid atlas** for
 10 × 10 box addresses. Hover to read positions and click to select for copying. See

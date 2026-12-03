@@ -4,6 +4,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
 import {repositoryVersion} from './repository-version.mjs';
 import {exporterFiles} from '../obsidian/taelgarverse/maps/bundled-exporter.mjs';
+import {inlineMapStyles,mapLibraryNotice} from './map-assets.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 export const pluginSource=path.join(root,'obsidian/taelgarverse');
@@ -27,6 +28,7 @@ export async function buildObsidian(output=path.join(root,'dist/obsidian/taelgar
   await fs.writeFile(path.join(output,'header-tool.cjs'),headerTool,'utf8');
   await build({absWorkingDir:root,entryPoints:['obsidian/taelgarverse/main.mjs'],outfile:path.join(output,'main.js'),
     bundle:true,platform:'node',format:'cjs',target:'es2022',external:['obsidian','@codemirror/view','@codemirror/state','@codemirror/language'],legalComments:'inline',
+    banner:{js:await mapLibraryNotice()},
     define:{__TAELGAR_MAP_EXPORTER__:JSON.stringify(await readMapExporterBundle()),__TAELGAR_HEADER_TOOL__:JSON.stringify(headerTool)},
     footer:{js:'module.exports = module.exports.default;'},logLevel:'silent'});
   let leaflet=await fs.readFile(path.join(root,'node_modules/leaflet/dist/leaflet.css'),'utf8');
@@ -34,8 +36,8 @@ export async function buildObsidian(output=path.join(root,'dist/obsidian/taelgar
     const bytes=await fs.readFile(path.join(root,'node_modules/leaflet/dist/images',match[1]));
     leaflet=leaflet.replace(match[0],'url(data:image/png;base64,'+bytes.toString('base64')+')');
   }
-  const styles=await Promise.all(['public/maps.css','public/image-viewer.css','public/interactions.css','public/indexes.css','public/campaign-blocks.css','public/calendar.css','public/relationships.css','obsidian/taelgarverse/images.css','obsidian/taelgarverse/styles.css','obsidian/taelgarverse/maps/editor.css'].map(file=>fs.readFile(path.join(root,file),'utf8')));
-  await fs.writeFile(path.join(output,'styles.css'),[leaflet,...styles].join('\n'));
+  const styles=await Promise.all(['public/image-viewer.css','public/interactions.css','public/indexes.css','public/campaign-blocks.css','public/calendar.css','public/relationships.css','obsidian/taelgarverse/images.css','obsidian/taelgarverse/styles.css','obsidian/taelgarverse/maps/editor.css'].map(file=>fs.readFile(path.join(root,file),'utf8')));
+  await fs.writeFile(path.join(output,'styles.css'),[leaflet,await inlineMapStyles(),...styles].join('\n'));
   for(const file of ['manifest.json','versions.json'])await fs.copyFile(path.join(pluginSource,file),path.join(output,file));
   await fs.copyFile(path.join(root,'LICENSE'),path.join(output,'LICENSE'));
   await fs.copyFile(path.join(pluginSource,'distribution-readme.md'),path.join(output,'README.md'));

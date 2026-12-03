@@ -7,8 +7,7 @@ exported image, regardless of that note's crop. Opening the same originating map
 reuses its editor and preserves its current draft. Tabs remember their source and
 originating block across workspace restoration; unsaved drawing drafts are temporary.
 
-Embedded maps show towns, navigation, measurement and the optional grid.
-Town placement controls appear only in the editor. The editor authors town positions and persistent shared region borders. Polygon masking, dimming, and hide-content controls have been removed.
+Embedded maps show place symbols and labels, navigation, measurement and the optional grid. **Place POI or label** opens a dedicated placement tab. Use the drawing editor for shared borders and paths. Polygon masking, dimming, and hide-content controls have been removed.
 Old development blocks' `overlays` fields are ignored and can be deleted.
 
 Keep the PNG and its `.map.json` together in the vault. Quote wikilinks:
@@ -203,85 +202,38 @@ limit, and excludes town markers outside it. Omit `crop` for the whole image.
 The viewer applies `sourceOffset` and intersects the crop with the available PNG.
 A disjoint crop is an error. The website uses the same crop and grid settings.
 
-## Place towns
+## Place POI or label
 
-In the separate Obsidian map editor, choose **Place town**, search for the
-town's existing note, and click its exact position. The picker only includes
-Markdown notes whose frontmatter has `typeOf: settlement`; paths distinguish
-duplicate names. Add that field to a town note if it is missing from the picker.
-Pan and zoom for precision, or choose **Place at map center**. The draft marker
-uses the selected Photoshop symbol with a blue dashed outline. **Save town position** writes to the selected town note; **Cancel
-placement** leaves it unchanged. Choose the same note again to move its marker.
-Finish measurement/sketch mode before placing a point.
+Open **Place POI or label** from a version 2 map to begin in that map’s crop, or run the Obsidian command from a note tagged `place` to select it immediately. If the saved position is outside the current view, the command pans to it when it lies on the loaded map. Use **Go to position** to return to it while editing. The placement tab lets you pan across the full source image. The drawing editor handles regional artwork, paths and borders separately.
 
-The note receives one frontmatter field:
+For a batch of towns, select the **Greater Dunmar** folder (including its subfolders), choose the settlement type, and enable **Hide places with a v2 location**. A valid quoted v1 world square still appears and counts as an **Approximate location**. Historical addresses that cannot be resolved and notes with only an independent label count as **No confirmed location**. The name search also matches aliases. Use **Missing label** to find places that still need a name on the map.
+
+- **POI** places an exact pin and defaults to an automatic symbol and a name. An approximate square can show its name at the square center. Symbols require an exact pin.
+- **Location only** records the position for lookups. A new record has no visible symbol or label.
+- **Label only** records where to draw the name. Use it for a forest, an inscription along a river, or a label away from a crowded town. A label can use a pixel or the center of a square. Set **Importance** to choose when the name becomes visible. If the note also has a symbol, both share that importance. A place query always uses the geographic locator.
+
+Click on the map and review the draft. Use **Save & Next** (Command+Enter or Ctrl+Enter) to work through the filtered list without losing the map view. **Skip** sets a note aside for this session. **Back** returns to the previous note even if it has just dropped out of the filter. Clicking an existing symbol or label selects its note. An explicit save updates the selected note, preserving surrounding prose and open editor text. A concurrent change to its locator block requires review.
+
+A place stores one body block. This example gives a town a regional marker and label.
 
 ```yaml
-mapLocation:
-  x: 5724
-  y: 7665
-  importance: local
-  symbol: square
+%%^Metadata:map:v2%%
+locations:
+  - map: world
+    locator: {x: 5724, y: 7665}
+    importance: regional
+    symbol: auto
+    label: true
+%%^End%%
 ```
 
-These example coordinates use native Photoshop pixels. New placements select a
-whole pixel. The source export's offset is applied automatically, so changing
-export coverage preserves the position. Existing fractional positions retain
-their precision when read or when editing only a marker's appearance.
+Use a quoted square such as `"192.144"` for an approximate position. Both global and atlas addresses accept a finer `/rc` suffix. Use `label: {at: "192.144"}` for an independent label. Omit `symbol` or `label` to hide that component. `importance` defaults to `local`. World places appear at overview, then regional, local and detail places appear at progressively closer zooms.
 
-**Symbol** selects the artwork and shows a preview beside the control. Choices
-are `square` (filled square, the default), `open-square`, `diagonal-square`,
-`crossed-square`, `dot`, `triangle`, and `gate`. These are visual shapes, with no
-implied settlement size or importance. Set `mapLocation.symbol` directly in
-frontmatter, or choose an already placed town, change **Symbol**, and save to
-update its artwork without moving it. Moving the town retains its symbol.
-Missing or unknown values display as the filled square without rewriting the
-note; an explicit save records the selected supported value. Cancel discards
-symbol changes as well as position changes.
+Obsidian and the website read automatic symbols from `assets/maps/poi-symbols.yaml`. Settlement symbols default to squares at world and regional importance and dots at local and detail importance. Other POIs default to triangles. A named symbol such as `gate` overrides the default. The authored importance determines the shape throughout zooming.
 
-**Importance** controls the first zoom level at which a saved marker appears:
+The **Points of interest** and **Place names (beta)** layers can be toggled separately. When Obsidian has a viewing date, embedded maps show places available by that date. The placement and drawing editors show places from every date. Names yield to higher-priority labels when there is insufficient space. The shared viewer measures labels in the displayed font. To change the typeface, replace the font files and license under `public/fonts/map-labels/`, update the font declarations and label style in `public/maps.css`, and rebuild the viewer and plugin. Check a crowded crop at several zooms after a change.
 
-| Importance | First visible view |
-| --- | --- |
-| World | Overview; visible at every zoom |
-| Regional | About 24 miles span 18 CSS pixels |
-| Local (default) | About 9 miles span 18 CSS pixels |
-| Detail | About 3.4 miles span 18 CSS pixels |
-
-The marker thresholds are independent of the active grid. Once visible, a feature
-remains visible at closer zooms. Importance describes map prominence; it is not
-inferred from population or settlement type. Missing or unrecognized values
-display as Local without changing the note. New saves record the chosen value.
-Choose an already placed town, change **Importance**, and save to update only
-its prominence without moving it. The outlined draft marker remains visible while
-editing regardless of importance; the exported image bounds still apply.
-
-Saved points appear on Obsidian version 2 maps whenever they lie inside the
-visible crop. Hover for the note name and coordinates;
-click a saved marker to open its note. Existing markers load from their saved
-X/Y, including notes with an older derived hex field. Website town-marker
-publication is not implemented by this local authoring feature.
-
-Saved markers are retained across view changes when their appearance is
-unchanged. Only markers within the viewport plus a 15% margin are mounted;
-panning or zooming refreshes that set when the gesture ends. This keeps distant
-towns from adding hidden elements to the map.
-
-Markers use a transparent crop of the source Photoshop artwork, centered on the
-saved position. Saved icons shrink to 6 CSS pixels high at world overview zoom,
-grow smoothly with zoom (about 11 pixels at the readable 24-mile scale), and reach
-18 pixels at the readable 9-mile scale. They remain 18 pixels at closer zooms.
-The transparent 28-pixel click target stays the same size. Active placement
-drafts and the symbol picker preview stay 18 pixels high. Importance changes
-visibility, not icon shape. Seven native symbol variants and their exact source
-rectangles are kept in [map-symbols](../public/images/map-symbols/README.md);
-the plugin embeds the PNG bytes and needs no separate icon files in the vault.
-
-Only `mapLocation` is inserted or replaced. Other frontmatter, comments, body
-text and line endings remain unchanged. Open editor buffers receive a range
-transaction, retaining unsaved prose; closed notes use an atomic vault update.
-Conflicting position edits or malformed frontmatter block Save and retain the
-draft. Saving never creates a note, modifies the map block, commits or publishes.
+The basemap still contains any lettering or symbols baked into its Photoshop export. When a group of names or pins is ready in the vault, hide the matching artwork for that export. Keep the other Photoshop layers until the corresponding notes are ready.
 
 ## Trace an existing Photoshop layer
 
@@ -333,7 +285,7 @@ note path, color, width, dashed border or fill opacity. Select a numbered **Vert
 and click to move it; **Remove vertex** removes it, and **Add vertex** resumes
 appending. **Undo vertex** removes the last vertex. **Cancel region** discards the
 whole draft. **Delete region** requires **Confirm deletion**. Finish or cancel the
-current authoring tool before switching to towns, measurement or sketching.
+current authoring tool before switching to measurement or sketching.
 
 The first save creates a `.map-layers.json` beside the manifest and adds its
 relative filename to the manifest's optional `layers` array. Later saves update
