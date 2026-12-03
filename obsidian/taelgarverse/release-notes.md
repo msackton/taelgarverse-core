@@ -1,5 +1,6 @@
-Taelgarverse 3.6.0
+Taelgarverse 4.0.0
 
-- On world maps, choose **Grid** or **Grid atlas** under **Layers**. Both show 24-mile squares and 6-mile subdivisions as you zoom in. Grid atlas adds 10 × 10 atlas boxes.
-- Hover to see the address at the bottom of the map. Click a square to select it, then choose **Copy grid reference**. The two views use equivalent formats such as `143.137` and `15.14.26`. At 1:1 zoom or closer, click a pixel and choose **Copy X,Y**.
-- Use either square address format for map crops. Existing hex crop references still resolve, and new town placements save native X,Y.
+- Standalone image maps now measure in miles per original image pixel. In each calibrated v1 map, replace the two old fields with `calibration.milesPerPixel`, using the previous `hexMiles / hexPixels` value. Keep the original image dimensions and optional fingerprint.
+- Use quoted square-grid addresses or native pixel rectangles for map crops and Photoshop exports. Legacy hex inputs are retired. To crop a whole atlas box such as 15.14, use `15.14.00` and `15.14.99`.
+- Region and detail overlays added after opening a cropped export now align with the original Photoshop artwork.
+- Use the Latitude control in Obsidian to display the equator, tropic and Arctic Circle, optional five-degree lines, and a latitude readout on the world map.
