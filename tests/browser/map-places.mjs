@@ -230,16 +230,20 @@ try{
       point:[point[0]+i*8,point[1]],...(i===0?{labelPoint:[point[0],point[1]+100],labelAngle:-25}:{})})));
     map.setMinZoom(-5);
     const states=[];
-    for(const zoom of [-4,-2,-1,-.25,.5,2]){
+    for(const zoom of [-5,-4,-3,-2,-1,-.25,.5,2]){
       map.setView([450,800],zoom,{animate:false});
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       const name=figure.querySelector('.leaflet-pane .map-place-name');
-      states.push([figure.querySelectorAll('.map-place-pin').length,name?.style.transform??null]);
+      const pins=figure.querySelectorAll('.map-place-pin'),world=figure.querySelector('.map-place-pin[data-place-id="world"]');
+      states.push({count:pins.length,angle:name?.style.transform??null,
+        artHeight:world.querySelector('img').getBoundingClientRect().height,targetHeight:world.getBoundingClientRect().height});
     }
     dispose.updatePlaces([]);
     return states;
   });
-  assert.deepEqual(levels,[[1,null],...[2,3,4,5,6].map(n=>[n,'rotate(-25deg)'])]);
+  assert.deepEqual(levels.map(s=>[s.count,s.angle]),[...[1,1,1].map(n=>[n,null]),...[2,3,4,5,6].map(n=>[n,'rotate(-25deg)'])]);
+  assert.deepEqual(levels.slice(0,4).map(s=>s.artHeight),[5,5,7.5,9],'World art scales back up to its Continent size');
+  assert.ok(levels.every(s=>s.targetHeight>=22),'small symbols retain their full click targets');
   assert.equal(await empty.getByLabel('Place names (beta)').isVisible(),true);
   await page.evaluate(()=>window.mapViews.editor.dispose());assert.equal(await label(editor,'hidden-new').count(),0);
   const raster=await page.evaluate(()=>window.checkLocalImageTiles());

@@ -6,6 +6,7 @@ import {layoutPlaceLabels} from './map-place-layout.mjs';
 
 const priority=new Map(MAP_IMPORTANCE.map(({value},index)=>[value,index]));
 const iconScale=FEATURE_DETAIL_MIN_PIXELS/mapImportance(DEFAULT_MAP_IMPORTANCE).referencePixels;
+const continentScale=FEATURE_DETAIL_MIN_PIXELS/mapImportance('continent').referencePixels;
 const comparePlaces=({place:a},{place:b})=>priority.get(a.importance)-priority.get(b.importance) || (a.id<b.id?-1:a.id>b.id?1:0);
 const samePoint=(a,b)=>a?.[0]===b?.[0] && a?.[1]===b?.[1];
 const validPoint=point=>Array.isArray(point) && point.length===2 && point.every(Number.isFinite)?point:null;
@@ -128,7 +129,9 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     const project=latLng=>map.project(latLng,zoom).round();
     const nw=project(coreToLatLng([x,y],imageHeight)),se=project(coreToLatLng([x+width,y+height],imageHeight));
     const bounds={minX:nw.x,minY:nw.y,maxX:se.x,maxY:se.y};
-    const iconHeight=Math.max(9,Math.min(18,18*Math.sqrt(scale/iconScale)));
+    // At World scale shrink with the map, down to a legible five-pixel mark.
+    const iconHeight=scale<continentScale?Math.max(5,9*scale/continentScale):
+      Math.max(9,Math.min(18,18*Math.sqrt(scale/iconScale)));
     const tiers=new Set(MAP_IMPORTANCE.filter(({value})=>importanceVisible(value,scale)).map(({value})=>value));
     const includeNames=showNames.checked && tiers.has('continent');
     const symbols=[],labels=[];
