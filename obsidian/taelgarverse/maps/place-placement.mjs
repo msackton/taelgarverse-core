@@ -1,3 +1,4 @@
+import {localImageTiles} from './local-image-tiles.mjs';
 import {mountMap} from '../../../src/browser/map-view.mjs';
 import {captureMapRecord,patchWorldLocation} from '../../../src/map-locator-record.mjs';
 import {resolvePoiSymbol} from '../../../src/map-place.mjs';
@@ -183,7 +184,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePat
       const counts=new Map();
       for(const note of matches)counts.set(note.name,(counts.get(note.name)??0)+1);
       const matchesOptions=matches.map(note=>[note.id,counts.get(note.name)>1?`${note.name} · ${note.id}`:note.name]);
-      const outsideOption=outside?[[outside.id,`${outside.name} · Selected outside filters · ${outside.id}`]]:[];
+      const outsideOption=outside?[[outside.id,`${outside.name} · Selected outside filters`]]:[];
       options(places,[['',index.initializing?'Loading places…':'Choose a place'],...outsideOption,...matchesOptions],prefs.path??'');
     }
     if(places.value!==(prefs.path??''))places.value=prefs.path??'';
@@ -375,7 +376,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePat
     const {lat,lng}=map.getCenter(),zoom=map.getZoom();prefs.camera={center:[lat,lng],zoom};persist();
   }
 
-  const unmount=mountMap(figure,{allowSketch:false,latitude:true,tools:{editable:false},
+  const unmount=mountMap(figure,{allowSketch:false,latitude:true,imageTiles:localImageTiles,tools:{editable:false},
     openPlace:path=>void selectNote(path),openRegionNote:note=>void app.workspace.openLinkText(note,sourcePath,false),
     decorate:context=>{
       ({L,map}=context);

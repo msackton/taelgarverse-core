@@ -1,5 +1,6 @@
 import {mountDetailEditor} from './detail-editor.mjs';
 import {mountMap} from '../../../src/browser/map-view.mjs';
+import {localImageTiles} from './local-image-tiles.mjs';
 import {baselineViewConfig} from '../../../src/map-block.mjs';
 import {mountTracingImage} from './tracing-image.mjs';
 import {mountRegionEditor} from './regions.mjs';
@@ -29,7 +30,7 @@ export function mountMapEditor(root,{block,manifest,image,app,sourcePath,placeIn
   figure.append(canvas,caption);root.replaceChildren(heading,help,figure);
   let regions,tracing,paths,details;
   const openNote=note=>app.workspace.openLinkText(note,manifestPath,false);
-  const dispose=mountMap(figure,{baseImagePane:'tilePane',latitude:true,openRegionNote:openNote,openPlace:openNote,decorate:app?context=>{
+  const dispose=mountMap(figure,{baseImagePane:'tilePane',latitude:true,imageTiles:localImageTiles,openRegionNote:openNote,openPlace:openNote,decorate:app?context=>{
     details=mountDetailEditor({...context,figure,manifest,manifestPath,app,block,session,onSaved:onDetailSaved,onPreview:layers=>dispose.updateDetails(layers)});
     tracing=mountTracingImage({...context,figure,manifest});
     paths=mountNotePaths({...context,figure,manifest,app,sourcePath,onSaved:onPathSaved,editable:true});

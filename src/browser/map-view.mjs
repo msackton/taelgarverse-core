@@ -17,7 +17,7 @@ function withSourceOffset(config) {
   return config;
 }
 
-export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane,allowSketch=true,tools,latitude=false}={}) {
+export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane,imageTiles,allowSketch=true,tools,latitude=false}={}) {
   const canvas = figure.querySelector('.map-canvas'), status = figure.querySelector('.map-status');
   let map,observer,disposeMeasurement,disposeBaseline,disposeDecoration,disposeRegions,disposePaths,disposeDetails,disposePlaces,fit;
   try {
@@ -44,6 +44,13 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
     sizeMap();
     const fail = () => {status.textContent = 'Map imagery could not load. ';};
     let imageLayer,tileLayer;
+    if(config.version===2 && !config.tile)tileLayer=imageTiles?.({L,canvas,config,bounds,getCrop:()=>config.crop});
+    const clipImage=()=>{
+      if(config.version===2 && imageLayer)imageLayer.getElement().style.clipPath=cropInset(config.crop,{x:0,y:0,width:config.bounds[1][1],height:config.bounds[1][0]});
+    };
+    const addImage=()=>{
+      imageLayer=L.imageOverlay(config.image,bounds,{pane:baseImagePane??(config.version===2?'tilePane':'overlayPane')}).on('error',fail).addTo(map);
+    };
     if (config.tile) {
       const tile = config.tile;
       const Layer = L.TileLayer.extend({createTile(coords,done){
@@ -62,13 +69,16 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
       tileLayer=new Layer('',{tileSize:tile.tileSize,minZoom:-10,maxZoom:config.maxZoom,
         minNativeZoom:tile.minNativeZoom,maxNativeZoom:tile.maxNativeZoom,noWrap:true,bounds})
         .on('tileerror',fail).addTo(map);
-    } else {
-      imageLayer=L.imageOverlay(config.image,bounds,{pane:baseImagePane??(config.version===2?'tilePane':'overlayPane')}).on('error',fail).addTo(map);
-    }
-    const reset = () => config.fitBounds && canvas.clientWidth && canvas.clientHeight ? map.fitBounds(viewBounds) :
-      map.setView(config.center || viewBounds.getCenter(),config.defaultZoom);
+    } else if(tileLayer){
+      tileLayer.once('tileerror',()=>{tileLayer.remove();tileLayer=null;addImage();clipImage();});
+      tileLayer.addTo(map);
+    } else addImage();
+    // Placement can restore a saved camera immediately after mounting. A
+    // pending animated initial fit would reset it when the transition ends.
+    const reset = () => config.fitBounds && canvas.clientWidth && canvas.clientHeight ? map.fitBounds(viewBounds,{animate:false}) :
+      map.setView(config.center || viewBounds.getCenter(),config.defaultZoom,{animate:false});
     reset();
-    if(config.version===2 && imageLayer)imageLayer.getElement().style.clipPath=cropInset(config.crop,{x:0,y:0,width:config.bounds[1][1],height:config.bounds[1][0]});
+    clipImage();
     fit = canvas.ownerDocument.createElement('button');
     fit.type = 'button';fit.textContent = 'Fit map';fit.addEventListener('click',() => map.fitBounds(viewBounds));
     figure.querySelector('figcaption').prepend(fit);
@@ -120,7 +130,7 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
       if(tools)tools={...tools,...disposeMeasurement?.getState?.()};
       disposeBaseline?.();disposeMeasurement?.();config=withSourceOffset(next);viewBounds=cameraBounds(config);
       figure.dataset.map=JSON.stringify(config);map.setMaxBounds(viewBounds);sizeMap();
-      if(imageLayer)imageLayer.getElement().style.clipPath=cropInset(config.crop,{x:0,y:0,width:config.bounds[1][1],height:config.bounds[1][0]});
+      clipImage();
       tileLayer?.redraw();
       disposeBaseline=addMapBaseline(L,map,canvas,figure,config,{latitude});
       disposeMeasurement=tools?addMapTools(L,map,canvas,figure,config,viewBounds,tools):addMeasurement(L,map,canvas,figure,config.measurement,viewBounds,{allowSketch});

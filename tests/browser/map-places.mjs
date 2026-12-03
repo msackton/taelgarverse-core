@@ -210,6 +210,27 @@ try{
   await layers(empty).click();assert.equal(await empty.getByLabel('Points of interest').isVisible(),true);
   assert.equal(await empty.getByLabel('Place names (beta)').isVisible(),true);
   await page.evaluate(()=>window.mapViews.editor.dispose());assert.equal(await label(editor,'hidden-new').count(),0);
+  const raster=await page.evaluate(()=>window.checkLocalImageTiles());
+  const blue=[34,68,102,255],red=[153,51,34,255],transparent=[0,0,0,0];
+  assert.deepEqual(raster.samples,[blue,transparent,red,transparent,red,blue]);
+  assert.equal(raster.clip,'inset(0% 0% 0% 1.5625%)');
+  assert.deepEqual([raster.decodes,raster.remaining,raster.released,raster.fallback],[1,4101,true,true]);
+  await page.addStyleTag({path:path.join(root,'obsidian/taelgarverse/maps/editor.css')});
+  const widths=await page.evaluate(()=>{
+    const host=document.createElement('div');host.className='taelgar-placement-view';
+    host.innerHTML='<div class="map-placement"><div class="map-placement-sidebar"><section class="map-placement-filters"><label>Place<select></select></label></section></div></div>';
+    const sidebar=host.querySelector('.map-placement-sidebar'),select=host.querySelector('select');
+    select.add(new Option('A long selected place name · Selected outside filters'));
+    select.add(new Option('An identically named place · Gazetteer/'+'Long nested folder/'.repeat(12)+'Place.md'));
+    document.body.append(host);
+    try{
+      return [910,320].map(width=>{
+        host.style.width=width+'px';
+        return sidebar.scrollWidth===sidebar.clientWidth && select.getBoundingClientRect().right<=sidebar.getBoundingClientRect().right;
+      });
+    }finally{host.remove();}
+  });
+  assert.deepEqual(widths,[true,true],'long place options stay inside wide and stacked placement sidebars');
   assert.deepEqual(errors,[]);
   console.log(`Map places browser checks passed with ${overview.length} labels at overview and ${zoomed.length} at close zoom.`);
 }finally{

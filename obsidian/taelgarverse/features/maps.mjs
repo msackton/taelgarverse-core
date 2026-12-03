@@ -6,6 +6,7 @@ import {parseMap} from '../../../src/maps.mjs';
 import {mountMap} from '../../../src/browser/map-view.mjs';
 import {parseMapBlock,mapFences} from '../../../src/map-block.mjs';
 import {loadObsidianBaseline} from '../maps/manifest.mjs';
+import {localImageTiles} from '../maps/local-image-tiles.mjs';
 import {MAP_EDITOR_VIEW,MapEditorView,openMapEditor} from '../maps/view.mjs';
 import {PLACE_PLACEMENT_VIEW,PlacePlacementView,openPlacePlacement} from '../maps/place-view.mjs';
 import {PlaceNoteIndex} from '../maps/place-note-index.mjs';
@@ -59,7 +60,7 @@ class MapChild extends MarkdownRenderChild {
       const original=doc.createElement('a');original.href=config.image;original.textContent=config.version===2?'Open full source image':'Open map image';original.target='_blank';original.rel='noopener';
       caption.append(status,original);figure.append(canvas,caption);element.replaceChildren(figure);
       const openNote=note=>this.plugin.app.workspace.openLinkText(note,this.context.sourcePath,false);
-      this.dispose=mountMap(figure,{tools:{},latitude:true,openRegionNote:openNote,openPlace:openNote,decorate:baseline?context=>{
+      this.dispose=mountMap(figure,{tools:{},latitude:true,imageTiles:localImageTiles,openRegionNote:openNote,openPlace:openNote,decorate:baseline?context=>{
         this.paths=mountNotePaths({...context,figure,manifest:baseline.manifest,app:this.plugin.app,sourcePath:this.context.sourcePath});
         const cleanup=()=>this.paths();cleanup.update=next=>this.paths.update(next);return cleanup;
       }:undefined});

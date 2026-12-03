@@ -261,8 +261,11 @@ The viewer requests tiles for the visible area and zoom level. Generated tile
 URLs include a hash of the source bytes and tile recipe, so changed imagery gets
 new URLs. Tiles use a one-year immutable cache policy; original image URLs still
 revalidate. Tile generation preserves the original download and calibration.
-The Obsidian adapter continues to use local original images without generated
-tiles.
+Obsidian reads the local original. For version 2 basemaps of at least
+16,777,216 pixels (the area of a 4096 × 4096 image), open views share one decoded image. Each
+view draws visible tiles in memory and uses a smaller copy for overview
+zooms. Closing the last view releases both copies. If bitmap decoding is
+unavailable, the viewer displays the PNG directly.
 
 For legacy image blocks, deploying core enables the cache policy for existing
 published tiles. Republish content to generate tiles for newly eligible maps; the existing viewer can read

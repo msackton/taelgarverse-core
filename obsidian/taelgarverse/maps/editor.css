@@ -8,11 +8,12 @@
 .map-placement { display:grid; grid-template-columns:minmax(15rem,21rem) minmax(0,1fr); gap:.85rem; height:100%; min-height:340px; }
 .map-placement [hidden] { display:none !important; }
 .map-placement-sidebar { min-width:0; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:.55rem; }
-.map-placement-sidebar label { display:flex; align-items:center; justify-content:space-between; gap:.35rem; font-size:.9em; }
+.map-placement-sidebar label { display:flex; min-width:0; align-items:center; justify-content:space-between; gap:.35rem; font-size:.9em; }
 .map-placement-sidebar input, .map-placement-sidebar select { min-width:0; max-width:64%; flex:0 1 64%; font-size:inherit; }
 .map-placement-sidebar small { overflow-wrap:anywhere; color:var(--text-muted,#555); }
 .map-placement-filters, .map-placement-edit { padding:.6rem; border:1px solid var(--background-modifier-border,#aaa); border-radius:.35rem; }
-.map-placement-filters { display:grid; gap:.35rem; }
+.map-placement-filters { display:grid; grid-template-columns:minmax(0,1fr); gap:.35rem; }
+.map-placement-edit > strong { overflow-wrap:anywhere; }
 .map-placement-advanced summary { font-size:.9em; cursor:pointer; }
 .map-placement-advanced[open] label { margin-top:.35rem; }
 .map-placement-position { font-variant-numeric:tabular-nums; }
