@@ -21,6 +21,7 @@ import map_coordinates as coordinates
 ROOT = Path(__file__).parents[1]
 RECIPE = ROOT / "scripts/map-export/taelgar-core.recipe.json"
 FIXTURES = json.loads((ROOT / "tests/fixtures/map-locators.json").read_text())
+SQUARE_FIXTURES = json.loads((ROOT / "tests/fixtures/map-square-grid.json").read_text())
 
 
 class Layer:
@@ -187,6 +188,13 @@ class ExportTests(unittest.TestCase):
         for alias, canonical in FIXTURES["aliases"]:
             self.assertEqual(coordinates.canonical_hex(alias), canonical)
             self.assertEqual(coordinates.pixel_bounds(alias), coordinates.pixel_bounds(canonical))
+
+    def test_cross_language_square_crop_fixtures(self):
+        for crop in SQUARE_FIXTURES["crops"]:
+            self.assertEqual(coordinates.pixel_bounds(crop["first"], crop["last"]), crop["pixels"])
+        for crop in SQUARE_FIXTURES["invalidCrops"]:
+            with self.assertRaisesRegex(ValueError, crop["error"]):
+                coordinates.pixel_bounds(crop["first"], crop["last"])
 
     def test_invalid_ranges_and_mixed_hex_scales(self):
         for path in ["", "7", "-1", "3.2", "3/2", "00000"]:

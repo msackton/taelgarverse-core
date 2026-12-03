@@ -1,13 +1,12 @@
-import {hexLevel} from './map-hex-hierarchy.mjs';
-
-// Importance is display prominence, not settlement type or population. Match
-// marker thresholds to readable grid scales, independent of crops and DPR.
+// Native spans preserve the established feature visibility and icon sizing
+// independently of the grid layer, crop and device pixel ratio.
+export const FEATURE_DETAIL_MIN_PIXELS=18;
 export const DEFAULT_MAP_IMPORTANCE='local';
 export const MAP_IMPORTANCE=Object.freeze([
-  Object.freeze({value:'world',label:'World',detail:'Overview',depth:null}),
-  Object.freeze({value:'regional',label:'Regional',detail:'24-mile view',depth:0}),
-  Object.freeze({value:'local',label:'Local',detail:'9-mile view',depth:1}),
-  Object.freeze({value:'detail',label:'Detail',detail:'3-mile view',depth:2}),
+  Object.freeze({value:'world',label:'World',detail:'Overview',referencePixels:null}),
+  Object.freeze({value:'regional',label:'Regional',detail:'24-mile view',referencePixels:40}),
+  Object.freeze({value:'local',label:'Local',detail:'9-mile view',referencePixels:40/Math.sqrt(7)}),
+  Object.freeze({value:'detail',label:'Detail',detail:'3-mile view',referencePixels:40/7}),
 ]);
 export function mapImportance(value=DEFAULT_MAP_IMPORTANCE){
   const tier=MAP_IMPORTANCE.find(tier=>tier.value===value);
@@ -16,5 +15,5 @@ export function mapImportance(value=DEFAULT_MAP_IMPORTANCE){
 }
 export function importanceVisible(value,scale){
   const tier=mapImportance(value);
-  return tier.depth===null || hexLevel(tier.depth).hexPixels*scale>=18-1e-9;
+  return tier.referencePixels===null || tier.referencePixels*scale>=FEATURE_DETAIL_MIN_PIXELS-1e-9;
 }

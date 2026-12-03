@@ -56,7 +56,7 @@ test('saved paths align through offsets, clip without joining endpoints and reus
   assert.equal(lines.length,4);assert.equal(lines[0].getAttribute('points').split(' ').length,3,'no closed segment added');
   assert.equal(lines[0].getAttribute('fill'),'none');assert.match(svg.style.clipPath,/inset/);assert.equal(svg.querySelectorAll('unsafe').length,0);
   assert.deepEqual(groups.map(g=>g.style.display),['','none','none','none']);
-  for(let i=1;i<4;i++){scale=18/hexLevel(MAP_IMPORTANCE[i].depth).hexPixels;events.zoomend();assert.equal(groups[i].style.display,'');}
+  for(let i=1;i<4;i++){scale=18/hexLevel(i-1).hexPixels;events.zoomend();assert.equal(groups[i].style.display,'');}
   assert.equal(overlays.length,1);assert.equal(svg.querySelector('polyline'),lines[0]);
   svg.querySelector('a').dispatchEvent(new window.Event('click',{cancelable:true}));assert.equal(opened,'world');
   canvas.classList.add('map-editing');opened=null;svg.querySelector('a').dispatchEvent(new window.Event('click',{cancelable:true}));assert.equal(opened,null);

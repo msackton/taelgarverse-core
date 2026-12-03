@@ -23,6 +23,9 @@ test('packed map package bundles independently with a DOM-free coordinates entry
   assert.deepEqual(coordinates.coreToLatLng([10,20],480),[460,10]);
   assert.equal(coordinates.routeDistance([{lat:0,lng:0},{lat:40,lng:30}],{xScale:.6,yScale:.6}),30);
   assert.equal(coordinates.MAP_SCALE.milesPerPixel,.6);
+  assert.equal(coordinates.parseSquareLocator('143.137').atlas,'15.14.26');
+  assert.equal(coordinates.formatMapPoint(coordinates.parseMapPoint('5440,5680')),'5440,5680');
+  assert.deepEqual(coordinates.pointToHex(coordinates.MAP_GRID,coordinates.MAP_GRID.origin),[0,0]);
   const sketch=await import(pathToFileURL(path.join(output,'dist/sketch.js')));assert.deepEqual(sketch.applySketchCommand([],{type:'clearDrawings'}),[]);
   const css=await fs.readFile(path.join(output,'dist/styles.css'),'utf8');assert.match(css,/\.leaflet-container/);assert.match(css,/\.map-measure-controls/);assert.match(css,/\.map-widget-header/);assert.doesNotMatch(css,/url\(images\//);
   const viewer=await build({absWorkingDir:output,entryPoints:['dist/viewer.js'],bundle:true,write:false,platform:'browser',format:'esm',external:['leaflet'],metafile:true,logLevel:'silent'});

@@ -63,6 +63,27 @@ test('website preparation accepts hex crops on offset exports and drops retired 
   assert.deepEqual(JSON.parse((await fs.readFile(path.join(f.directory,'Map.md'),'utf8')).split('\n').slice(1,-1).join('\n')).crop,crop);
 });
 
+test('published square crops resolve both address styles and register atlas lines to the world',async t=>{
+  const sourceOffset=[5427,5671];
+  const f=await fixture(t,{width:240,height:160,sourceOffset});
+  const definition=`version: 2
+source: "[[assets/maps/core.map.json]]"
+crop:
+  topLeft: "143.137"
+  bottomRight: "15.14.49"
+grid: {visible: true, view: atlas}`;
+  await fs.writeFile(path.join(f.directory,'Map.md'),'```taelgar-map\n'+definition+'\n```');
+  const store=f.store();
+  await prepareMaps(store,path.join(f.directory,'tiles'));
+  const entry=store.lookup('Map').entry,warnings=[];
+  const [config]=configs(renderMap(definition,{store,entry,warnings}));
+  assert.deepEqual(warnings,[]);
+  assert.deepEqual(config.crop,{x:13,y:9,width:160,height:120});
+  assert.equal(config.grid.view,'atlas');
+  assert.deepEqual(config.grid.squareOrigin,sourceOffset.map(value=>-value));
+  assert.equal(config.measurement.xScale,0.6);
+});
+
 test('website manifests use exact image paths, preserve geometry, and share one tile pyramid across crops',async t=>{
   const f=await fixture(t);
   await fs.writeFile(path.join(f.directory,'Other/core.png'),f.image);

@@ -1062,12 +1062,14 @@ in `source`. Keep the manifest and
 its relative PNG together under a publishable assets folder. Both the website
 and development plugin use the shared fixed 0.6 miles/pixel scale and the
 note's optional `crop` and `grid` settings. Crops use original Photoshop pixels
-or inclusive `topLeft`/`bottomRight` hex references, independent of the export. The manifest
+or inclusive `topLeft`/`bottomRight` cell addresses, independent of the export.
+Existing hex references remain readable. The manifest
 contains format version, relative PNG filename, `sourceOffset` and optional
 `layers` references to shared region files; PNG
 dimensions are decoded. Old draft `coordinateFrame` blocks require conversion
-as described in [the baseline guide](map-baseline-progress.md#older-drafts). Blocks and hexes have no
-printed labels; hover/select/copy provides references. Use **Open map editor** in
+as described in [the baseline guide](map-baseline-progress.md#older-drafts). Choose
+**Grid** or **Grid atlas** for square overlays, hover for the address,
+and click a cell to select it for copying. See [map addresses](map-editor.md#map-addresses). Use **Open map editor** in
 Obsidian for town placement, river/road paths and region border authoring. Embedded maps remain viewers. Retired `overlays`
 fields are ignored; masks, dimming and hide-content editing are removed. Publication validates the manifest/image
 pair and shares one tile pyramid across crops. See [map editor](map-editor.md)
@@ -1080,10 +1082,10 @@ layer checkboxes unless its block opts in with `toggleableLayers: [layer-id]`.
 The development Obsidian plugin also offers **Place town** in the separate map editor.
 Choose an existing note with `typeOf: settlement`, click a position and
 explicitly save. Only settlement notes appear in the picker. Its `mapLocation`
-frontmatter contains numeric Photoshop `x` and `y`, a fourth-level slash
-`hex` reference, and an `importance` tier (`world`, `regional`, `local`, or
-`detail`). Local is the default; increasing map detail reveals less prominent
-markers. Exact pixels are authoritative and independent of export crops.
+frontmatter contains Photoshop `x` and `y` and an `importance` tier (`world`,
+`regional`, `local`, or `detail`). Local is the default. Increasing map detail
+reveals less prominent markers. New positions use whole native pixels and are
+independent of export crops.
 The plugin displays these notes as markers, excluding points outside the crop. Other note fields and prose are preserved. The website does not yet
 render these town markers. See [town placement](map-editor.md#place-towns).
 

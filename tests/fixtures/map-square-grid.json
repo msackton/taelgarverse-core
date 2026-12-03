@@ -1,0 +1,19 @@
+{
+  "crops": [
+    {"first": "001.001", "last": "360.360", "pixels": [0, 0, 14400, 14400]},
+    {"first": "143.137", "last": "15.14.26", "pixels": [5440, 5680, 5480, 5720]},
+    {"first": "15.14.26/13", "last": "143.138/30", "pixels": [5470, 5690, 5490, 5720]},
+    {"first": "36.36.99/33", "last": "360.360/33", "pixels": [14390, 14390, 14400, 14400]}
+  ],
+  "invalidCrops": [
+    {"first": "000.001", "last": "001.001", "error": "outside the map canvas"},
+    {"first": "001.001", "last": "361.001", "error": "outside the map canvas"},
+    {"first": "15.14.26", "last": "15.37.00", "error": "outside the map canvas"},
+    {"first": "143.137/44", "last": "143.138/00", "error": "digits 0"},
+    {"first": "143.137/1", "last": "143.137/13", "error": "digits 0"},
+    {"first": "143.137/13/23", "last": "143.137/13", "error": "digits 0"},
+    {"first": "15.14.26/13", "last": "143.138", "error": "same subdivision level"},
+    {"first": "144.138", "last": "143.137", "error": "below and right"},
+    {"first": "143.137", "last": "15.14", "error": "two square locators or two hex locators"}
+  ]
+}

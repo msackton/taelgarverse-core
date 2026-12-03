@@ -1,11 +1,14 @@
 import {FuzzySuggestModal} from 'obsidian';
-import {coreToLatLng,latLngToCore,inCrop} from '../../../src/map-core.mjs';
+import {coreToLatLng,latLngToCore,inCrop,inPixelCrop} from '../../../src/map-core.mjs';
 import {mapLocation,storedMapLocation,captureMapLocation,patchMapLocation} from '../../../src/map-location.mjs';
 import {readMapNote,writeMapNote} from './persistence.mjs';
-import {DEFAULT_MAP_IMPORTANCE,MAP_IMPORTANCE,mapImportance,importanceVisible} from '../../../src/map-importance.mjs';
+import {DEFAULT_MAP_IMPORTANCE,MAP_IMPORTANCE,FEATURE_DETAIL_MIN_PIXELS,mapImportance,importanceVisible} from '../../../src/map-importance.mjs';
 import symbols from '../../../src/map-symbols.json' with {type:'json'};
 import {DEFAULT_MAP_SYMBOL,MAP_SYMBOLS,mapSymbol} from '../../../src/map-symbols.mjs';
-import {hexLevel} from '../../../src/map-hex-hierarchy.mjs';
+
+const iconScale=FEATURE_DETAIL_MIN_PIXELS/mapImportance('local').referencePixels;
+const displayCoordinate=value=>Number.isInteger(value)?String(value):value.toFixed(3);
+const nativePoint=location=>`X ${displayCoordinate(location.x)}, Y ${displayCoordinate(location.y)}`;
 
 function chooseTown(app,onChoose){
   // Keep the host class lazy: loading other plugin features needs no picker.
@@ -52,7 +55,7 @@ export function mountTownPlacement({L,map,canvas,config,figure,manifest,app,sour
     const location=storedMapLocation(app.metadataCache.getFileCache(file)?.frontmatter?.mapLocation);
     if(location)notes.set(file.path,{file,location});else notes.delete(file.path);
   };
-  const caption=(file,location)=>`${file.basename??file.name} · X ${location.x.toFixed(3)}, Y ${location.y.toFixed(3)} · ${location.hex} · ${mapImportance(location.importance).label} · ${mapSymbol(location.symbol).label}`;
+  const caption=(file,location)=>`${file.basename??file.name} · ${nativePoint(location)} · ${mapImportance(location.importance).label} · ${mapSymbol(location.symbol).label}`;
   const marker=(layer,file,location,draft,iconHeight)=>{
     const label=doc.createElement('span');label.textContent=caption(file,location);
     // Keep overview ink small, growing to full size at the readable 9-mile
@@ -70,13 +73,13 @@ export function mountTownPlacement({L,map,canvas,config,figure,manifest,app,sour
   function draw(){
     if(disposed)return;
     const scale=map.getZoomScale(map.getZoom(),0);
-    const iconHeight=Math.max(6,Math.min(18,18*Math.sqrt(hexLevel(1).hexPixels*scale/18)));
+    const iconHeight=Math.max(6,Math.min(18,18*Math.sqrt(scale/iconScale)));
     // Retain nearby markers through small pans; far-offscreen notes need no DOM.
     const viewport=map.getBounds?.().pad(0.15),needed=new Set();
     for(const {file,location} of notes.values()){
       if(file===session?.file || !visible(location) || !importanceVisible(location.importance,scale) || (viewport && !viewport.contains(ll(location))))continue;
       needed.add(file.path);
-      const key=JSON.stringify([file.basename??file.name,location.x,location.y,location.hex,location.importance,location.symbol,iconHeight,!!session]);
+      const key=JSON.stringify([file.basename??file.name,location.x,location.y,location.importance,location.symbol,iconHeight,!!session]);
       const previous=markers.get(file.path);
       if(previous?.key===key && previous.file===file)continue;
       if(previous)savedLayer.removeLayer(previous.dot);
@@ -117,8 +120,10 @@ export function mountTownPlacement({L,map,canvas,config,figure,manifest,app,sour
     if(canvas.classList.contains('map-measuring')){text.textContent='Turn off distance measurement or sketching before placing a town.';return;}
     try{
       const localPoint=latLngToCore([latlng.lat,latlng.lng],height);
-      if(!inCrop(localPoint,config.crop))throw new Error('Choose a visible point inside this map.');
-      point=mapLocation(localPoint.map((v,i)=>v+offset[i]),importance.value,symbol.value);
+      if(!inPixelCrop(localPoint,config.crop))throw new Error('Choose a visible point inside this map.');
+      const chosen=mapLocation(localPoint.map((v,i)=>v+offset[i]),importance.value,symbol.value);
+      if(!inPixelCrop(local(chosen),config.crop))throw new Error('Choose a pixel farther inside the visible map.');
+      point=chosen;
       text.textContent=caption(session.file,point)+' · Unsaved';state();draw();
     }catch(error){text.textContent=error.message;}
   }
@@ -134,8 +139,8 @@ export function mountTownPlacement({L,map,canvas,config,figure,manifest,app,sour
       if(disposed)return;
       notes.set(current.file.path,{file:current.file,location:result.location});
       onSaved?.(current.file,result.location);busy=false;
-      const tier=mapImportance(result.location.importance),visibility=tier.depth===null?'all zooms':tier.detail+' and closer';
-      end('Saved '+current.file.path+' · '+result.location.hex+' · '+mapSymbol(result.location.symbol).label+' · '+tier.label+' · '+visibility);
+      const tier=mapImportance(result.location.importance),visibility=tier.referencePixels===null?'all zooms':tier.detail+' and closer';
+      end('Saved '+current.file.path+' · '+nativePoint(result.location)+' · '+mapSymbol(result.location.symbol).label+' · '+tier.label+' · '+visibility);
     }catch(error){if(!disposed)text.textContent=error.message;}
     finally{busy=false;if(!disposed)state();}
   }

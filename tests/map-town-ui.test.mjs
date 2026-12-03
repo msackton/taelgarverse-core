@@ -61,10 +61,10 @@ test('placement writes only on Save, translates export offsets and restores save
   h.layers[0].children[0].click();assert.equal(h.opened,'Places/Other.md');
   await h.choose();h.pick(100.123456789,200.987654321);
   assert.equal(h.writes,0);assert.equal(h.text,original);assert.equal(h.layers[1].children.length,1);
-  const x=5100.123456789,y=7200.987654321;
+  const x=5100,y=7200;
   assert.match(h.status(),/Unsaved/);h.click('Save town position');await tick();
   const saved=parse(h.text.split('---')[1]).mapLocation;
-  assert.equal(saved.x,x);assert.equal(saved.y,y);assert.equal(saved.hex,mapLocation([x,y]).hex);
+  assert.deepEqual(saved,mapLocation([x,y]));assert.equal(saved.hex,undefined);
   assert.equal(h.writes,1);assert.ok(h.text.includes('name: "Town" # preserved'));assert.ok(h.text.endsWith('Body\n'));
   assert.equal(h.layers[0].children.length,2);assert.equal(h.layers[1].children.length,0);assert.match(h.status(),/Saved Places\/Town.md/);
   await h.choose();assert.match(h.status(),/Click to move/);h.pick(300,400);h.click('Cancel placement');
@@ -79,6 +79,33 @@ test('crop edges and measurement prevent accidental placement',async()=>{
   h.canvas.classList.add('map-measuring');h.pick(100,100);assert.match(h.status(),/Turn off distance/);
   h.canvas.classList.remove('map-measuring');h.pick(100,100);assert.equal(h.button('Save town position').disabled,false);
   h.click('Cancel placement');assert.equal(h.writes,0);h.api();
+});
+
+test('cropped town placement uses half-open edges and requires a visible pixel origin',async()=>{
+  const h=setup();
+  h.api.update({crop:{x:100.5,y:200.5,width:100,height:100}});
+  await h.choose();
+  h.pick(200.5,201.25);assert.equal(h.button('Save town position').disabled,true);
+  h.pick(101.25,300.5);assert.equal(h.button('Save town position').disabled,true);
+  h.pick(100.75,200.75);
+  assert.equal(h.button('Save town position').disabled,true);
+  assert.match(h.status(),/Choose a pixel farther inside/);
+  h.pick(101.25,201.25);
+  assert.equal(h.button('Save town position').disabled,false);
+  h.click('Save town position');await tick();
+  assert.deepEqual(parse(h.text.split('---')[1]).mapLocation,mapLocation([5101,7201]));
+  h.api();
+});
+
+test('changing a legacy town symbol preserves continuous coordinates',async()=>{
+  const h=setup();
+  h.text='---\nmapLocation: {x: 5100.25, y: 7200.875, hex: old}\n---\nTown\n';
+  await h.choose();
+  assert.match(h.status(),/X 5100.250, Y 7200.875/);
+  h.symbol('gate');
+  h.click('Save town position');await tick();
+  assert.deepEqual(parse(h.text.split('---')[1]).mapLocation,{x:5100.25,y:7200.875,importance:'local',symbol:'gate'});
+  h.api();
 });
 
 test('viewer embeds show towns without placement controls or writes',()=>{
@@ -112,7 +139,7 @@ test('symbol preview, save, reopen, symbol-only edit and cancel retain the corre
   await h.choose();assert.equal(h.figure.querySelector('[aria-label="Feature symbol"]').value,'crossed-square');
   h.symbol('triangle');h.click('Save town position');await tick();
   const second=parse(h.text.split('---')[1]).mapLocation;
-  assert.deepEqual(second,{...first,symbol:'triangle'},'changing a symbol preserves position, hex and importance');
+  assert.deepEqual(second,{...first,symbol:'triangle'},'changing a symbol preserves position and importance');
   await h.choose();h.symbol('dot');h.click('Cancel placement');
   assert.deepEqual(parse(h.text.split('---')[1]).mapLocation,second);assert.equal(h.writes,2);
   assert.ok(h.layers[0].children.find(m=>m.label.textContent.startsWith('Town ·')).options.icon.html.includes(symbols.triangle.image));

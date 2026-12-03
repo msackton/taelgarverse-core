@@ -51,7 +51,7 @@ still rejects unsupported masks, blending, effects and ancestor compositing;
 select a drawable leaf, not a group. `--include-layer` and `--exclude-layer`
 cannot be combined with `--only-layer`.
 
-With no hex endpoints, the PNG retains the entire Photoshop canvas, including
+With no crop endpoints, the PNG retains the entire Photoshop canvas, including
 transparent margins. Add the same `--top-left` and `--bottom-right` values used
 for a basemap to produce a tracing PNG with exactly the same extent. No trimming,
 scaling or resampling occurs. A crop that misses the selected layer produces a
@@ -71,7 +71,7 @@ The Windows helper supports the same option:
 .\scripts\test-map-export.ps1 -OnlyLayer '/points-of-interest/roads' -TopLeft 16.10 -BottomRight 17.12 -Plan
 ```
 
-`-FullCanvas` cannot be combined with explicit hex endpoints. Without it, the
+`-FullCanvas` cannot be combined with explicit crop endpoints. Without it, the
 helper retains its existing default single-hex sample at `16.11`. `-Preview`
 works with either mode. `--plan` / `-Plan` prints the selected path, extent and
 transparent background without reading the source PSB or writing outputs.
@@ -103,7 +103,7 @@ source: "[[assets/maps/taelgar-core.map.json]]"
 ````
 
 Optional `crop` and `grid` settings live in the note. Crops accept Photoshop
-pixels or inclusive hex endpoints; see [per-map crops](map-editor.md#per-map-crop). The viewer
+pixels or inclusive cell addresses; see [per-map crops](map-editor.md#per-map-crop). The viewer
 subtracts the export offset for display. A later export with different coverage
 preserves these positions; only the intersection with the available image is
 shown. A crop completely outside that image produces an error. Saved geometry
@@ -151,7 +151,11 @@ former browser `--editor` harness is retired.
 
 ## Locator numbering and export bounds
 
-The fixed geometry lives in `src/map-geometry.json`, shared by Python and JS:
+New maps use [square and atlas addresses](map-editor.md#map-addresses). For
+example, use `--top-left 143.137 --bottom-right 15.14.49` to define a square
+crop. The two endpoints may use either notation at the same resolution.
+
+The rules below preserve resolution of old hex addresses. The geometry lives in `src/map-geometry.json`, shared by Python and JS:
 40 pixels across opposite hex edges represents 24 miles, or 0.6 miles/pixel.
 The grid anchor is `[16.5,20.5]`, axial origin `[0,0]`, block origin `[0,0]`.
 
@@ -163,11 +167,9 @@ block, use its first hex through `.I.24`. Both export endpoints are inclusive.
 The crop encloses the complete cells, rounds only its final edges outward to
 whole pixels, and rejects coverage outside the Photoshop canvas.
 
-Regular geometry intentionally drifts slightly from the source's compressed
-horizontal raster grid. This is the agreed choice. At overview zoom, faint
-block lines appear; sufficiently close views show 24-mile hexes and four finer levels.
-Block lines persist while more than one block is visible. No level prints labels;
-hover, pin and copy expose references.
+The former viewer's regular hex geometry has a slightly wider horizontal pitch
+than the Photoshop raster grid. Old Core hex addresses continue to use the
+former viewer's geometry.
 
 ## Seven-child hex families
 
@@ -184,16 +186,9 @@ clockwise. Leading zeros matter: `/0031` has four levels, `/31` has two.
 | 3 | 1.295878 | `16.10.C.07/325` |
 | 4 | 0.489796 | `16.10.C.07/3251` |
 
-Sizes are `24 / sqrt(7)^depth`. The shared viewer chooses the finest level at
-least 18 CSS pixels across, drawing its immediate parent grid more heavily.
-Default maximum zoom is 6; explicit `maxZoom` settings still apply. There are no
-printed labels. Hover, pin and copy use the current depth; a pin preserves the
-Photoshop point while its displayed reference changes with zoom.
-
-Families have exact **logical** ownership, not exact geometric containment.
-Regular children can cross a parent's outline. The displayed dashed parent is
-the logical parent; a coarser lookup of the same point can have a different
-prefix near boundaries. Town positions should remain exact Photoshop points.
+Sizes are `24 / sqrt(7)^depth`. Regular children can cross the outline of their
+logical parent, so a coarser lookup of the same point can have a different
+prefix near boundaries.
 
 `src/map-hex-hierarchy.mjs` fixes the flat hierarchy: odd depths rotate
 −19.10660535°, even depths return to the base orientation. Fine axial coordinates
@@ -227,14 +222,8 @@ manifests and frame-bearing blocks rather than guessing their coordinate system.
 
 ## Checks and rollout
 
-Town placement is available in the separate development Obsidian map editor: choose **Place
-town**, select a note, click and save. Its `mapLocation` stores exact Photoshop
-X/Y plus a depth-four reference. The plugin shows saved markers on compatible
-maps, using the saved `importance` tier to reveal them at appropriate zooms.
-World is always visible, Regional starts at the 24-mile grid scale, Local
-(default) at the first subdivision, and Detail at the second. Draft markers
-remain visible during placement. Website marker delivery remains separate work. See
-[town placement](map-editor.md#place-towns). The 2026-10-27 town update passes
+See [town placement](map-editor.md#place-towns) for the current point and marker
+workflow. The 2026-10-27 town update passed
 1,732 JavaScript tests, including atomic/live-buffer saves, cancel/conflict
 behavior and marker visibility. A browser-only demo verified placement and saved
 YAML without modifying real town notes. The Worker dry-run package check passed;

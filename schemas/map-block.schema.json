@@ -85,6 +85,10 @@
         "showCoordinates": {
           "type": "boolean",
           "default": true
+        },
+        "view": {
+          "enum": ["grid", "atlas"],
+          "default": "grid"
         }
       }
     },
@@ -119,6 +123,6 @@
       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
     }
   },
-  "$comment": "Runtime resolves hex references, intersects the crop with available image bounds, and rejects empty intersections. Retired overlays fields are ignored.",
-  "description": "Version 2 maps use a rectangular crop in Photoshop pixels or inclusive hex references. Crops limit viewing and panning."
+  "$comment": "Runtime resolves locator strings, intersects the crop with available image bounds, and rejects empty intersections. Retired overlays fields are ignored.",
+  "description": "Version 2 maps use a native pixel rectangle or inclusive square or historical hex locators. Crops limit viewing and panning."
 }

@@ -184,57 +184,32 @@ Median fit residuals are in reference-image pixels:
 | `upper-istaros-region-map.png` | 2013 × 1693 | 1/2 | 363 | 0.174 |
 | `region-west-green-sea.png` | 1753 × 3220 | 1/2 | 147 | 0.222 |
 
-The new [baseline development preview](map-baseline-progress.md) uses a native
-core export, exactly **0.6 miles/pixel**, original Photoshop canvas coordinates and
-generated regular flat-top hexes. Both the website and development Obsidian plugin
-accept per-map rectangular crops in Photoshop pixels or inclusive hex endpoints.
-**Fit map**, zoom-out limits and pan bounds use that crop. Image/tile clipping
-stays attached during dragging and animated zoom; grid edges are clipped too.
-Polygon masks and dim/hide overlays are retired. Old `overlays` fields are ignored.
-The separate [Obsidian editor](map-editor.md) authors town locations using the
-full exported image. Production rollout is separate; legacy blocks are unchanged.
-Baseline views fit in quarter zoom steps and use half-step zoom buttons.
-The source raster's slightly compressed horizontal hex spacing is measured and
-documented there. The user chose regular geometry with accepted drift. New exports
-use the verified `row.column.A–I.01–24` numbering and support inclusive hex-based
-export bounds. Missing letter/number mean A/01 at either corner. Older draft manifests and frame-bearing blocks need [explicit conversion](map-baseline-progress.md#older-drafts).
+Version 2 maps use the original Photoshop canvas coordinates and a fixed scale
+of **0.6 miles per native pixel**. Both website and Obsidian accept per-map crops
+in native pixels or inclusive square addresses. Existing hex crop addresses
+retain their [historical geometry](map-baseline-progress.md#locator-numbering-and-export-bounds).
+**Fit map**, zoom-out limits and pan bounds use the crop. The image, tiles, grid,
+and selection stay clipped to it during pan and zoom. Older draft manifests and
+frame-bearing blocks need [explicit conversion](map-baseline-progress.md#older-drafts).
 
-With **Hex grid** enabled, verified baseline maps show block boundaries at overview
-zooms and individual hexes once they reach 18 CSS pixels tall. Zooming changes the
-displayed detail, not the coordinates or geographic scale. Block boundaries follow
-the global origin through crops. Hover, pin
-and copy operate on the displayed block or hex; pinned locations survive zooming.
-Blocks and hexes have no printed labels. Hover or click any block to read its
-coordinate in the controls below the map.
-Faint dashed block boundaries remain visible alongside either hex grid while
-more than one block is in view. They disappear when the visible crop fits within
-one block and return when panning or zooming exposes a neighboring block.
-Grid geometry refreshes after a pan or zoom ends; Leaflet moves the existing grid
-during the gesture. Grid and selection edges are clipped to the crop.
-Unchanged views reuse their grid geometry; hovering within the same cell reuses
-its highlight and coordinate label.
+In **Layers**, choose **Off**, **Grid**, or **Grid atlas**. Both grid views show
+24-mile squares when they reach 18 CSS pixels per side, with 6-mile subdivisions
+at closer zoom. **Grid** reports global row and column, such as `143.137`.
+**Grid atlas** adds 10 × 10 atlas box boundaries and reports the equivalent
+`15.14.26`. At overview zoom it shows the atlas boxes by themselves. The grid
+follows the same world origin on every crop. Hover to read the address along
+the map edge, and click or tap to select it for copying. Zoom in to 1:1 or closer
+to see native X/Y and select a pixel for copying. A square selected at a wider
+zoom stays selected until you choose a new position or clear it. See
+[map addresses](map-editor.md#map-addresses)
+for numbering and [map crops](map-editor.md#per-map-crop) for examples.
 
-Closer zoom resolves four levels of **seven-child families**: approximately
-9.07, 3.43, 1.30 and 0.49 miles across opposite edges. A reference such as
-`16.10.C.07/3251` appends one child digit per level; `0` is the center and `1`–`6`
-run clockwise from the surrounding child closest to map north. Leading zeros
-are significant. The immediate parent grid has heavier outlines; no grid has
-printed labels. Hover or pin to read and copy a reference. Logical ownership is
-stable even where a child crosses its parent's outline. See
-[seven-child numbering](map-baseline-progress.md#seven-child-hex-families) for
-geometry, export bounds and the distinction between ownership and containment.
-Baseline maps default to maximum zoom 6 so the fourth level is reachable.
-
-The development Obsidian plugin offers **Place town** in its separate editor tab. It saves exact
-Photoshop X/Y and a depth-four reference in the town note's `mapLocation` field,
-then displays a clickable native Photoshop marker. The note's `symbol` selects
-one of seven extracted shapes, defaulting to `square`; the placement controls
-offer a **Symbol** selector with a preview. Its saved `importance` controls visibility:
-World at overview, Regional at the 24-mile grid scale, Local (default) at the
-first subdivision, and Detail at the second. Thresholds apply with grid lines
-on or off; closer zooms retain already visible features. Placement runs outside the read-only embeds
-and requires an explicit Save. Website town-marker delivery is not implemented.
-See [town placement and persistence](map-editor.md#place-towns).
+The Obsidian map editor offers **Place town** in a separate tab. A new placement
+saves whole-pixel X/Y in the town note's `mapLocation` and displays a clickable
+marker. The selected `symbol` and `importance` control its appearance and zoom
+visibility. World, Regional, Local (default), and Detail retain progressively
+closer visibility thresholds, independent of the active grid. Placement requires
+an explicit Save. See [town placement](map-editor.md#place-towns).
 
 River and road notes can carry `mapPath: {kind, importance, source}`. The source
 is a vault-root-relative `.map-path.json` file containing `{version: 1, points}`;
@@ -385,7 +360,7 @@ npm ci
 npm run maps:pack
 ```
 
-The archive is `.cache/packages/taelgar-maps-0.3.8.tgz`. CI also builds it and
+The archive is `.cache/packages/taelgar-maps-0.4.0.tgz`. CI also builds it and
 attaches it as the **taelgar-maps** artifact. A consuming app installs the archive
 and locks its integrity; its own build bundles the viewer. `maps:build` produces
 the unpacked package. These commands do not publish to a package registry or
@@ -437,7 +412,7 @@ snapshot. Filtering and resolution happen per request. Article rendering reads
 its own prepared note shard independently.
 
 For a manual regression pass after the website release, open existing tiled and
-legacy maps and check pan/zoom/Fit map, crops, hex coordinates, region toggles,
+legacy maps and check pan/zoom/Fit map, crops, grid views and coordinates, region toggles,
 regional detail imagery, distance/area measurement, Sketch/Undo/Clear, and mobile
 navigation. Compare the same map in Obsidian; installed plugin artifacts are
 updated only by the separate plugin release workflow. Automated checks include

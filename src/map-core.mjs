@@ -5,6 +5,7 @@ import {LOCATOR_SCHEME,hexRangeBounds} from './map-locators.mjs';
 import {mapLayerPath} from './map-layers.mjs';
 import geometry from './map-geometry.json' with {type:'json'};
 import {axialPoint} from './map-hex-hierarchy.mjs';
+import {SQUARE_GRID,isSquareLocator,squareRangeBounds} from './map-square-grid.mjs';
 
 export const MAP_SCALE=Object.freeze({hexPixels:geometry.hexPixels,hexMiles:geometry.hexMiles,milesPerPixel:geometry.hexMiles/geometry.hexPixels});
 export const MAP_GRID=Object.freeze({orientation:'flat',origin:geometry.origin,axialOrigin:geometry.axialOrigin,blockOrigin:geometry.blockOrigin,
@@ -24,6 +25,7 @@ export const cropBounds=({x,y,width,height},imageHeight)=>[[imageHeight-y-height
 export const fullCrop=({width,height})=>({x:0,y:0,width,height});
 export const sourceExtent=({sourceOffset:[x,y],width,height})=>({x,y,width,height});
 export const inCrop=([x,y],crop)=>x>=crop.x && y>=crop.y && x<=crop.x+crop.width && y<=crop.y+crop.height;
+export const inPixelCrop=([x,y],crop)=>x>=crop.x && y>=crop.y && x<crop.x+crop.width && y<crop.y+crop.height;
 
 export function hexCenter(grid,[q,r],pixels=MAP_SCALE.hexPixels) {
   q-=grid.axialOrigin[0];r-=grid.axialOrigin[1];
@@ -101,12 +103,17 @@ export function validateCrop(value,image={width:100000,height:100000}) {
   return {x:value.x,y:value.y,width:value.width,height:value.height};
 }
 
-// Hex endpoints are inclusive; abbreviated addresses use the first hex of the
-// block/section, exactly as in the exporter. Intersect with the PNG afterwards.
+// Endpoints are inclusive. Historical abbreviated hex addresses still use the
+// first hex in the block/section. Intersect the native bounds with the PNG later.
 export function resolveCrop(value) {
   if(record(value) && ('topLeft' in value || 'bottomRight' in value)){
     require(Object.keys(value).every(key=>['topLeft','bottomRight'].includes(key)),
-      'Crop must use either topLeft/bottomRight hex references or x/y/width/height pixels');
+      'Crop must use either topLeft/bottomRight locators or x/y/width/height pixels');
+    require(typeof value.topLeft==='string' && typeof value.bottomRight==='string',
+      'Crop topLeft and bottomRight must be quoted locator strings');
+    const squareStart=isSquareLocator(value.topLeft),squareEnd=isSquareLocator(value.bottomRight);
+    require(squareStart===squareEnd,'Use two square locators or two hex locators for a crop');
+    if(squareStart)return squareRangeBounds(value.topLeft,value.bottomRight);
     return hexRangeBounds(value.topLeft,value.bottomRight);
   }
   return validateCrop(value);
@@ -122,6 +129,7 @@ export function validateMapDefinition(data,manifest) {
   for(const key of ['image','bounds','calibration','scale','unit','lat','long','defaultZoom'])require(data[key]===undefined,'Version 2 maps inherit '+key+' from the manifest or crop');
   require(data.grid===undefined || record(data.grid),'grid must be an object');
   for(const key of ['visible','showCoordinates'])require(data.grid?.[key]===undefined || typeof data.grid[key]==='boolean','grid.'+key+' must be boolean');
+  require(data.grid?.view===undefined || ['grid','atlas'].includes(data.grid.view),'grid.view must be grid or atlas');
   detailSources(data.details);
   const toggles=data.toggleableLayers??[];
   require(Array.isArray(toggles) && toggles.length<=2000 && toggles.every(v=>typeof v==='string' && v.length>0 && v.length<=1200) && new Set(toggles).size===toggles.length,'toggleableLayers must be an array of unique layer IDs or qualified keys');
@@ -139,6 +147,7 @@ export function validateMapDefinition(data,manifest) {
   const local=point=>point.map((v,i)=>v-manifest.sourceOffset[i]);
   return {...(data.details?.length?{detailLayers:manifest.detailLayers??[],sourceOffset:manifest.sourceOffset}:{}),...(manifest.regionLayers?.length?{regionLayers,sourceOffset:manifest.sourceOffset}:{}),crop:{x:left-extent.x,y:top-extent.y,width:right-left,height:bottom-top},
     grid:{...structuredClone(MAP_GRID),origin:local(MAP_GRID.origin),blockOrigin:local(MAP_GRID.blockOrigin),
+      squareOrigin:local(SQUARE_GRID.origin),view:data.grid?.view??'grid',
       visible:data.grid?.visible??false,showCoordinates:data.grid?.showCoordinates??true},
     bounds:[[0,0],[manifest.height,manifest.width]],
     measurement:{unit:'miles',hexMiles:MAP_SCALE.hexMiles,xScale:MAP_SCALE.milesPerPixel,yScale:MAP_SCALE.milesPerPixel}};

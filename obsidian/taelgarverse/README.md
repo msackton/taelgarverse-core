@@ -382,8 +382,8 @@ separate detail workflow. See [creating a map](../../docs/map-editor.md#create-a
 
 Development version 2 maps offer **Open map editor**, which opens a separate tab.
 Use **Place town** there: choose an existing note,
-click the map and **Save town position**. The note stores exact Photoshop pixels
-and a depth-four slash hex reference in `mapLocation`. Saved towns reappear as
+click the map and **Save town position**. The note stores native Photoshop X/Y
+in `mapLocation`. Saved towns reappear as
 clickable markers; choose the note again to move its point or change its
 **Importance**. World, Regional, Local (default), and Detail tiers reveal markers
 at progressively closer zooms. Other note contents
@@ -412,9 +412,10 @@ have separate readings; outlines with no usable interior report that area is
 unavailable. All measurements are temporary. Map viewing and measurement use local images without network requests.
 The optional Photoshop import can download source artwork from public Dropbox shared links. Measurements do not rewrite
 notes; town and path authoring in the separate editor writes only on explicit Save.
-Per-map `crop` accepts Photoshop pixels or inclusive hex endpoints and limits
-panning. Polygon masks and dim/hide overlays are no longer supported.
-See [map definitions and calibration](../../docs/maps.md).
+Per-map `crop` accepts Photoshop pixels or inclusive cell addresses and limits
+panning. Use **Layers → Grid** for global addresses and **Grid atlas** for
+10 × 10 box addresses. Hover to read positions and click to select for copying. See
+[map definitions and calibration](../../docs/maps.md).
 
 Choose **Sketch** to draw temporary shapes without measurement readings. It
 enters freehand mode every time you choose it; turn off **Trace path** for point

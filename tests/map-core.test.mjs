@@ -6,6 +6,8 @@ import {MAP_SCALE,MAP_GRID,resolveMapSource,coreToLatLng,latLngToCore,cropBounds
 import {routeDistance,routeArea} from '../src/map-distance.mjs';
 import {cropInset} from '../src/browser/map-baseline.mjs';
 import {hexRangeBounds} from '../src/map-locators.mjs';
+import {baselineViewConfig,parseMapBlock} from '../src/map-block.mjs';
+import {pointToSquare} from '../src/map-square-grid.mjs';
 
 const manifest={version:2,image:'test.png',sourceOffset:[0,0],width:12000,height:10000};
 const testGrid={orientation:'flat',origin:[3700.25,3900.75],axialOrigin:[180,54],addressing:{status:'unverified'}};
@@ -29,7 +31,31 @@ test('hex crop endpoints match exporter bounds, including shorthand and subdivis
   for(const crop of [{topLeft:'bad',bottomRight:'04.04'},{topLeft:'05.05',bottomRight:'04.04'},
     {topLeft:'04.04'}, {topLeft:'04.04',bottomRight:'04.04.A.01/0'},
     {topLeft:'04.04',bottomRight:'05.05',x:0}])assert.throws(()=>validateMapDefinition({...block,crop},manifest));
-  assert.throws(()=>validateMapDefinition({...block,crop:{topLeft:'999.999',bottomRight:'999.999'}},manifest),/does not intersect/);
+  assert.throws(()=>validateMapDefinition({...block,crop:{topLeft:'999.999.A',bottomRight:'999.999.A'}},manifest),/does not intersect/);
+});
+
+test('shared map config clips mixed square locators and localizes the native origin on offset images',()=>{
+  const sourceOffset=[5451,5693],source={...manifest,sourceOffset,width:100,height:100};
+  const config=baselineViewConfig(parseMapBlock(`version: 2
+source: test.map.json
+crop:
+  topLeft: '143.137'
+  bottomRight: '15.14.26'
+grid:
+  view: atlas
+  visible: true
+  showCoordinates: false
+`),source,'test.png');
+  assert.deepEqual(config.crop,{x:0,y:0,width:29,height:27});
+  assert.deepEqual(config.grid.squareOrigin,[-5451,-5693]);
+  assert.equal(config.grid.view,'atlas');
+  assert.equal(config.grid.visible,true);
+  assert.equal(config.grid.showCoordinates,false);
+  assert.equal(pointToSquare(config.grid.squareOrigin,[0,0]).atlas,'15.14.26');
+  assert.equal(validateMapDefinition(block,source).grid.view,'grid');
+  assert.equal(validateMapDefinition(block,source).grid.visible,false);
+  assert.throws(()=>validateMapDefinition({...block,grid:{view:'off'}},source),/grid.view/);
+  assert.throws(()=>validateMapDefinition({...block,crop:{topLeft:143.137,bottomRight:'143.137'}},source),/quoted locator strings/);
 });
 
 test('Photoshop crops and hex addresses stay fixed when an export moves or shrinks',()=>{

@@ -1,6 +1,7 @@
-"""The flat global grid and its slash hierarchy/export contract.
+"""Native square and historical hex crop coordinates.
 
-Kept equivalent to src/map-locators.mjs, with shared cross-language fixtures.
+Kept equivalent to src/map-square-grid.mjs and src/map-locators.mjs, with
+shared cross-language fixtures.
 """
 import json
 from pathlib import Path
@@ -8,6 +9,8 @@ import math
 import re
 
 GEOMETRY = json.loads((Path(__file__).resolve().parents[2] / "src/map-geometry.json").read_text())
+SQUARE_GRID = GEOMETRY["squareGrid"]
+SQUARE_PREFIX = re.compile(r"^(?:[0-9]{3}\.[0-9]{3}(?:\s*/|$)|[0-9]{2}\.[0-9]{2}\.[0-9])")
 BLOCK_WIDTH = 18*GEOMETRY["hexPixels"]/2*math.sqrt(3)
 BLOCK_HEIGHT = 12*GEOMETRY["hexPixels"]
 SUBHEX_OFFSETS = GEOMETRY["subhexOffsets"]
@@ -121,10 +124,52 @@ def hex_range_bounds(top_left, bottom_right, origin=GEOMETRY["origin"], axial_or
     return [x0, y0, x1, y1]
 
 
+def square_cell(value):
+    text = value.strip() if isinstance(value, str) else ""
+    global_match = re.fullmatch(r"([0-9]{3})\.([0-9]{3})(?:/([0-3])([0-3]))?", text)
+    atlas_match = re.fullmatch(r"([0-9]{2})\.([0-9]{2})\.([0-9])([0-9])(?:/([0-3])([0-3]))?", text)
+    if global_match:
+        row, column = (int(v)-1 for v in global_match.groups()[:2])
+    elif atlas_match:
+        box_row, box_column, inner_row, inner_column = map(int, atlas_match.groups()[:4])
+        row = (box_row-1)*SQUARE_GRID["atlasCells"]+inner_row
+        column = (box_column-1)*SQUARE_GRID["atlasCells"]+inner_column
+    else:
+        raise ValueError("Square locator must use RRR.CCC or RR.CC.rc, optionally followed by /rc with digits 0-3")
+    fine_row, fine_column = (global_match or atlas_match).groups()[-2:]
+    pixels = SQUARE_GRID["cellPixels"]
+    x, y = column*pixels, row*pixels
+    if not (0 <= x < SQUARE_GRID["width"] and 0 <= y < SQUARE_GRID["height"]):
+        raise ValueError("Square locator is outside the map canvas")
+    if fine_row is not None:
+        pixels //= SQUARE_GRID["fineDivisions"]
+        x += int(fine_column)*pixels
+        y += int(fine_row)*pixels
+    origin_x, origin_y = SQUARE_GRID["origin"]
+    return x+origin_x, y+origin_y, pixels
+
+
+def square_range_bounds(top_left, bottom_right):
+    x, y, first_pixels = square_cell(top_left)
+    last_x, last_y, last_pixels = square_cell(bottom_right)
+    if first_pixels != last_pixels:
+        raise ValueError("Use two square locators at the same subdivision level for a crop")
+    if last_x < x or last_y < y:
+        raise ValueError("Bottom-right square must be below and right of the top-left square")
+    return [x, y, last_x+last_pixels, last_y+last_pixels]
+
+
 def pixel_bounds(top_left=None, bottom_right=None):
     if top_left is None:
         if bottom_right is not None:
             raise ValueError("Pass --top-left with --bottom-right")
         return None
-    edges = hex_range_bounds(top_left, bottom_right or top_left)
+    last = bottom_right or top_left
+    square_start = isinstance(top_left, str) and bool(SQUARE_PREFIX.match(top_left.strip()))
+    square_end = isinstance(last, str) and bool(SQUARE_PREFIX.match(last.strip()))
+    if square_start != square_end:
+        raise ValueError("Use two square locators or two hex locators for a crop")
+    if square_start:
+        return square_range_bounds(top_left, last)
+    edges = hex_range_bounds(top_left, last)
     return [math.floor(edges[0]), math.floor(edges[1]), math.ceil(edges[2]), math.ceil(edges[3])]

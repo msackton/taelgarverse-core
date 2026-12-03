@@ -20,8 +20,7 @@
 .map-grid-controls { display:inline-flex; align-items:center; flex-wrap:wrap; gap:.5rem; }
 .map-grid-controls label { display:inline-flex; align-items:center; gap:.2rem; cursor:pointer; }
 .map-grid-controls [hidden] { display:none; }
-.map-hex-coordinate { font-variant-numeric:tabular-nums; }
-.map-grid-detail { color:var(--muted,#526a63); font-size:.8rem; }
+.map-grid-coordinate { font-variant-numeric:tabular-nums; }
 @media (max-width:600px) { .map-canvas { height:min(var(--map-height,600px),65vh); } }
 
 .map-region-controls { display:inline-flex; flex-wrap:wrap; gap:.6rem; }
@@ -39,7 +38,7 @@
 .map-detail-controls select { max-width:18rem; }
 
 /* Shared tool strip follows the host's website, Obsidian or room palette. */
-.map-with-tools,.map-widget-header,.map-tools {
+.map-with-tools,.map-widget-header,.map-tools,.map-grid-readout {
   --map-ui-surface:var(--surface,var(--background-secondary,var(--surface-control,#fffef8)));
   --map-ui-text:var(--text,var(--text-normal,var(--ink,#23372f)));
   --map-ui-muted:var(--muted,var(--text-muted,#607267));
@@ -77,6 +76,17 @@
 .map-with-tools .map-canvas { border-radius:0 0 4px 4px; }
 .map-tool-readout { position:absolute; z-index:500; left:12px; bottom:12px; max-width:calc(100% - 24px); box-sizing:border-box; padding:7px 10px; border:1px solid var(--map-ui-border); border-radius:5px; background:var(--map-ui-surface); color:var(--map-ui-text); font:12px/1.4 system-ui,sans-serif; pointer-events:none; }
 .map-tool-readout[hidden] { display:none; }
+/* Keep grid actions in the map without moving the image or tools. */
+.map-canvas .map-grid-readout { position:absolute; left:12px; bottom:12px; z-index:800; display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; max-width:calc(100% - 24px); box-sizing:border-box; padding:5px 8px; border:1px solid var(--map-ui-border); border-radius:5px; background:var(--map-ui-surface); color:var(--map-ui-text); font:12px/1.4 system-ui,sans-serif; }
+.map-canvas :is(.map-grid-readout[hidden],.map-grid-readout [hidden]),.map-canvas:is(.map-measuring,.map-editing) .map-grid-readout { display:none; }
+.map-grid-readout button { min-height:28px; padding:3px 6px; border:1px solid var(--map-ui-border); border-radius:4px; background:var(--map-ui-surface); color:inherit; font:inherit; cursor:pointer; }
+.map-grid-readout button:hover { background:var(--map-ui-hover); }
+.map-grid-readout button:focus-visible { outline:2px solid var(--map-ui-focus); outline-offset:2px; }
+.map-grid-state { font-weight:600; }
+.map-grid-status:empty,.map-grid-keyboard-hint { display:none; }
+.map-canvas:focus-visible .map-grid-hint:has(+.map-grid-keyboard-hint:not([hidden])) { display:none; }
+.map-canvas:focus-visible .map-grid-keyboard-hint:not([hidden]) { display:inline; }
+@media (pointer:coarse) { .map-grid-readout button { min-height:36px; } }
 .map-canvas.map-tool-drawing { touch-action:none; user-select:none; -webkit-user-select:none; }
 .map-sketch-path { filter:drop-shadow(0 0 1px #fff8); }
 .map-shared-ping { pointer-events:none; }

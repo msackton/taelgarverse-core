@@ -150,38 +150,56 @@ Decoded artwork retains the exporter's 50000-pixel edge/250-million-pixel limit;
 imported PNGs have a 256 MiB limit. Large PSD/PSB files require sufficient disk and
 RAM even though downloading is streamed.
 
+## Map addresses
+
+Version 2 maps share the MapV4 origin at the upper-left canvas corner. Native X/Y
+increase right/down at 0.6 miles per pixel. X/Y identifies the native pixel under
+the pointer. The readout offers it when one native pixel spans at least one
+screen pixel (1:1 zoom or closer). Click at that zoom to select a pixel and use
+**Copy X,Y** for a pair such as `5465,5695`. If you selected a square while zoomed
+out, click again after zooming in to pick a pixel.
+
+The **Grid** view uses one-based `row.column` with three digits per axis. The
+**Grid atlas** view uses one-based box row and column followed by two digits for
+the cell's zero-based row and column inside its box. Each 400 × 400 pixel box
+contains 10 × 10 squares, and each 24-mile square is 40 × 40 pixels. The same
+square is `143.137` in **Grid** and `15.14.26` in **Grid atlas**. Both notations
+accept a two-digit `/rc` suffix (digits `0`–`3`) for a 6-mile square. For
+example, `143.137/12` selects fine row 1 and column 2 within `143.137`.
+
+Hover over the map to read its address along the map edge. Click or tap to select
+a square, then copy its address or clear the selection from the same readout.
+Use **Layers** to switch the grid view. Set `grid: {visible: true}` to enable
+**Grid** on load, or
+`grid: {visible: true, view: atlas}` for **Grid atlas**. Use
+`showCoordinates: false` within `grid` to hide lookup controls while keeping
+lines visible.
+
 ## Per-map crop
 
-Add a rectangular `crop` to an individual map block. Either use Photoshop pixels:
+Use a rectangle in native Photoshop pixels:
 
 ```yaml
 crop: {x: 5000, y: 7000, width: 1200, height: 900}
 ```
 
-Or use two inclusive hex endpoints:
+Or use two inclusive cell addresses at the same resolution. Quote each value
+for YAML. Either notation is accepted at either corner:
 
 ```yaml
 crop:
-  topLeft: "16.10"
-  bottomRight: "17.12.I.24"
+  topLeft: "143.137"
+  bottomRight: "15.14.49"
 ```
 
-The same locator rules as the exporter apply: omitted letter/number mean A/01.
-Thus `16.10`, `16.10.A`, and `16.10.A.01` identify the same first hex.
-Use `16.10.I.24` as the bottom-right endpoint to include the whole block.
-Full slash references are supported; both endpoints must use the same depth.
-The rectangle encloses the selected cells, including their staggered edges.
+A crop includes the full top-left and bottom-right cells. Existing historical
+hex endpoints such as `16.10` and `17.12.I.24`, including slash references,
+continue to resolve against the [legacy hex grid](map-baseline-progress.md#locator-numbering-and-export-bounds).
 
 The crop clips the image, limits panning, determines **Fit map** and the zoom-out
 limit, and excludes town markers outside it. Omit `crop` for the whole image.
-X increases rightward and Y downward in the original Photoshop canvas. The
-viewer applies `sourceOffset` and intersects the crop with the available PNG;
-a disjoint crop is an error. Loading never rewrites the crop or town positions.
-Crops are view settings; the full source image remains accessible.
-
-The shared website viewer supports the same crop syntax. No mask polygon or
-per-map drawing file is needed. Set `grid: {visible: true}` for the adaptive
-block/hex grid; hover or select to read references without printed labels.
+The viewer applies `sourceOffset` and intersects the crop with the available PNG.
+A disjoint crop is an error. The website uses the same crop and grid settings.
 
 ## Place towns
 
@@ -198,19 +216,16 @@ The note receives one frontmatter field:
 
 ```yaml
 mapLocation:
-  x: 5724.5
-  y: 7665.75
-  hex: 17.10.A.13/1066
+  x: 5724
+  y: 7665
   importance: local
   symbol: square
 ```
 
-These are example coordinates, not an established town location. X/Y are exact
-Photoshop canvas pixels, without snapping or rounding to a hex center. The hex
-is always calculated at depth four, regardless of the displayed zoom. The
-controls show three decimal places for readability; saving retains full numeric
-precision. The source export's offset is applied automatically. No export path
-is stored, so changing export coverage does not move towns.
+These example coordinates use native Photoshop pixels. New placements select a
+whole pixel. The source export's offset is applied automatically, so changing
+export coverage preserves the position. Existing fractional positions retain
+their precision when read or when editing only a marker's appearance.
 
 **Symbol** selects the artwork and shows a preview beside the control. Choices
 are `square` (filled square, the default), `open-square`, `diagonal-square`,
@@ -227,12 +242,11 @@ symbol changes as well as position changes.
 | Importance | First visible view |
 | --- | --- |
 | World | Overview; visible at every zoom |
-| Regional | 24-mile hexes readable |
-| Local (default) | First subdivision, about 9-mile hexes readable |
-| Detail | Second subdivision, about 3-mile hexes readable |
+| Regional | About 24 miles span 18 CSS pixels |
+| Local (default) | About 9 miles span 18 CSS pixels |
+| Detail | About 3.4 miles span 18 CSS pixels |
 
-The thresholds use 18 CSS pixels across the corresponding hex, matching the
-adaptive grid even when grid lines are switched off. Once visible, a feature
+The marker thresholds are independent of the active grid. Once visible, a feature
 remains visible at closer zooms. Importance describes map prominence; it is not
 inferred from population or settlement type. Missing or unrecognized values
 display as Local without changing the note. New saves record the chosen value.
@@ -242,8 +256,8 @@ editing regardless of importance; the exported image bounds still apply.
 
 Saved points appear on Obsidian version 2 maps whenever they lie inside the
 visible crop. Hover for the note name and coordinates;
-click a saved marker to open its note. X/Y are authoritative when loading
-markers, even if a manually edited hex field is stale. Website town-marker
+click a saved marker to open its note. Existing markers load from their saved
+X/Y, including notes with an older derived hex field. Website town-marker
 publication is not implemented by this local authoring feature.
 
 Saved markers are retained across view changes when their appearance is

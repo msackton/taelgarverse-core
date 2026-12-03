@@ -15,14 +15,14 @@ for commands, numbering, examples and migration from older drafts.
   latitude/longitude policies in code.
 - `--only-layer /group/layer` bypasses the recipe and selects exactly one
   drawable leaf. It outputs transparent RGBA with saved alpha and layer opacity,
-  preserving the full canvas or explicit hex crop. Include/exclude overrides
+  preserving the full canvas or explicit cell crop. Include/exclude overrides
   cannot be combined with this mode. Both output files and offset semantics are
   unchanged.
 - Compose recipe-selected layers in source stacking order on white, preserving opacity.
   Fail on unsupported compositing features. Preserve native resolution.
-- Optional inclusive hex endpoints select a mathematical crop; no endpoints
-  exports the full canvas. Whole pixels enclose the final hex envelope. Reject
-  envelopes extending beyond the source canvas.
+- Optional inclusive square or legacy hex endpoints select a crop. With no
+  endpoints, export the full canvas. Bounds enclose the specified cells in whole
+  pixels. Reject bounds extending beyond the source canvas.
 - `--output PREFIX` writes `PREFIX.png` and `PREFIX.map.json`, creating parent
   folders when needed and refusing to overwrite either file. The manifest contains `version: 2`, a
   relative PNG filename in `image`, and integer `[x,y]` `sourceOffset`.
@@ -31,47 +31,38 @@ for commands, numbering, examples and migration from older drafts.
 
 ## Coordinates
 
-Saved pixel crops and town positions use original Photoshop canvas pixels, X right
-and Y down. Source geometry is fixed in `src/map-geometry.json`: a regular flat
-hex is 40 pixels / 24 miles. Four levels of flat seven-child families divide
-linear size by sqrt(7) at each step, reaching approximately 0.49 miles at depth 4.
-`src/map-hex-hierarchy.mjs` fixes the alternating rotation and integer ownership.
-Slash references append one digit 0–6 per level, preserving leading zeros.
-Grid anchor, block anchor, axial anchor and fine-cell numbering are shared across hosts.
-Python and JS locator calculations share regression fixtures.
+Saved geometries use original Photoshop canvas pixels, X right and Y down. The
+shared geometry file defines the world grid at `[0,0]` and 0.6 miles per pixel.
+The 14,400 × 14,400 grid has 24-mile squares (40 pixels), 6-mile subdivisions
+(10 pixels), and 10 × 10 atlas boxes (400 pixels). Global `ddd.ddd` and atlas
+`rr.cc.rc` labels identify the same cells. The optional `/rc` uses digits `0`–`3`
+for the fine cell. Whole native pixel indices identify points and can be copied
+as `x,y`. Grid edges belong to the cell on the right or below the edge.
 
-Rendering subtracts `sourceOffset`. Changing the export extent must preserve
-saved geographical positions. Display coverage is the intersection of the note
-crop and available image. A disjoint crop fails clearly. No projection or
-latitude-dependent scale correction is applied.
+Rendering subtracts `sourceOffset`. Changing the export extent preserves world
+positions. Display coverage is the intersection of the note crop and available
+image. A disjoint crop fails. JS and Python share the geometry and square crop
+fixtures. The [legacy hex rules](map-baseline-progress.md#locator-numbering-and-export-bounds)
+continue to resolve old crop addresses.
 
 ## Notes and presentation
 
 A version 2 `taelgar-map` block needs `source`, usually a quoted manifest wikilink.
 Optional properties include a stable `id`, rectangular `crop`, grid settings and
-display sizing. Crops use either positive `x/y/width/height` Photoshop rectangles
-or inclusive `topLeft/bottomRight` hex references. Hex shorthand and slash paths
-follow the exporter conventions. Crops remain per-map view settings. Retired
-`overlays` fields are ignored; polygon masking, dimming and hiding are removed.
+display sizing. Crops accept native `x/y/width/height` rectangles or inclusive
+`topLeft/bottomRight` cell addresses. Quote cell addresses in YAML. Retired
+`overlays` fields are ignored.
 
-The shared website/Obsidian renderer clips image, tiles, grid and selection to
-the crop. Clipping follows the image transform during pan and zoom. Fit, minimum
-zoom and pan limits use the crop intersected with available image coverage. Measurement
-and temporary sketches keep their existing behavior. Grids are viewport-culled:
-overview block boundaries, then 24-mile hexes, then successively finer grids when
-each is at least 18 CSS pixels across opposite edges. Maximum zoom defaults to 6.
-The immediate parent grid remains visible with heavier lines. Faint block boundaries remain while multiple blocks
-are visible. No printed grid labels at any level. Hover/select/copy provides
-block and hex addresses; pinned locations survive detail changes. Grid geometry
-is regenerated on gesture completion, not every drag frame.
-
-Every fine cell has exactly one logical parent, but children do not exactly tile
-the regular parent outline. The selected parent highlight follows logical
-ownership. Zooming preserves the selected Photoshop point and re-resolves its
-cell at the new depth. Existing saved geometry needs no migration. Slash export
-endpoints must share a depth and be ordered in Photoshop X/Y; their center
-rectangle is expanded by the rotated cell envelope. Legacy 6-mile dot references
-are retained only as exporter compatibility, never reinterpreted as slash paths.
+The shared website and Obsidian renderer clips image, tiles, grid and selection
+to the crop. Fit, minimum zoom and pan limits use the crop intersected with
+available image coverage. The grid control offers Off, Grid, and Grid atlas.
+Squares and subdivisions appear at the finest level that reaches 18 CSS pixels
+per side. Atlas boundaries also give an overview at wider zoom. Address text
+appears in the map-edge readout in the format of the active grid view. X/Y uses
+the pointer’s native pixel at 1:1 zoom or closer. Copy X,Y requires selecting a
+position at that scale. The peer viewer can load older world
+configurations using their existing crop-relative origins. Grid geometry is
+viewport-culled and redrawn after gestures settle. See [map addresses](map-editor.md#map-addresses).
 
 ## Editor and delivery
 

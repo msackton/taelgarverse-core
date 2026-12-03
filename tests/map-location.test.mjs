@@ -5,32 +5,33 @@ import {mapLocation,storedMapLocation,captureMapLocation,patchMapLocation} from 
 import {readMapNote,writeMapNote} from '../obsidian/taelgarverse/maps/persistence.mjs';
 import {MAP_IMPORTANCE,importanceVisible} from '../src/map-importance.mjs';
 import {hexLevel} from '../src/map-hex-hierarchy.mjs';
-import {gridDetail} from '../src/browser/map-baseline.mjs';
 import {MAP_SYMBOLS} from '../src/map-symbols.mjs';
 import symbols from '../src/map-symbols.json' with {type:'json'};
 const point=[5681.234567891234,7601.123456789123];
 const patch=(text,guard=captureMapLocation(text))=>patchMapLocation(text,guard,point);
 
-test('town positions retain exact unsnapped pixels and always save a depth-four reference',()=>{
-  const position=mapLocation(point);assert.equal(position.x,point[0]);assert.equal(position.y,point[1]);
-  assert.match(position.hex,/^16\.10\.C\.07\/[0-6]{4}$/);
-  assert.deepEqual(storedMapLocation({...position,hex:'outdated'}),position,'pixels are authoritative when reading');
-  for(const invalid of [[NaN,0],[1,Infinity],[-1,2],['5681',7601],[1,100001]])assert.throws(()=>mapLocation(invalid));
+test('new town positions use integer native pixels and legacy positions retain their exact coordinates',()=>{
+  const position=mapLocation(point);
+  assert.deepEqual(position,{x:5681,y:7601,importance:'local',symbol:'square'});
+  assert.deepEqual(storedMapLocation({...position,x:point[0],y:point[1],hex:'outdated'}),{...position,x:point[0],y:point[1]});
+  assert.equal(storedMapLocation({x:22000.75,y:19690.25,hex:'old'}).x,22000.75,'older points outside the square atlas remain readable');
+  for(const invalid of [[NaN,0],[1,Infinity],[-1,2],['5681',7601],[1,100001],[,1]])assert.throws(()=>mapLocation(invalid));
   assert.equal(storedMapLocation(null),null);
+  assert.deepEqual(mapLocation([14399.99,14399.99]),{...position,x:14399,y:14399});
+  for(const exterior of [[14400,1],[1,14400],[14400,14400]])assert.throws(()=>mapLocation(exterior),/inside the Taelgar canvas/);
 });
 
-test('importance thresholds follow the same grid scales, including exact boundaries',()=>{
+test('marker and path importance retains the established visibility thresholds',()=>{
   assert.equal(importanceVisible('world',.001),true);
-  for(const tier of MAP_IMPORTANCE.filter(t=>t.depth!==null)){
-    const scale=18/hexLevel(tier.depth).hexPixels;
+  for(const [index,tier] of MAP_IMPORTANCE.slice(1).entries()){
+    const scale=18/hexLevel(index).hexPixels;
     assert.equal(importanceVisible(tier.value,scale-.0001),false);
     assert.equal(importanceVisible(tier.value,scale),true);
-    assert.equal(gridDetail(scale,true),tier.depth);
     assert.equal(importanceVisible(tier.value,64),true,'features remain visible at closer zooms');
   }
 });
 
-test('importance defaults and changes preserve exact positions, references and conflict guards',()=>{
+test('importance defaults and changes preserve positions and conflict guards',()=>{
   const legacy={x:point[0],y:point[1],hex:'old'};
   assert.equal(storedMapLocation(legacy).importance,'local');
   assert.equal(storedMapLocation({...legacy,importance:'typo'}).importance,'local');
@@ -94,7 +95,7 @@ test('location conflicts fail while unrelated concurrent edits remain intact',()
   assert.ok(patch(concurrent,guard).text.endsWith('Body\nNew prose\n'));
   const saved=patch(initial);
   assert.throws(()=>patch(saved.text,guard),/position changed/);
-  assert.throws(()=>patch(saved.text.replace(String(point[0]),'5000'),saved.guard),/position changed/);
+  assert.throws(()=>patch(saved.text.replace(String(mapLocation(point).x),'5000'),saved.guard),/position changed/);
   for(const bad of ['---\nname: Town','---\nname: [\n---\n','---\nname: A\nname: B\n---\n','---\n- Town\n---\n','---\n{name: Town}\n---\n'])
     assert.throws(()=>captureMapLocation(bad),/frontmatter/);
 });
@@ -116,7 +117,7 @@ test('closed-note town saves patch the latest contents atomically and reject a c
   const guard=captureMapLocation(await readMapNote(app,'Town.md'));text+='Concurrent prose\n';
   const result=await writeMapNote(app,'Town.md',current=>patchMapLocation(current,guard,point));
   assert.equal(writes,1);assert.ok(text.endsWith('Concurrent prose\n'));
-  text=text.replace(String(point[0]),'5000');const changed=text;
+  text=text.replace(String(mapLocation(point).x),'5000');const changed=text;
   await assert.rejects(writeMapNote(app,'Town.md',current=>patchMapLocation(current,result.guard,point)),/position changed/);
   assert.equal(text,changed);assert.equal(writes,1);
 });

@@ -1,24 +1,28 @@
 import {Document,parseDocument,isMap} from 'yaml';
-import {MAP_GRID,pointToHex} from './map-core.mjs';
-import {MAX_HEX_DEPTH,hexLevel,hierarchyGrid} from './map-hex-hierarchy.mjs';
-import {axialToHexReference} from './map-locators.mjs';
+import {snapMapPoint} from './map-square-grid.mjs';
 import {DEFAULT_MAP_IMPORTANCE,MAP_IMPORTANCE,mapImportance} from './map-importance.mjs';
 import {DEFAULT_MAP_SYMBOL,MAP_SYMBOLS,mapSymbol} from './map-symbols.mjs';
 
-// Coordinates, not a snapped hex center or an export filename, are authoritative.
-export function mapLocation(point,importance=DEFAULT_MAP_IMPORTANCE,symbol=DEFAULT_MAP_SYMBOL){
+function checkedPosition(point,importance,symbol){
   mapImportance(importance);mapSymbol(symbol);
-  if(!Array.isArray(point) || point.length!==2 || !point.every(v=>Number.isFinite(v) && v>=0 && v<=100000))
+  if(!Array.isArray(point) || point.length!==2 || ![...point].every(v=>Number.isFinite(v) && v>=0 && v<=100000))
     throw new Error('Choose a finite position on the Photoshop canvas.');
-  const [x,y]=point,level=hexLevel(MAX_HEX_DEPTH);
-  const hex=axialToHexReference(pointToHex(hierarchyGrid(MAP_GRID,MAX_HEX_DEPTH),point,level.hexPixels),MAX_HEX_DEPTH);
-  if(!hex)throw new Error('This point is outside the numbered Taelgar grid.');
-  return {x,y,hex,importance,symbol};
+  const [x,y]=point;
+  return {x,y,importance,symbol};
+}
+
+// New placements store the containing native pixel. Previously saved
+// continuous canvas positions keep their original precision.
+export function mapLocation(point,importance=DEFAULT_MAP_IMPORTANCE,symbol=DEFAULT_MAP_SYMBOL){
+  const position=checkedPosition(point,importance,symbol),pixel=snapMapPoint(point);
+  if(!pixel)throw new Error('Choose a pixel inside the Taelgar canvas.');
+  const [x,y]=pixel;
+  return {...position,x,y};
 }
 export function storedMapLocation(value){
   const importance=MAP_IMPORTANCE.some(tier=>tier.value===value?.importance)?value.importance:DEFAULT_MAP_IMPORTANCE;
   const symbol=MAP_SYMBOLS.some(item=>item.value===value?.symbol)?value.symbol:DEFAULT_MAP_SYMBOL;
-  try{return mapLocation([value?.x,value?.y],importance,symbol);}catch{return null;}
+  try{return checkedPosition([value?.x,value?.y],importance,symbol);}catch{return null;}
 }
 
 function locationField(text){
@@ -42,8 +46,10 @@ export function captureMapLocation(text){const field=locationField(text);return 
 export function patchMapLocation(text,guard,point,{importance,symbol}={}){
   const field=locationField(text);
   if(field.raw!==guard.raw)throw new Error('This town’s saved position changed. Cancel and choose the town again before saving.');
-  const location=mapLocation(point,importance??field.location?.importance??DEFAULT_MAP_IMPORTANCE,
-    symbol??field.location?.symbol??DEFAULT_MAP_SYMBOL),newline=text.includes('\r\n')?'\r\n':'\n';
+  const saved=field.location;
+  const position=point?.[0]===saved?.x && point?.[1]===saved?.y?checkedPosition:mapLocation;
+  const location=position(point,importance??saved?.importance??DEFAULT_MAP_IMPORTANCE,
+    symbol??saved?.symbol??DEFAULT_MAP_SYMBOL),newline=text.includes('\r\n')?'\r\n':'\n';
   let replacement=new Document({mapLocation:location}).toString({lineWidth:0}).trimEnd().split('\n').map(line=>(field.indent??'')+line).join(newline)+newline;
   if(!field.frontmatter)replacement='---'+newline+replacement+'---'+newline;
   const result=text.slice(0,field.from)+replacement+text.slice(field.to);
