@@ -20,9 +20,11 @@ exporter is now part of the unified plugin.
 - **Publish/release**: perform preparation if necessary, then publish the reviewed
   changes through GitHub. Existing explicit authorization covers those steps;
   do not demand another confirmation solely because this guide lists a review.
-- Honor a requested version or bump. If unspecified, propose a patch for fixes,
-  minor for new features, and major for breaking changes. Explain a compatibility
-  break explicitly, including while versions are below 1.0. Never silently guess
+- Honor a requested version or bump. If unspecified, choose a patch for fixes
+  or a minor for new features. If a major bump seems warranted, explain the
+  compatibility impact and obtain explicit human approval for the major bump
+  before preparing it. General permission to release covers patch and minor
+  bumps only. Explain compatibility breaks even below 1.0. Never silently guess
   an Obsidian minimum version or announce an unverified compatibility guarantee.
 - Use plain `x.y.z` versions. Published versions are immutable. The next version
   must exceed the previous published plugin version; the core package version is

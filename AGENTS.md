@@ -46,6 +46,11 @@ the human user for that specific action. These are hard requirements.**
 
 ## All releases must come from main
 
+An authorized release lets the agent choose a patch or minor version. A major
+version bump requires explicit human approval of that bump. If the agent
+believes a major is warranted, explain the reason and wait for approval before
+changing version files, tagging, or publishing.
+
 **No release of any kind may come from a branch other than `main`. There are
 no exceptions.** Use the `main` branch of the repository that owns the released
 source. Verify that the exact source commit is on remote `main` before creating
