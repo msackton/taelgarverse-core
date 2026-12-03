@@ -20,7 +20,7 @@ export class PlacePlacementView extends ItemView {
     await this.render(revealPosition);
     await super.setState(state,result);
   }
-  async open(selection,path,revealPosition){
+  async selectPlacement(selection,path,revealPosition){
     const sourceChanged=selection && (selection.source!==this.state.source || selection.blockSource!==this.state.blockSource || selection.sourcePath!==this.state.sourcePath);
     if(sourceChanged){
       this.state={...this.state,...selection,camera:null,...(path?{path}:{})};
@@ -74,7 +74,7 @@ export async function openPlacePlacement(feature,{selection,path,revealPosition=
     })();
     try{view=await pending;}finally{if(feature.placementOpening===pending)feature.placementOpening=null;}
   }else{
-    await view.open(selection,path,revealPosition);
+    await view.selectPlacement(selection,path,revealPosition);
   }
   if(feature.active)await workspace.revealLeaf(view.leaf);
   return view;

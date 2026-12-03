@@ -233,6 +233,8 @@ Obsidian and the website read automatic symbols from `assets/maps/poi-symbols.ya
 
 The **Points of interest** and **Place names (beta)** layers can be toggled separately. When Obsidian has a viewing date, embedded maps show places available by that date. The placement and drawing editors show places from every date. Names yield to higher-priority labels when there is insufficient space. The shared viewer measures labels in the displayed font. To change the typeface, replace the font files and license under `public/fonts/map-labels/`, update the font declarations and label style in `public/maps.css`, and rebuild the viewer and plugin. Check a crowded crop at several zooms after a change.
 
+The same stylesheet sets label size by the place’s authored importance. World names use 19 CSS pixels, regional 17, local 15, and detail 14. The size stays constant while zooming. A pale outline behind the lettering keeps dark terrain lines from showing through the edges of the letters.
+
 The basemap still contains any lettering or symbols baked into its Photoshop export. When a group of names or pins is ready in the vault, hide the matching artwork for that export. Keep the other Photoshop layers until the corresponding notes are ready.
 
 ## Trace an existing Photoshop layer

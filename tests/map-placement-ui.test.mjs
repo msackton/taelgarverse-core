@@ -61,7 +61,11 @@ function fixture(){
     process:async(file,patch)=>{const row=files.get(file.path);row.text=patch(row.text);writes++;}},
     metadataCache:{on:event,offref,getFileCache:file=>files.get(file.path)?.cache,getFirstLinkpathDest:path=>files.get(path)?.file},
     workspace:{getActiveFile:()=>activeFile,getLeavesOfType:()=>activeEditor?[activeEditor]:[],revealLeaf:async()=>{},getLeaf(){
-      const leaf={app,async setViewState({type,state}){this.view=views.get(type)(this);this.view.onOpen();await this.view.setState(state,{});}};
+      const leaf={app,containerEl:document.createElement('div'),async setViewState({type,state}){
+        this.view=views.get(type)(this);
+        await this.view.open(this.containerEl);
+        await this.view.setState(state,{});
+      }};
       leaves.push(leaf);return leaf;
     }}};
 
@@ -84,7 +88,11 @@ function fixture(){
     return dispose;
   }
 
-  class ItemView{constructor(leaf){this.leaf=leaf;this.app=leaf.app;this.contentEl=document.createElement('main');}async setState(){}}
+  class ItemView{
+    constructor(leaf){this.leaf=leaf;this.app=leaf.app;this.contentEl=document.createElement('main');}
+    async open(parent){parent.append(this.contentEl);await this.onOpen();}
+    async setState(){}
+  }
   const module={exports:{}};
   const obsidian={ItemView,TFile,Component:class{},MarkdownRenderChild:class{},Notice:class{constructor(message){notices.push(message);}}};
   vm.runInNewContext(bundle.outputFiles[0].text,{module,exports:module.exports,console,require:name=>name==='obsidian'?obsidian:name==='map-renderer'?{mountMap}:require(name)});
@@ -113,6 +121,7 @@ const queue=view=>[...view.contentEl.querySelectorAll('.map-placement-queue butt
 
 test('the placement queue scopes recursively, filters aliases and type, and separates location and label status',async()=>{
   const h=fixture(),view=await h.launch();
+  assert.ok(view.leaf.containerEl.contains(view.contentEl),'Obsidian mounts placement controls and the canvas inside the visible tab');
   assert.equal(h.scans,1);
   change(h,view,'Folder','Gazetteer/Greater Dunmar');
   assert.deepEqual(queue(view),['Arch','Bastion','Cairn','Dock']);

@@ -63,7 +63,8 @@
 .map-canvas .map-place-pin img { display:block; width:var(--map-pin-width); height:var(--map-pin-height); max-width:none; margin:0; pointer-events:none; }
 .map-canvas .map-place-name {
   color:#251b13; font:400 15px/1.12 Radley,Georgia,serif; white-space:nowrap; letter-spacing:normal; text-decoration:none;
-  text-shadow:-1px -1px 1px #fff6e6,1px -1px 1px #fff6e6,-1px 1px 1px #fff6e6,1px 1px 1px #fff6e6,0 0 4px #fff6e6;
+  -webkit-text-stroke:4px #fff6e6; paint-order:stroke fill;
+  text-shadow:0 0 4px #fff6e6;
 }
 .map-canvas .map-place-name[data-importance=world] { font-size:19px; }
 .map-canvas .map-place-name[data-importance=regional] { font-size:17px; }
