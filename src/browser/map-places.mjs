@@ -38,7 +38,7 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
   const measure=doc.createElement('div');measure.className='map-place-measure';measure.setAttribute('aria-hidden','true');
   canvas.append(measure);
   let config,places=new Map(),namePane,pinPane,frame,layout,previewLabel,zooming=false;
-  let labelSizeAdjustment;
+  let labelZoomProgress;
 
   function clearMarkers(){
     for(const rendered of [pins,names]){
@@ -47,12 +47,12 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     }
   }
 
-  function featureNode(place,className){
-    const href=pageHref(place.href);
+  function featureNode(place,className,interactive=true){
+    const href=place.link;
     const node=doc.createElement(openPlace?'button':href?'a':'span');
     node.className=className;node.dataset.placeId=place.id;
     if(openPlace)node.type='button';else if(href)node.href=href;
-    if(openPlace || href){
+    if(interactive && (openPlace || href)){
       L.DomEvent.disableClickPropagation(node);
       node.addEventListener('click',event=>{
         if(canvas.classList.contains('map-editing') || canvas.classList.contains('map-measuring')){event.preventDefault();return;}
@@ -105,9 +105,10 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     return node;
   }
 
-  function nameNode(place){
-    const node=featureNode(place,'map-place-name');
+  function nameNode(place,measuring=false){
+    const node=featureNode(place,'map-place-name',!measuring);
     node.dataset.importance=place.importance;node.textContent=place.name;
+    if(measuring)return node;
     if(place.angle)node.style.transform=`rotate(${place.angle}deg)`;
     if(place.id===previewLabel)node.style.visibility='hidden';
     return node;
@@ -117,8 +118,7 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     const missing=new Map();
     for(const {place} of items){
       if(sizes.has(place.id))continue;
-      const sample=doc.createElement('span');sample.className='map-place-name';
-      sample.dataset.importance=place.importance;sample.textContent=place.name;
+      const sample=nameNode(place,true);
       missing.set(place.id,sample);measure.append(sample);
     }
     for(const [id,sample] of missing){
@@ -127,13 +127,14 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     if(missing.size)measure.replaceChildren();
   }
 
-  function updateLabelSize(scale){
+  function updateLabelSize(){
+    const scale=map.getZoomScale(map.getZoom(),0);
     const progress=Math.max(0,Math.min(1,Math.log2(scale/firstLabelScale)/labelZoomRange));
-    // Half-pixel steps let nearby zooms reuse the same measured text sizes.
-    const adjustment=Math.round(8*progress)/2-2;
-    if(adjustment===labelSizeAdjustment)return;
-    labelSizeAdjustment=adjustment;
-    canvas.style.setProperty('--map-name-size-adjustment',adjustment+'px');
+    // Use small steps so nearby zooms can reuse the same measured text sizes.
+    const steppedProgress=Math.round(16*progress)/16;
+    if(steppedProgress===labelZoomProgress)return;
+    labelZoomProgress=steppedProgress;
+    canvas.style.setProperty('--map-name-zoom-progress',steppedProgress);
     sizes.clear();
   }
 
@@ -148,7 +149,6 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     const iconHeight=scale<continentScale?Math.max(5,9*scale/continentScale):
       Math.max(9,Math.min(18,18*Math.sqrt(scale/iconScale)));
     const tiers=new Set(MAP_IMPORTANCE.filter(({value})=>importanceVisible(value,scale)).map(({value})=>value));
-    updateLabelSize(scale);
     const symbols=[],labels=[];
     for(const place of places.values()){
       if(!tiers.has(place.importance))continue;
@@ -217,10 +217,11 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
          previous.importance===importance && previous.angle===angle && previous.labelAtPin===labelAtPin && samePoint(previous.point,point) && samePoint(previous.label,label)){
         updated.set(id,previous);continue;
       }
-      const place={id,name,href,art,importance,labelAtPin,angle,point:point?.slice(),label:label?.slice(),
+      const link=pageHref(href);
+      const place={id,name,href,link,art,importance,labelAtPin,angle,point:point?.slice(),label:label?.slice(),
         pinLatLng:art?toLatLng(point):undefined,nameLatLng:toLatLng(label)};
       updated.set(id,place);changed=true;
-      if(previous && (previous.name!==name || previous.importance!==importance))sizes.delete(id);
+      if(previous && (previous.name!==name || previous.importance!==importance || (!openPlace && Boolean(previous.link)!==Boolean(link))))sizes.delete(id);
     }
     for(const id of places.keys())if(!updated.has(id)){sizes.delete(id);changed=true;}
     if(!changed)return false;
@@ -235,16 +236,17 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
   }
 
   const startZoom=()=>{zooming=true;};
-  const endZoom=()=>{zooming=false;schedule();};
+  const endZoom=()=>{zooming=false;updateLabelSize();schedule();};
   map.on('zoomstart',startZoom);map.on('zoomend',endZoom);map.on('move moveend resize',schedule);
   doc.fonts?.addEventListener('loadingdone',fontChanged);
+  updateLabelSize();
   update(initial);
   const dispose=()=>{
     if(frame!==undefined)win.cancelAnimationFrame(frame);
     map.off('zoomstart',startZoom);map.off('zoomend',endZoom);map.off('move moveend resize',schedule);
     doc.fonts?.removeEventListener('loadingdone',fontChanged);
     clearMarkers();
-    if(labelSizeAdjustment!==undefined)canvas.style.removeProperty('--map-name-size-adjustment');
+    canvas.style.removeProperty('--map-name-zoom-progress');
     controls.remove();measure.remove();namePane?.remove();pinPane?.remove();
   };
   dispose.setPreviewLabel=id=>{

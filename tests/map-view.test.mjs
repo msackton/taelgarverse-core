@@ -18,7 +18,7 @@ function setup(value=config){
   const bounds=points=>({points,getEast:()=>points[1][1],getWest:()=>points[0][1],getNorth:()=>points[1][0],getSouth:()=>points[0][0],getCenter:()=>({lat:(points[0][0]+points[1][0])/2,lng:(points[0][1]+points[1][1])/2})});
   const L={CRS:{Simple:{}},latLngBounds:bounds,map:(canvas,options)=>{
     const map={options,on(){},off(){},invalidateSize(){},setMinZoom(value){this.minZoom=value;},fitBounds(value){this.fitted=value;},
-      setView(){},setMaxBounds(value){this.maxBounds=value;},getBounds:()=>options.maxBounds,getZoom:()=>1,
+      setView(){},setMaxBounds(value){this.maxBounds=value;},getBounds:()=>options.maxBounds,getZoom:()=>1,getZoomScale:(to,from)=>2**(to-from),
       createPane:()=>document.createElement('div'),remove(){this.removed=true;}};
     maps.push(map);return map;
   },imageOverlay:(url,bounds)=>{

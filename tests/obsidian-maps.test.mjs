@@ -31,7 +31,7 @@ function host(){
     hide(){persistentNotices.delete(this);}
   }
   class Element {
-    constructor(doc){this.ownerDocument=doc;this.children=[];this.dataset={};this.style={setProperty(){}};this.classList={add(){},toggle(){},contains(){return false;}};this.listeners={};this.clientWidth=400;this.clientHeight=300;}
+    constructor(doc){this.ownerDocument=doc;this.children=[];this.dataset={};this.style={setProperty(){},removeProperty(){}};this.classList={add(){},toggle(){},contains(){return false;}};this.listeners={};this.clientWidth=400;this.clientHeight=300;}
     append(...items){this.children.push(...items);}
     prepend(...items){this.children.unshift(...items);}
     replaceChildren(...items){this.children=items;}

@@ -26,17 +26,23 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
     const bounds = L.latLngBounds(config.bounds);
     const cameraBounds=value=>L.latLngBounds(cropBounds(value.crop,value.bounds[1][0]));
     let viewBounds=cameraBounds(config);
+    const autoSize=figure.classList.contains('map-auto-size') || figure.classList.contains('map-auto-height');
+    const setCropAspect=()=>{
+      if(autoSize)canvas.style.setProperty('--map-crop-aspect',`${config.crop.width} / ${config.crop.height}`);
+    };
+    setCropAspect();
     canvas.hidden = false;
     // ResizeObserver below owns sizing. Leaflet's window resize listener also
     // schedules a delayed pan, which can interrupt drawing after fullscreen.
     map = L.map(canvas,{crs:L.CRS.Simple,trackResize:false,attributionControl:false,minZoom:config.minZoom,maxZoom:config.maxZoom,
-      zoomSnap:.25,zoomDelta:.5,zoomControl:false,
+      zoomSnap:autoSize?0:.25,zoomDelta:.5,zoomControl:false,
       scrollWheelZoom:false,maxBounds:viewBounds,maxBoundsViscosity:1});
     const sizeMap = () => {
-      map.invalidateSize({pan:false});
+      map.invalidateSize({pan:autoSize});
       const step=.25;
-      const fitZoom = Math.floor(Math.log2(Math.min(canvas.clientWidth / (viewBounds.getEast()-viewBounds.getWest()),
-        canvas.clientHeight / (viewBounds.getNorth()-viewBounds.getSouth())))/step)*step;
+      const availableZoom = Math.log2(Math.min(canvas.clientWidth / (viewBounds.getEast()-viewBounds.getWest()),
+        canvas.clientHeight / (viewBounds.getNorth()-viewBounds.getSouth())));
+      const fitZoom = autoSize?availableZoom:Math.floor(availableZoom/step)*step;
       if (!Number.isFinite(fitZoom)) return;
       const minZoom=Math.min(config.maxZoom,Math.max(-10,fitZoom));
       // Leaflet animates a clamp from setMinZoom. Apply it immediately so a
@@ -106,8 +112,11 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
     let visible = canvas.clientWidth > 0 && canvas.clientHeight > 0;
     observer = new ResizeObserver(() => {
       if (!canvas.clientWidth || !canvas.clientHeight) return;
+      // Keep an overview fitted when the pane changes. A zoomed-in view keeps
+      // its scale and center while there is enough room to show it.
+      const keepFit=autoSize && config.fitBounds && Math.abs(map.getZoom()-map.getMinZoom())<1e-8;
       sizeMap();
-      if (!visible) {reset();visible=true;}
+      if (!visible || keepFit) {reset();visible=true;}
       // Revealing the same size need not emit any Leaflet resize or move event.
       disposePlaces?.resize();
     });
@@ -185,6 +194,7 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
       const oldCrop=JSON.stringify(config.crop);
       tools={...tools,...disposeTools?.getState?.()};
       disposeBaseline?.();disposeTools?.();config=withSourceOffset(next);viewBounds=cameraBounds(config);
+      setCropAspect();
       figure.dataset.map=JSON.stringify(config);map.setMaxBounds(viewBounds);sizeMap();
       clipImage();
       tileLayer?.redraw();

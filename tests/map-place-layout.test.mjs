@@ -13,7 +13,7 @@ test('standalone names start centered and are suppressed when substantially bloc
 test('standalone names can move a few screen pixels to resolve a slight collision',()=>{
   const labels=[centered('world',150,70),centered('slight',212,70)];
   assert.deepEqual(layoutPlaceLabels(labels,[],bounds).map(({id,left,top})=>[id,left,top]),[
-    ['world',-30,-10],['slight',-27,-10],
+    ['world',-30,-10],['slight',-24,-10],
   ]);
 });
 
@@ -21,7 +21,7 @@ test('pin names try another nearby position when their preferred position is occ
   const labels=[centered('square',150,70),{...centered('pin',100,70),atPin:true,pinWidth:18,pinHeight:18}];
   const pins=[{anchor:{x:100,y:70},width:18,height:18}];
   const placed=layoutPlaceLabels(labels,pins,bounds);
-  assert.deepEqual(placed.map(({id,left,top})=>[id,left,top]),[['square',-30,-10],['pin',-76,-10]]);
+  assert.deepEqual(placed.map(({id,left,top})=>[id,left,top]),[['square',-30,-10],['pin',-76.5,-10]]);
 });
 
 test('a sloping name keeps its center and reserves its rotated footprint up to the crop edge',()=>{

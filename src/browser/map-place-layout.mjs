@@ -4,7 +4,8 @@ function rectangle(x,y,width,height){
   return {minX:x,minY:y,maxX:x+width,maxY:y+height};
 }
 
-const inset=2;
+// The label's 5px stroke paints 2.5 CSS pixels outside its measured text box.
+const haloInset=2.5;
 const centeredOffsets=[[0,0],[3,0],[-3,0],[0,3],[0,-3],[6,0],[-6,0],[0,6],[0,-6]];
 function labelPositions({anchor,width,height,atPin,pinWidth=0,pinHeight=0}){
   const {x,y}=anchor;
@@ -30,7 +31,7 @@ export function layoutPlaceLabels(labels,pins,bounds){
   const placed=[];
   for(const label of labels){
     const angle=(label.angle??0)*Math.PI/180,cos=Math.abs(Math.cos(angle)),sin=Math.abs(Math.sin(angle));
-    const width=label.width+2*inset,height=label.height+2*inset;
+    const width=label.width+2*haloInset,height=label.height+2*haloInset;
     const position=labelPositions({...label,width:width*cos+height*sin,height:height*cos+width*sin}).find(box=>
       box.minX>=bounds.minX && box.minY>=bounds.minY && box.maxX<=bounds.maxX && box.maxY<=bounds.maxY && !index.collides(box));
     if(!position)continue;

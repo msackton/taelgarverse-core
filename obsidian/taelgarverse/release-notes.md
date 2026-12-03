@@ -1,9 +1,9 @@
-Taelgarverse 5.1.0
+Taelgarverse 5.1.1
 
-- Choose **Edit this map** beneath a map to frame its crop, fade terrain around a focus outline, or add numbered locations with an optional key. Each editable block needs a stable `id` unique within its note. The image and Photoshop creation commands supply one and open the new map for editing.
-- **Add map to current note** reuses the configured world map or another vault manifest. Image and Photoshop imports can also add their map to an existing note or create one in `Gazetteer/`. Set the preferred world map and Photoshop source in plugin settings.
-- Inline maps resize with the note pane. Editing tools sit together, and POI names appear one zoom tier after their pins. Label sizes increase slightly as you zoom in.
-- Save includes typed crop bounds and changes to a selected marker. Invalid values keep the draft open. With the preview canvas focused, Ctrl+Z or Cmd+Z undoes the preview interaction.
-- Use **Export world POIs for Photoshop** to refresh the six importance layers in the full world document. The Photoshop map creation dialog leaves these generated pins unchecked by default.
-- Map embeds now require `version: 2` and a `.map.json` source manifest. Older image/bounds blocks need conversion before they can display.
-- Removed **Open map editor**, including its border layers, authored river and road paths, tracing references and regional artwork templates.
+- Run **Add map to current note** to insert the current world map or choose another map. Each block can have its own crop, focus outline, numbered markers and key. Set the preferred world map and Photoshop source in **Settings → Taelgarverse**.
+- **Create map from image** and **Create map from Photoshop file** can add their map to an existing note or create a note under `Gazetteer/`. Replacing a shared source PNG refreshes open reading maps and preserves the camera and sketches when the image dimensions and origin stay the same.
+- Inline maps fill the note width and fit their crop as the pane resizes. Editing and undo controls sit together. Place names appear one zoom tier after their pins. Larger lettering, spaced small capitals for world and continental names, and stronger pale halos make labels easier to read over terrain.
+- Use **Edit this map** beneath an embed to change its presentation. Save includes valid values you have just typed into crop and marker fields. Invalid values keep the draft open. Ctrl+Z or Cmd+Z undoes the last preview interaction while the canvas has focus.
+- **Export world POIs for Photoshop** saves the pins as JSON. Run `scripts/map-export/refresh_pois.jsx` from the Core checkout in Photoshop to refresh the six importance layers. The Photoshop import dialog leaves those generated layers unchecked by default.
+- **Upgrading existing maps.** Map embeds now require `version: 2` and a `.map.json` source. Convert older image/bounds blocks before upgrading if you rely on them. Remove `details` and `toggleableLayers` from v2 blocks and `layers` from manifests that still contain them. To edit a v2 block, give it an `id` unique within its note. The creation commands supply one automatically.
+- Removed **Open map editor** and its border, road, river and tracing tools.

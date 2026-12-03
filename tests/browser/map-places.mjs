@@ -18,7 +18,7 @@ const places=[
   placement('00-competing','Crossing Marsh',760,484,{importance:'regional'}),
   placement('01-center','Great Marsh',500,300),
   namedPin('02-gate','Cairn Gate',920,375,{href:'/page/cairn-gate?context=dunmar',symbol:'gate'}),
-  placement('03-east','Ālendā Shore',1270,400,{href:'https://taelgar.org/page/east'}),
+  placement('03-east','Ālendā Shore',1230,440,{href:'https://taelgar.org/page/east'}),
   {id:'04-plain',name:'Unmarked Exact Place',point:native(700,690),importance:'world'},
   namedPin('05-outside','Beyond the crop',180,400),
   namedPin('06-near','Longwater Watch',1080,750,{importance:'detail'}),
@@ -63,7 +63,10 @@ const server=createServer(async (req,res)=>{
   if(req.url.startsWith('/page/')){res.end('<h1>Cairn Gate</h1>');return;}
   res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
     <link rel="stylesheet" href="/theme/leaflet.css"><link rel="stylesheet" href="/theme/maps.css">
-    <style>body{margin:0;font-family:system-ui} figure{margin:1rem auto;width:90%;max-width:850px}.map-canvas{height:520px}</style></head><body>
+    <style>body{margin:0;font-family:system-ui} figure{margin:1rem auto;width:90%;max-width:850px}.map-canvas{height:520px}
+      .theme-dark button:not(.clickable-icon):where(.map-place-name) { font:700 21px/1.5 system-ui; min-width:180px; padding:12px; background:#111;
+        text-transform:uppercase; letter-spacing:.12em; text-shadow:0 0 6px #fff; }
+    </style></head><body class="theme-dark">
     ${figure('read',config)}${figure('editor',config)}${figure('empty',{...config,places:[]})}${figure('presentation',presentation)}<script src="/fixture.js"></script></body></html>`);
 }).listen(0,'127.0.0.1');
 await once(server,'listening');
@@ -108,6 +111,20 @@ try{
   const gate=pin(read,'02-gate'),gateBox=await gate.boundingBox(),gateName=await label(read,'02-gate').boundingBox(),gatePoint=await project(920,375);
   assert.ok(Math.abs(gateBox.x+gateBox.width/2-gatePoint.x)<1 && Math.abs(gateBox.y+gateBox.height/2-gatePoint.y)<1);
   assert.ok(gateName.x>gatePoint.x && gateName.x-gatePoint.x<30,'the name uses a nearby offset around its pin');
+  const nameMetrics=node=>{
+    const {width,height}=node.getBoundingClientRect();
+    const style=getComputedStyle(node);
+    return {width,height,fontFamily:style.fontFamily,fontSize:style.fontSize,fontWeight:style.fontWeight,
+      fontVariantCaps:style.fontVariantCaps,letterSpacing:style.letterSpacing,textTransform:style.textTransform,
+      textShadow:style.textShadow,backgroundColor:style.backgroundColor,
+      strokeWidth:style.webkitTextStrokeWidth,strokeColor:style.webkitTextStrokeColor,paintOrder:style.paintOrder};
+  };
+  const gateTypography=await label(read,'02-gate').evaluate(nameMetrics);
+  assert.deepEqual(await label(editor,'02-gate').evaluate(nameMetrics),gateTypography,
+    'Obsidian-style buttons use the same label typography and sizing as web links');
+  assert.equal(gateTypography.fontVariantCaps,'small-caps');
+  assert.equal(gateTypography.strokeWidth,'5px','the pale halo extends 2.5 pixels outside the lettering');
+  assert.match(gateTypography.paintOrder,/^stroke\b/,'the fill paints over the inner half of the halo');
   assert.equal(await pin(read,'04-plain').count(),0);assert.equal(await label(read,'05-outside').count(),0);
   assert.equal(await pin(read,'05-outside').count(),0);assert.equal(await pin(read,'06-near').count(),0);
   assert.equal(await pin(read,'07-pin-only').count(),1);assert.equal(await label(read,'07-pin-only').count(),0);
@@ -239,11 +256,11 @@ try{
     const tiers=['world','continent','regional','realm','local','detail'];
     const point=[5207+800,5533+500];
     dispose.updatePlaces(tiers.map((importance,i)=>({id:importance,name:importance,importance,symbol:'square',
-      point:[point[0]+i*8,point[1]],...(i===0?{labelPoint:[point[0],point[1]+100],labelAngle:-25}:{})})));
+      point:[point[0]+i*8,point[1]],...(i===0?{labelPoint:[point[0],point[1]+132],labelAngle:-25}:{})})));
     map.setMinZoom(-5);
     const states=[];
     for(const zoom of [-5,-4,-3,-2,-1,-.25,.5,2]){
-      map.setView([450,800],zoom,{animate:false});
+      map.setView([434,800],zoom,{animate:false});
       await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
       const name=figure.querySelector('.leaflet-pane .map-place-name');
       const pins=figure.querySelectorAll('.map-place-pin'),world=figure.querySelector('.map-place-pin[data-place-id="world"]');
@@ -287,21 +304,40 @@ try{
   const responsiveNames=await empty.evaluate(async figure=>{
     const {map,dispose}=window.mapViews.empty,center=[500,800];
     const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-    const text=()=>figure.querySelector('.leaflet-pane .map-place-name[data-place-id="size-check"]');
-    dispose.updatePlaces([{id:'size-check',name:'Silverbough',importance:'world',labelPoint:[6007,6033]}]);
+    const importanceLevels=['world','continent','regional','realm','local','detail'];
+    const text=importance=>figure.querySelector(`.leaflet-pane .map-place-name[data-importance="${importance}"]`);
+    const fontSize=node=>parseFloat(getComputedStyle(node).fontSize);
+    dispose.updatePlaces([]);
+    const draft=document.createElement('span');
+    draft.className='map-place-name';draft.dataset.importance='world';draft.textContent='Silverbough';
+    figure.querySelector('.map-canvas').append(draft);
     map.setView(center,-2.5,{animate:false});await tick();
-    const label=text(),overview=getComputedStyle(label).fontSize;
-    const original=Element.prototype.getBoundingClientRect,measurements=[];
+    const draftOverview=fontSize(draft);
+    map.setView(center,2,{animate:false});await tick();
+    const draftClose=fontSize(draft);
+    draft.remove();
+    map.setView(center,-2.5,{animate:false});await tick();
+    dispose.updatePlaces(importanceLevels.map((importance,i)=>({id:importance,name:'Silverbough',importance,
+      labelPoint:[6007,5988+i*18]})));
+    await tick();
+    const label=text('world'),overview=fontSize(label);
+    const original=Element.prototype.getBoundingClientRect,measurements={};
     Element.prototype.getBoundingClientRect=function(...args){
-      if(this.closest('.map-place-measure'))measurements.push(getComputedStyle(this).fontSize);
+      if(this.closest('.map-place-measure'))measurements[this.dataset.importance]=fontSize(this);
       return original.apply(this,args);
     };
     try{
       map.setView(center,2,{animate:false});await tick();
-      return {overview,close:getComputedStyle(text()).fontSize,measurements,retained:label===text()};
+      const close=importanceLevels.map(importance=>fontSize(text(importance)));
+      return {overview,draftOverview,draftClose,close,measurements,retained:label===text('world')};
     }finally{Element.prototype.getBoundingClientRect=original;dispose.updatePlaces([]);}
   });
-  assert.deepEqual(responsiveNames,{overview:'17px',close:'21px',measurements:['21px'],retained:true});
+  assert.ok(responsiveNames.overview>=22 && responsiveNames.overview<23,'world labels enter at about 22 pixels');
+  assert.equal(responsiveNames.draftOverview,responsiveNames.overview);
+  assert.equal(responsiveNames.draftClose,responsiveNames.close[0],'the first draft scales on a map with no saved places');
+  assert.deepEqual(responsiveNames.close,[30.5,27,23,21,18.5,16.5],'the six tiers have distinct sizes at close zoom');
+  assert.deepEqual(Object.values(responsiveNames.measurements),responsiveNames.close,'collision layout uses the rendered type sizes');
+  assert.equal(responsiveNames.retained,true);
   assert.equal(await empty.getByLabel('Place names (beta)').isVisible(),true);
   await page.evaluate(()=>window.mapViews.editor.dispose());assert.equal(await label(editor,'hidden-new').count(),0);
   const raster=await page.evaluate(()=>window.checkLocalImageTiles());

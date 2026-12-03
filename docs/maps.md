@@ -55,8 +55,10 @@ dragging, retaining disconnected fragments. Its brush grows with pointer speed
 from 10 to 42 screen pixels independently of zoom. Filled shapes erase as whole
 objects. Selection and brush previews stay local.
 
-Inline note maps use a 4:3 frame sized to the pane, with a viewport limit on
-large displays. Authors can set a map’s width or height in the block.
+Inline note maps use the pane width and take their height from the map crop,
+within a minimum for using the controls and a maximum based on the window height.
+The fitted view shows the entire crop as the pane resizes. Authors can set a
+map’s width or height in the block.
 Fullscreen fills the window below the toolbar. The map returns to its inline
 size when you leave fullscreen.
 

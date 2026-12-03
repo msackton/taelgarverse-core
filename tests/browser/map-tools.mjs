@@ -12,8 +12,11 @@ const js=bundle.outputFiles.find(f=>f.path.endsWith('.js')).text,css=bundle.outp
 const real=process.env.MAP_PREVIEW_IMAGE,art=real?await fs.readFile(real):Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="#b7d8df"/><path d="M0 0H950L800 200 1100 380 900 700 500 600 200 1000H0Z" fill="#d9d8b9" stroke="#72876b" stroke-width="8"/><text x="500" y="350" font-family="serif" font-size="55" fill="#526750">The Green Sea</text></svg>');
 const [height,width]=real?[4070,6268]:[1000,1600];
 const config={version:2,image:'/map-image',bounds:[[0,0],[height,width]],crop:{x:0,y:0,width,height},sourceOffset:[0,0],defaultZoom:-5,height:'620px',width:'100%',minZoom:-5,maxZoom:4,fitBounds:true,measurement:{xScale:.6,yScale:.6,unit:'miles'}};
-const figure=(id,layout={height:config.height,width:config.width})=>`<figure id="${id}" class="leaflet-map${inlineMapSizeClass(layout)}" data-map-title="Green Sea" data-map='${JSON.stringify(config)}'><div class="map-canvas" tabindex="0" role="region" aria-label="Map canvas" style="--map-height:${layout.height??config.height};--map-width:${layout.width??config.width}"></div><figcaption><span class="map-status" role="status"></span><a href="/map-image" target="_blank" rel="noopener">Open full source image</a></figcaption></figure>`;
-const server=createServer((request,response)=>{if(request.url==='/fixture.js'){response.setHeader('Content-Type','text/javascript');response.end(js);}else if(request.url==='/fixture.css'){response.setHeader('Content-Type','text/css');response.end(css);}else if(request.url==='/map-image'){response.setHeader('Content-Type',real?'image/png':'image/svg+xml');response.end(art);}else{response.setHeader('Content-Type','text/html');response.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"><style>body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}main{max-width:1180px;margin:32px auto;padding:0 22px}.preview-eyebrow{color:var(--muted);font-size:12px;letter-spacing:.12em}h1{font:600 30px Georgia,serif;margin:8px 0 25px}#second{margin-top:80px}</style></head><body><main class="article-main md-typeset"><p class="preview-eyebrow">TAELGAR · LOCAL MAP TOOLS PREVIEW</p><h1>The Green Sea</h1>${figure('first')}${figure('second')}<div id="layout-host">${figure('responsive',{})}</div></main><script src="/fixture.js"></script></body></html>`);}}).listen(0,'127.0.0.1');await once(server,'listening');
+const figure=(id,layout={height:config.height,width:config.width},crop=config.crop)=>`<figure id="${id}" class="leaflet-map${inlineMapSizeClass(layout)}" data-map-title="Green Sea" data-map='${JSON.stringify({...config,crop})}'><div class="map-canvas" tabindex="0" role="region" aria-label="Map canvas" style="--map-height:${layout.height??config.height};--map-width:${layout.width??config.width}"></div><figcaption><span class="map-status" role="status"></span><a href="/map-image" target="_blank" rel="noopener">Open full source image</a></figcaption></figure>`;
+const portrait={x:width*.2,y:height*.05,width:height*.6,height:height*.9};
+// Match the World of Taelgar crop's proportions in the smaller test image.
+const worldCrop={x:width*.025,y:height*.025,width:height*.95*253/172,height:height*.95};
+const server=createServer((request,response)=>{if(request.url==='/fixture.js'){response.setHeader('Content-Type','text/javascript');response.end(js);}else if(request.url==='/fixture.css'){response.setHeader('Content-Type','text/css');response.end(css);}else if(request.url==='/map-image'){response.setHeader('Content-Type',real?'image/png':'image/svg+xml');response.end(art);}else{response.setHeader('Content-Type','text/html');response.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/fixture.css"><style>body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,sans-serif}main{max-width:1180px;margin:32px auto;padding:0 22px}.preview-eyebrow{color:var(--muted);font-size:12px;letter-spacing:.12em}h1{font:600 30px Georgia,serif;margin:8px 0 25px}#second{margin-top:80px}</style></head><body><main class="article-main md-typeset"><p class="preview-eyebrow">TAELGAR · LOCAL MAP TOOLS PREVIEW</p><h1>The Green Sea</h1>${figure('first')}${figure('second')}<div id="layout-host">${figure('responsive',{},worldCrop)}${figure('portrait',{},portrait)}${figure('fixed-width',{width:'450px'})}</div></main><script src="/fixture.js"></script></body></html>`);}}).listen(0,'127.0.0.1');await once(server,'listening');
 const browser=await chromium.launch({executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||'/usr/bin/chromium',args:['--no-sandbox']});let page;
 try{
  page=await browser.newPage({viewport:{width:1440,height:1000}});const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(`http://127.0.0.1:${server.address().port}`);
@@ -73,21 +76,62 @@ try{
  await toolbar.getByRole('button',{name:'Eraser',exact:true}).click();assert.equal(await toolbar.locator('summary[aria-label=Options]').isVisible(),false,'Eraser has no Options menu');const shapeBox=await first.locator('.map-sketch-path').boundingBox();await page.mouse.click(shapeBox.x+shapeBox.width/2,shapeBox.y+shapeBox.height/2);assert.equal(await first.locator('.map-sketch-path').count(),0);await toolbar.getByRole('button',{name:'Undo',exact:true}).click();assert.equal(await first.locator('.map-sketch-path').count(),1,'Undo restores erasing');await toolbar.getByRole('button',{name:'Redo',exact:true}).click();assert.equal(await first.locator('.map-sketch-path').count(),0);
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);await toolbar.getByRole('button',{name:'Pan',exact:true}).click();await viewControls.locator('summary[aria-label="Layers"]').click();const layersBox=await viewControls.locator('.map-tool-popover').boundingBox();assert.ok(layersBox.x>=0 && layersBox.x+layersBox.width<=390,'Layers stays inside the phone viewport');await viewControls.locator('summary[aria-label="Layers"]').click();await first.screenshot({path:path.join(outputs,'taelgar-core-map-tools-phone.png')});await page.reload();await page.waitForFunction(()=>document.querySelector('#first')?.dataset.mapReady==='true');await toolbar.getByRole('button',{name:'Measure: Trace',exact:true}).waitFor();assert.equal(await first.locator('.map-measure-line').count(),0,'measurements remain temporary while the mode preference survives reload');assert.deepEqual(errors,[]);
  await page.setViewportSize({width:1440,height:1000});
- const responsive=page.locator('#responsive .map-canvas');
- const wide=await responsive.boundingBox();
- assert.ok(Math.abs(wide.width-1000)<=1 && Math.abs(wide.height-750)<=1,'wide inline maps use a 4:3 frame within the viewport height limit');
+ const splitMap=page.locator('#responsive'),responsive=splitMap.locator('.map-canvas');
+ const expectSize=async(locator,expectedWidth,expectedHeight,message)=>{
+   const frame=await locator.boundingBox();
+   assert.ok(Math.abs(frame.width-expectedWidth)<=1 && Math.abs(frame.height-expectedHeight)<=1,`${message}: ${frame.width} × ${frame.height}`);
+ };
+ const expectFit=id=>page.waitForFunction(id=>{
+   const figure=document.getElementById(id),canvas=figure.querySelector('.map-canvas'),image=figure.querySelector('.leaflet-image-layer');
+   if(!image)return false;
+   const {crop,bounds}=JSON.parse(figure.dataset.map);
+   const frame=canvas.getBoundingClientRect(),art=image.getBoundingClientRect();
+   const xScale=art.width/bounds[1][1],yScale=art.height/bounds[1][0];
+   const cropCenterX=art.left+(crop.x+crop.width/2)*xScale,cropCenterY=art.top+(crop.y+crop.height/2)*yScale;
+   const fitScale=Math.min(canvas.clientWidth/crop.width,canvas.clientHeight/crop.height);
+   return Math.abs(cropCenterX-frame.left-frame.width/2)<2 && Math.abs(cropCenterY-frame.top-frame.height/2)<2 &&
+     Math.abs(crop.width*(xScale-fitScale))<2 && Math.abs(crop.height*(yScale-fitScale))<2;
+ },id,{timeout:5000});
+ const host=page.locator('#layout-host'),desktopWidth=(await host.boundingBox()).width;
+ const worldHeight=frameWidth=>frameWidth*worldCrop.height/worldCrop.width;
+ await expectSize(responsive,desktopWidth,worldHeight(desktopWidth),'wide inline maps use the full pane at the crop ratio');
+ await expectFit('responsive');
+ const desktopCap=await page.evaluate(()=>Math.max(innerHeight*.75,innerHeight-8*parseFloat(getComputedStyle(document.documentElement).fontSize)));
+ await expectSize(page.locator('#portrait .map-canvas'),desktopWidth,desktopCap,'a portrait crop is capped at the viewport limit');
+ await expectFit('portrait');
+ await expectSize(page.locator('#fixed-width .map-canvas'),450,450*height/width,'an authored width is retained with automatic height');
  assert.ok(Math.abs((await canvas.boundingBox()).height-620)<=2,'an authored map keeps its explicit height');
- await page.locator('#layout-host').evaluate(element=>element.style.width='480px');
- const narrow=await responsive.boundingBox();
- assert.ok(Math.abs(narrow.width-480)<=1 && Math.abs(narrow.height-360)<=1,'inline height follows the containing pane');
- await page.locator('#layout-host').evaluate(element=>element.style.width='260px');
- const split=await responsive.boundingBox();
- assert.ok(Math.abs(split.width-260)<=1 && Math.abs(split.height-195)<=1,'a narrow desktop pane keeps the 4:3 frame');
- const splitMap=page.locator('#responsive'),splitHeader=await splitMap.locator('.map-widget-header').boundingBox();
+ await page.setViewportSize({width:1920,height:1415});
+ await page.locator('main').evaluate(element=>element.style.maxWidth='1868px');
+ await expectSize(responsive,1824,worldHeight(1824),'the world crop fills a wide Obsidian pane below the viewport height limit');
+ await expectFit('responsive');
+ await page.locator('main').evaluate(element=>element.style.removeProperty('max-width'));
+ await page.setViewportSize({width:1440,height:1000});
+ await host.evaluate(element=>element.style.width='480px');
+ await expectSize(responsive,480,worldHeight(480),'inline height follows the map crop in a smaller pane');
+ await expectFit('responsive');
+ const image=splitMap.locator('.leaflet-image-layer'),fittedImageWidth=(await image.boundingBox()).width;
+ await splitMap.getByRole('button',{name:'Zoom in',exact:true}).click();
+ await page.waitForFunction(target=>Math.abs(document.querySelector('#responsive .leaflet-image-layer').getBoundingClientRect().width-target)<2,
+   fittedImageWidth*Math.SQRT2);
+ const zoomedImageWidth=(await image.boundingBox()).width;
+ await host.evaluate(element=>element.style.width='260px');
+ await expectSize(responsive,260,worldHeight(260),'a narrow desktop pane keeps the crop aspect ratio');
+ await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ assert.ok(Math.abs((await image.boundingBox()).width-zoomedImageWidth)<2,'resizing preserves a manually zoomed-in view');
+ await splitMap.getByRole('button',{name:'Fit map',exact:true}).click();
+ await expectFit('responsive');
+ const splitHeader=await splitMap.locator('.map-widget-header').boundingBox();
  const splitLayers=splitMap.locator('summary[aria-label="Layers"]');
  await splitLayers.click();
  const splitMenu=await splitMap.locator('.map-tool-viewport .map-tool-popover').boundingBox();
  assert.ok(splitMenu.x>=splitHeader.x && splitMenu.x+splitMenu.width<=splitHeader.x+splitHeader.width,'Layers is usable in a narrow desktop pane');
  await splitLayers.click();
+ await host.evaluate(element=>element.style.removeProperty('width'));
+ await page.setViewportSize({width:390,height:844});
+ const phoneWidth=(await host.boundingBox()).width;
+ await expectSize(responsive,phoneWidth,worldHeight(phoneWidth),'phone maps follow the available width and map crop');
+ await expectFit('responsive');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'inline maps stay within the phone viewport');
  console.log('Core browser tools passed: sketch, point/close shape, selection/delete, separate header clearing, sketch/measurement undo and redo, clean boundary clipping, straight/trace mode selection, remembered preference, numbered line distances and nearby closure, independent maps, light/dark/system contrast, toolbar grouping, and responsive note maps.');
 }catch(error){await page?.screenshot({path:path.join(outputs,'taelgar-core-map-tools-failure.png'),fullPage:true});throw error;}finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
