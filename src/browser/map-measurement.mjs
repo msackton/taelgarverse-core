@@ -101,7 +101,6 @@ export function addMeasurement(L,map,canvas,figure,options,imageBounds,{allowSke
     help.textContent=traceOnly&&mode==='measure'?straight()?'Drag with a mouse, pen, or one finger between two endpoints. Release to keep the straight line. Choose Pan to move the map.':'Drag with a mouse, pen, or one finger to trace. Release near the start to close the shape. Choose Pan to move the map.':tracing?(mode==='sketch'?'Drag with a mouse, pen, or one finger to draw.':'Drag with a mouse, pen, or one finger to follow a road or river.')+' Undo removes the last stroke. Turn off Trace path to pan or add points.':
       'Click or tap to add points. Drag to pan. Keyboard: arrow keys pan, Enter adds the center, Escape finishes.';
     if(!autoClose||mode!=='measure')help.textContent+=mode==='sketch'?' Return to the start or choose Close shape to fill an outline. Clear removes all sketches and measurements; nothing is saved.':' Return to the start or choose Close shape to measure the enclosed area.';
-    if(mode==='measure' && options?.hexMiles)help.textContent+=' Each hex is '+options.hexMiles+' miles across.';
     if(stroke)drawStroke();remember();onHistoryChange();
   }
   function setTracing(value) {

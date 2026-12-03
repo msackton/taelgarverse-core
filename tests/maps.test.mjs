@@ -77,11 +77,11 @@ test('retired leaflet fences are omitted from website rendering and map image pr
 
 test('taelgar-map blocks carry their own source-pixel calibration through website rendering',()=>{
   const {store,author,entry}=fixture();entry.sha256='a'.repeat(64);
-  const calibration='calibration:\n  hexMiles: 24\n  hexPixels: 40\n  imageSize: [200, 100]\n  imageSha256: '+entry.sha256+'\n';
+  const calibration='calibration:\n  milesPerPixel: 0.6\n  imageSize: [200, 100]\n  imageSha256: '+entry.sha256+'\n';
   const source='```taelgar-map\n'+definition+'scale: 999\n'+calibration+'```';
   const result=render(source,store,author),$=load(result.html);
   const options=JSON.parse($('.leaflet-map').attr('data-map')).measurement;
-  assert.equal(options.unit,'miles');assert.equal(options.hexMiles,24);
+  assert.equal(options.unit,'miles');
   assert.equal(options.xScale,200*0.6/4100);assert.equal(options.yScale,100*0.6/64);
   assert.deepEqual(result.warnings,[]);
   entry.sha256='b'.repeat(64);
@@ -97,12 +97,12 @@ test('local preparation fingerprints new calibrated maps without a registered pa
   await sharp({create:{width:200,height:100,channels:3,background:'#ef2020'}}).png().toFile(filename);
   const {entry,author,store}=fixture(filename);
   const fingerprint=createHash('sha256').update(await fs.readFile(filename)).digest('hex');
-  author.note.body='```taelgar-map\nimage: [[map with spaces.png]]\nbounds: [[0,0],[100,200]]\ncalibration:\n  hexMiles: 24\n  hexPixels: 40\n  imageSize: [200,100]\n  imageSha256: '+fingerprint+'\n```';
+  author.note.body='```taelgar-map\nimage: [[map with spaces.png]]\nbounds: [[0,0],[100,200]]\ncalibration:\n  milesPerPixel: 0.6\n  imageSize: [200,100]\n  imageSha256: '+fingerprint+'\n```';
   assert.equal(JSON.parse(load(render(author.note.body,store,author).html)('.leaflet-map').attr('data-map')).measurement,null);
   assert.deepEqual(await prepareMaps(store,path.join(directory,'tiles')),[]);
   assert.equal(entry.sha256,fingerprint);
   const ready=render(author.note.body,store,author);
-  assert.deepEqual(JSON.parse(load(ready.html)('.leaflet-map').attr('data-map')).measurement,{unit:'miles',hexMiles:24,xScale:0.6,yScale:0.6});
+  assert.deepEqual(JSON.parse(load(ready.html)('.leaflet-map').attr('data-map')).measurement,{unit:'miles',xScale:0.6,yScale:0.6});
   assert.deepEqual(ready.warnings,[]);
 });
 
@@ -152,11 +152,11 @@ test('tiling follows source pixels and bytes rather than authored coordinate siz
     if (noisy) assert.ok(original.length >= 1024*1024,'fixture exercises the file-size threshold');
     const {entry,author,store} = fixture(filename);
     author.note.body='```taelgar-map\nimage: [[map with spaces.png]]\nbounds: '+JSON.stringify(bounds)+
-      '\ncalibration:\n  hexMiles: 24\n  hexPixels: 40\n  imageSize: ['+width+','+height+']\n  imageSha256: '+fingerprint+'\n```';
+      '\ncalibration:\n  milesPerPixel: 0.6\n  imageSize: ['+width+','+height+']\n  imageSha256: '+fingerprint+'\n```';
     const files = await prepareMaps(store,path.join(directory,'tiles'));
     const config = JSON.parse(load(render(author.note.body,store,author).html)('.leaflet-map').attr('data-map'));
     assert.equal(!!config.tile,tiled,name);assert.equal(files.length>0,tiled,name);
-    assert.deepEqual(config.measurement,{unit:'miles',hexMiles:24,
+    assert.deepEqual(config.measurement,{unit:'miles',
       xScale:width/(bounds[1][1]-bounds[0][1])*0.6,yScale:height/(bounds[1][0]-bounds[0][0])*0.6});
     assert.deepEqual(await fs.readFile(filename),original,name+' original is unchanged');
     if (name==='regional') {

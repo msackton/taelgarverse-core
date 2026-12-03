@@ -13,24 +13,25 @@ test('planar measurement uses calibration once for every segment, regardless of 
   assert.match(formatDistance(7.5,'miles'),/7[.,]5 miles/);
 });
 
-test('block-authored calibrations measure a 24-mile hex at different source resolutions and stretched bounds',()=>{
-  for(const hexPixels of [121/6,121/3,121/4]){
-    const calibration={hexMiles:24,hexPixels,imageSize:[7200,4536]};
+test('block-authored calibrations measure 24-mile spans at different source resolutions and stretched bounds',()=>{
+  for(const milesPerPixel of [1.1900826446280992,0.5950413223140496,0.793388429752066]){
+    const calibration={milesPerPixel,imageSize:[7200,4536]};
+    const pixels=24/milesPerPixel;
     for(const bounds of [[[0,0],[953,1042]],[[-900,200],[1180,5900]]]){
       const options=measurementOptions({calibration,scale:999,unit:'wrong'},{},bounds);
       const position=(x,y)=>({lng:bounds[0][1]+x/calibration.imageSize[0]*(bounds[1][1]-bounds[0][1]),
         lat:bounds[0][0]+y/calibration.imageSize[1]*(bounds[1][0]-bounds[0][0])});
       const start=position(60,60);
-      for(const [dx,dy] of [[hexPixels,0],[0,hexPixels],[hexPixels*Math.sqrt(3)/2,hexPixels/2]]){
+      for(const [dx,dy] of [[pixels,0],[0,pixels],[pixels*0.6,pixels*0.8]]){
         assert.ok(Math.abs(routeDistance([start,position(60+dx,60+dy)],options)-24)<1e-9);
       }
-      assert.equal(options.unit,'miles');assert.equal(options.hexMiles,24);
+      assert.equal(options.unit,'miles');
     }
   }
 });
 
 test('long reference-image grid span agrees with the block calibration and fingerprints reject changed images',()=>{
-  const calibration={hexMiles:24,hexPixels:121/6,imageSize:[7200,4536],imageSha256:'a'.repeat(64)};
+  const calibration={milesPerPixel:1.1900826446280992,imageSize:[7200,4536],imageSha256:'a'.repeat(64)};
   const bounds=[[0,0],[4536,7200]];
   const data={calibration,scale:1,unit:'miles'};
   const options=measurementOptions(data,{sha256:calibration.imageSha256},bounds);
@@ -42,11 +43,11 @@ test('long reference-image grid span agrees with the block calibration and finge
 });
 
 test('invalid explicit calibration never falls back to a plausible but incorrect legacy scale',()=>{
-  const valid={hexMiles:24,hexPixels:40,imageSize:[200,100]};
+  const valid={milesPerPixel:0.6,imageSize:[200,100]};
   for(const calibration of [null,[],{},...[
-    {hexMiles:0},{hexMiles:'24'},{hexPixels:-1},{hexPixels:Infinity},
+    {milesPerPixel:0},{milesPerPixel:'0.6'},{milesPerPixel:-1},{milesPerPixel:Infinity},
     {imageSize:[0,100]},{imageSize:[200]},{imageSize:[200,100.5]},
-    {imageSha256:'bad'},{hexPixels:Number.MIN_VALUE},
+    {imageSha256:'bad'},{milesPerPixel:Number.MAX_VALUE},
   ].map(fields=>({...valid,...fields}))]){
     assert.equal(measurementOptions({calibration,scale:1,unit:'miles'},{},[[0,0],[100,200]]),null);
   }
@@ -108,7 +109,7 @@ test('closed outlines measure calibrated square miles, concavity and winding ind
   assert.equal(routeArea([p(0,0),p(4,0),p(4,4),p(2,0),p(0,4),p(0,0)]),null,'nonadjacent touching edges are rejected');
   assert.equal(routeArea([p(0,0),p(0,0),p(4,0),p(4,4),p(0,4),p(0,0)]),16);
   assert.equal(formatArea(42,'miles'),'42 square miles');assert.equal(formatArea(42,'map units'),'42 square map units');
-  const calibration={hexMiles:24,hexPixels:40,imageSize:[200,100]};
+  const calibration={milesPerPixel:0.6,imageSize:[200,100]};
   for(const bounds of [[[0,0],[100,200]],[[-200,900],[400,1700]]]){
     const point=(x,y)=>({lng:bounds[0][1]+x/200*(bounds[1][1]-bounds[0][1]),lat:bounds[0][0]+y/100*(bounds[1][0]-bounds[0][0])});
     const options=measurementOptions({calibration},{},bounds);

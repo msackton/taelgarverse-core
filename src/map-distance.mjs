@@ -5,16 +5,15 @@ export function measurementOptions(data,entry={},bounds=data.bounds) {
   if(data.calibration!==undefined){
     const calibration=data.calibration;
     if(!calibration || typeof calibration!=='object' || Array.isArray(calibration))return null;
-    const {hexMiles,hexPixels,imageSize,imageSha256}=calibration;
-    if(![hexMiles,hexPixels].every(value=>typeof value==='number' && Number.isFinite(value) && value>0) ||
+    const {milesPerPixel,imageSize,imageSha256}=calibration;
+    if(!Number.isFinite(milesPerPixel) || milesPerPixel<=0 ||
       !Array.isArray(imageSize) || imageSize.length!==2 ||
       !imageSize.every(value=>Number.isInteger(value) && value>0 && value<=10_000_000))return null;
     if(imageSha256!==undefined && (typeof imageSha256!=='string' || !/^[a-f0-9]{64}$/.test(imageSha256) || imageSha256!==entry.sha256))return null;
-    const perPixel=hexMiles/hexPixels;
-    const xScale=imageSize[0]*perPixel/(bounds[1][1]-bounds[0][1]);
-    const yScale=imageSize[1]*perPixel/(bounds[1][0]-bounds[0][0]);
+    const xScale=imageSize[0]*milesPerPixel/(bounds[1][1]-bounds[0][1]);
+    const yScale=imageSize[1]*milesPerPixel/(bounds[1][0]-bounds[0][0]);
     if(![xScale,yScale].every(value=>Number.isFinite(value) && value>0))return null;
-    return {unit:'miles',hexMiles,xScale,yScale};
+    return {unit:'miles',xScale,yScale};
   }
   const scale=data.scale ?? 1,unit=data.unit === undefined ? 'map units' : data.unit;
   if(typeof scale!=='number' || !Number.isFinite(scale) || scale<=0 ||
