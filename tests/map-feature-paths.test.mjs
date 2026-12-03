@@ -7,7 +7,6 @@ import {captureMapPath,patchMapPath} from '../obsidian/taelgarverse/maps/path-pe
 import {addMapFeaturePaths} from '../src/browser/map-feature-paths.mjs';
 import {writeMapNote} from '../obsidian/taelgarverse/maps/persistence.mjs';
 import {MAP_IMPORTANCE} from '../src/map-importance.mjs';
-import {hexLevel} from '../src/map-hex-hierarchy.mjs';
 const value=()=>({kind:'river',importance:'regional',points:[[5100.123456789,7200.987654321],[5200,7300],[5300,7200]]});
 
 test('river and road metadata preserves bends, crossings and open endpoints; rejects malformed paths',()=>{
@@ -56,7 +55,9 @@ test('saved paths align through offsets, clip without joining endpoints and reus
   assert.equal(lines.length,4);assert.equal(lines[0].getAttribute('points').split(' ').length,3,'no closed segment added');
   assert.equal(lines[0].getAttribute('fill'),'none');assert.match(svg.style.clipPath,/inset/);assert.equal(svg.querySelectorAll('unsafe').length,0);
   assert.deepEqual(groups.map(g=>g.style.display),['','none','none','none']);
-  for(let i=1;i<4;i++){scale=18/hexLevel(i-1).hexPixels;events.zoomend();assert.equal(groups[i].style.display,'');}
+  for(const [index,tier] of MAP_IMPORTANCE.slice(1).entries()){
+    scale=18/tier.referencePixels;events.zoomend();assert.equal(groups[index+1].style.display,'');
+  }
   assert.equal(overlays.length,1);assert.equal(svg.querySelector('polyline'),lines[0]);
   svg.querySelector('a').dispatchEvent(new window.Event('click',{cancelable:true}));assert.equal(opened,'world');
   canvas.classList.add('map-editing');opened=null;svg.querySelector('a').dispatchEvent(new window.Event('click',{cancelable:true}));assert.equal(opened,null);

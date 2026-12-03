@@ -1,11 +1,5 @@
 {
-  "hexPixels": 40,
-  "hexMiles": 24,
-  "origin": [16.5, 20.5],
-  "axialOrigin": [0, 0],
-  "blockOrigin": [0, 0],
-  "subhexDivisions": 4,
-  "subhexOffsets": [[-2,1],[-1,-1],[-1,0],[-1,1],[-1,2],[0,-1],[0,0],[0,1],[0,2],[1,-2],[1,-1],[1,0],[1,1],[2,-2],[2,-1],[2,0]],
+  "milesPerPixel": 0.6,
   "squareGrid": {
     "origin": [0, 0],
     "width": 14400,
@@ -13,5 +7,11 @@
     "cellPixels": 40,
     "atlasCells": 10,
     "fineDivisions": 4
+  },
+  "latitude": {
+    "equatorY": 11199.5,
+    "pixelsPerDegree": 140,
+    "major": [0,23.5,66.5],
+    "minor": [5,10,15,20,25,30,35,40,45,50,55,60]
   }
 }

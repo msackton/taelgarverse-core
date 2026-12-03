@@ -14,6 +14,14 @@
     {"first": "143.137/13/23", "last": "143.137/13", "error": "digits 0"},
     {"first": "15.14.26/13", "last": "143.138", "error": "same subdivision level"},
     {"first": "144.138", "last": "143.137", "error": "below and right"},
-    {"first": "143.137", "last": "15.14", "error": "two square locators or two hex locators"}
+    {"first": "143.137", "last": "15.14", "error": "Square locator"},
+    {"first": "15.14", "last": "15.14", "error": "Square locator"},
+    {"first": "16.10.C.07", "last": "16.10.C.07", "error": "Square locator"}
+  ],
+  "centers": [
+    {"locator": "143.137", "point": [5460, 5700]},
+    {"locator": "15.14.26", "point": [5460, 5700]},
+    {"locator": "15.14.26/13", "point": [5475, 5695]},
+    {"locator": "360.360/33", "point": [14395, 14395]}
   ]
 }

@@ -116,18 +116,14 @@ below.
 
 ```yaml
 calibration:
-  hexMiles: 24
-  hexPixels: 40.333333333333336
+  milesPerPixel: 0.5950413223140496
   imageSize: [2308, 2468]
   imageSha256: d9f0f94036483065b5a15e86afdc84c2f7bb2704b81abb4a3ca4b8532dda8913
 ```
 
-`hexMiles` is the distance between opposite flat sides of one hex. `hexPixels`
-is that same distance in **original image pixels**. It also works for an image
-without a visible grid when its scale is established against another map.
-`imageSize` is `[width, height]` of the original image, independent of the block's
-display bounds, height, and width. These three fields are required for an
-explicit calibration and must contain positive numbers (integer image sizes).
+Measure distance in miles per **original image pixel**. The required fields are a
+positive `milesPerPixel` and the original integer `imageSize: [width, height]`.
+The two display axes are scaled independently, including on stretched images.
 
 `imageSha256` is an optional SHA-256 fingerprint of the original image. Existing
 Taelgar blocks include it so replacing, resizing, or cropping an image disables
@@ -146,22 +142,12 @@ rebuilding the plugin. The website receives changes through content publication.
 
 ## Legacy export registration and baseline development
 
-The existing Taelgar maps use **24 miles between opposite flat sides of a hex**.
-Their older `bounds` and `scale` fields are display settings and are not a reliable
-distance calibration. Some bounds stretch the image nonuniformly, and some
-exports resize or remove the original hex grid.
-
-The existing map blocks record source dimensions, hashes, and previously inferred
-hex pixel widths. The following table preserves the older image-registration
-evidence. The gridded
-`assets/world-map-regions-new.png` is the reference. In an unobstructed ocean
-sample (`x=6000..7000`, `y=1500..4000`), 245 horizontal grid edges spanning
-123 hexes fit a hex height of **20.166667 pixels**, with an edge-fit RMS residual
-of 0.091 pixels. That raster fit is historical evidence about an exported image;
-it must not override the authoritative **40 source pixels per 24-mile hex**.
-The legacy ruler still uses its block-authored `121/6` spacing until those notes
-are deliberately migrated. The source PSB inspection supersedes this as the
-physical scale for the new core map.
+V1 blocks store the scale of each exported image. The historical reference
+image, `assets/world-map-regions-new.png`, was calibrated using 245 horizontal
+grid edges spanning 123 hexes. The measured spacing was 20.166667 image pixels
+per 24 miles, with a 0.091-pixel edge-fit RMS residual. The table below records
+how the other images were registered to that raster. The native world canvas
+has its own scale of 0.6 miles per pixel.
 
 Other exports were registered to the reference using matching landmarks, a
 robust affine fit, and rejection of inconsistent matches. Every fit supported
@@ -186,8 +172,7 @@ Median fit residuals are in reference-image pixels:
 
 Version 2 maps use the original Photoshop canvas coordinates and a fixed scale
 of **0.6 miles per native pixel**. Both website and Obsidian accept per-map crops
-in native pixels or inclusive square addresses. Existing hex crop addresses
-retain their [historical geometry](map-baseline-progress.md#locator-numbering-and-export-bounds).
+in native pixels or inclusive square addresses. Quote both endpoints. To select the whole atlas box 15.14, use `15.14.00` through `15.14.99`.
 **Fit map**, zoom-out limits and pan bounds use the crop. The image, tiles, grid,
 and selection stay clipped to it during pan and zoom. Older draft manifests and
 frame-bearing blocks need [explicit conversion](map-baseline-progress.md#older-drafts).
@@ -203,6 +188,16 @@ to see native X/Y and select a pixel for copying. A square selected at a wider
 zoom stays selected until you choose a new position or clear it. See
 [map addresses](map-editor.md#map-addresses)
 for numbering and [map crops](map-editor.md#per-map-crop) for examples.
+
+In Obsidian, **Latitude** in **Layers** offers **Off**, **Major** (equator,
+23.5° N tropic, and 66.5° N Arctic Circle), and **Major + 5°** (also 5° N
+through 60° N). In the map editor the same control is below the map. The
+burgundy lines use the MapV4 Photoshop graticule, with the equator at native
+Y 11199.5 and 140 pixels per degree. The bottom-left readout includes latitude
+to the nearest tenth of a degree when either the coordinate grid or latitude
+overlay is on. It reads the hovered or selected point, including south of the
+equator. Latitude labels and lines use the full source coordinates on cropped
+exports.
 
 The Obsidian map editor offers **Place town** in a separate tab. A new placement
 saves whole-pixel X/Y in the town note's `mapLocation` and displays a clickable
@@ -223,7 +218,7 @@ geometry file and only the selected note's `mapPath` field; see [rivers and road
 
 For each segment, the renderer first undoes the display bounds' horizontal and
 vertical scaling to recover source-pixel differences. It multiplies those by
-`hexMiles / hexPixels` miles per source pixel, takes the planar distance,
+`milesPerPixel` miles per source pixel, takes the planar distance,
 and adds it to the route. The old authored `scale` is not applied again.
 
 For legacy calibrated image blocks, publication records original-image SHA-256
@@ -242,7 +237,7 @@ the note. Missing qualified paths never fall back to a matching basename. The
 manifest's PNG path resolves exactly relative to the manifest, and normal folder
 publication folder exclusions apply to both files.
 
-Preparation validates pixel or hex crop bounds and fully decodes the static
+Preparation validates pixel or square-grid crop bounds and fully decodes the static
 PNG before tiling. The tiny version 2 manifest contains `version`, `image`
 and `sourceOffset`, plus optional shared `layers` file references. Image dimensions
 come from the PNG. The shared Taelgar grid
@@ -280,16 +275,11 @@ the same tile metadata, so either deployment order works. These are separate
 release actions and neither is performed by local preparation or tests.
 
 The controller is bundled into the existing map-only browser asset. The Worker
-uses source hashes already present in published snapshots. For migration from
-the previous bundled table, **publish the blocks with calibration first**, then
-deploy the updated core. The older renderer ignores the new fields and retains
-its existing table until upgraded. Deploying this renderer against unmigrated
-content instead uses that content's older `scale`/`unit` values.
-Local previews must restart after core or source-image changes.
+uses source hashes already present in published snapshots. Local previews must restart after core or source-image changes.
 
-When replacing a calibrated image, compare several complete hexes or register
-the replacement against the verified reference. Check horizontal and vertical
-scale, and update `hexPixels`, `imageSize`, and `imageSha256` in every block using
+When replacing a calibrated image, verify a known distance on the replacement
+image or register it against the reference image. Update `milesPerPixel`,
+`imageSize`, and `imageSha256` in every block using
 that image. New maps only need an authored block; no core code or plugin rebuild
 is required. Do not infer miles per pixel from a compressed
 thumbnail, current browser pixels, tile pixels, or the old display bounds.
@@ -360,7 +350,7 @@ npm ci
 npm run maps:pack
 ```
 
-The archive is `.cache/packages/taelgar-maps-0.4.0.tgz`. CI also builds it and
+The archive is `.cache/packages/taelgar-maps-0.5.0.tgz`. CI also builds it and
 attaches it as the **taelgar-maps** artifact. A consuming app installs the archive
 and locks its integrity; its own build bundles the viewer. `maps:build` produces
 the unpacked package. These commands do not publish to a package registry or

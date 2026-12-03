@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {addMapBaseline,gridDetail,SQUARE_DETAIL_MIN_PIXELS} from '../src/browser/map-baseline.mjs';
 
-function setup({visible=true,showCoordinates=true,view='grid',zoom=0,sourceOffset,grid={},
+function setup({visible=true,showCoordinates=true,view='grid',zoom=0,sourceOffset,grid={},latitude=false,
   crop={x:100,y:100,width:300,height:300},viewport={x:0,y:0,width:500,height:500}}={}) {
   const layers=[],events=new Map(),frames=new Map();let nextFrame=0,copied;
   class Element {
@@ -27,23 +27,26 @@ function setup({visible=true,showCoordinates=true,view='grid',zoom=0,sourceOffse
     center:{lat:800,lng:200},getCenter(){return this.center;},
     viewport,getBounds(){const rect=this.viewport;return {getNorth:()=>1000-rect.y,getSouth:()=>1000-rect.y-rect.height,getWest:()=>rect.x,getEast:()=>rect.x+rect.width};}};
   const layer=(kind,points,options)=>({kind,points,options,children:[],addTo(parent){layers.push(this);parent.children?.push(this);return this;},
-    setLatLngs(points){this.points=points;this.updates=(this.updates??0)+1;},setStyle(style){Object.assign(this.options,style);},bringToBack(){this.atBack=true;return this;},
+    setLatLngs(points){this.points=points;this.updates=(this.updates??0)+1;},setStyle(style){Object.assign(this.options,style);},bringToBack(){this.atBack=true;return this;},bringToFront(){return this;},
     removeLayer(child){this.children=this.children.filter(item=>item!==child);child.remove();},
     clearLayers(){for(const child of this.children)child.remove();this.children=[];},remove(){this.clearLayers();this.removed=true;}});
   const L={DomEvent:{disableClickPropagation:element=>{element.disabledPropagation=true;}},canvas:options=>layer('renderer',[],options),layerGroup:()=>layer('group',[]),svgOverlay:(svg,bounds,options)=>({...layer('svg',bounds,options),svg}),
     marker:(points,options)=>layer('marker',points,options),divIcon:options=>options,
     polygon:(points,options)=>layer('polygon',points,options),polyline:(points,options)=>layer('line',points,options)};
   const dispose=addMapBaseline(L,map,canvas,figure,{bounds:[[0,0],[1000,1000]],crop,sourceOffset,
-    grid:{visible,view,showCoordinates,...grid}});
-  const controls=caption.children[0],[label]=controls.children,select=label.children[1];
-  const [readout]=canvas.children,[state,output,nativeOutput,hint,keyboardHint,copy,copyNative,clear,status]=readout.children;
-  const [fineLines,gridLines,atlasLines,parentHighlight,selection]=layers.filter(item=>item.kind==='line');
+    grid:{visible,view,showCoordinates,...grid}},{latitude});
+  const controls=caption.children[0],[label,latitudeLabel]=controls.children,select=label.children[1],latitudeSelect=latitudeLabel?.children[1];
+  const [readout]=canvas.children,[state,output,nativeOutput,...remaining]=readout.children;
+  const latitudeOutput=latitude?remaining.shift():undefined;
+  const [hint,keyboardHint,copy,copyNative,clear,status]=remaining;
+  const [fineLines,gridLines,atlasLines,parentHighlight,selection,minorLatitude,majorLatitude]=layers.filter(item=>item.kind==='line');
   return {layers,canvas,readout,state,output,hint,keyboardHint,copy,copyNative,nativeOutput,clear,status,select,controls,events,frames,map,dispose,
-    fineLines,gridLines,atlasLines,parentHighlight,selection,get copied(){return copied;},
+    fineLines,gridLines,atlasLines,parentHighlight,selection,latitudeOutput,latitudeSelect,minorLatitude,majorLatitude,get copied(){return copied;},
     get markers(){return layers.filter(l=>l.kind==='marker' && !l.removed);},
     event:(name,point=[200,200],target)=>events.get(name)?.({latlng:{lng:point[0],lat:1000-point[1]},originalEvent:{target}}),
     key:(key,modifiers)=>canvas.listeners.keydown?.({target:canvas,key,...modifiers,preventDefault(){this.defaultPrevented=true;}}),
     changeLayer:value=>{select.value=value;select.listeners.change();},
+    changeLatitude:value=>{latitudeSelect.value=value;latitudeSelect.listeners.change();},
     flush:()=>{for(const [id,fn] of frames){frames.delete(id);fn();}}};
 }
 
@@ -161,6 +164,37 @@ test('grid detail uses the same screen size threshold for 24-mile and 6-mile squ
   }
 });
 
+test('latitude lines toggle independently and both lines and readout use the native Photoshop Y',()=>{
+  const m=setup({latitude:true,visible:false,zoom:-4,sourceOffset:[5200,10400],
+    crop:{x:110,y:70,width:200,height:860}});
+  assert.deepEqual(m.latitudeSelect.children.map(option=>option.textContent),['Off','Major','Major + 5°']);
+  assert.equal(m.readout.hidden,true);
+  assert.deepEqual(m.majorLatitude.points,[]);
+  m.changeLatitude('major');
+  assert.deepEqual(m.majorLatitude.points,[[[200.5,110],[200.5,310]]],'the equator crosses the crop at native Y 11199.5');
+  assert.deepEqual(m.minorLatitude.points,[]);
+  assert.equal(m.majorLatitude.options.interactive,false);
+  m.event('mousemove',[200,799.5]);
+  assert.equal(m.latitudeOutput.textContent,'0°');
+  assert.equal(m.output.hidden,true);
+  m.event('click',[200,869.5]);
+  m.event('mousemove',[200,799.5]);
+  assert.equal(m.latitudeOutput.textContent,'0.5° S','the selected latitude stays visible as the cursor moves');
+  assert.equal(m.copyNative.hidden,true);
+  m.changeLatitude('all');
+  assert.deepEqual(m.minorLatitude.points,[[[900.5,110],[900.5,310]]],'the 5° N minor line keeps its world position');
+  assert.ok(m.minorLatitude.options.dashArray);
+  m.changeLatitude('off');
+  assert.equal(m.readout.hidden,true);
+  assert.deepEqual(m.majorLatitude.points,[]);
+  assert.deepEqual(m.minorLatitude.points,[]);
+  m.changeLayer('grid');
+  m.event('mousemove',[200,99.5]);
+  assert.equal(m.latitudeOutput.textContent,'5.0° N','the readout also works with the grid at overview zoom');
+  assert.equal(m.output.hidden,true);
+  m.dispose();
+});
+
 test('atlas boundaries persist from overview through fine detail and track the viewport',()=>{
   const m=setup({view:'atlas',zoom:-3,crop:{x:0,y:0,width:1000,height:1000},viewport:{x:250,y:300,width:200,height:300}});
   assert.equal(m.hint.textContent,'Click a box to select');
@@ -216,20 +250,22 @@ test('a partially visible pixel can select a square even if its native origin is
   m.clear.click();assert.equal(m.clear.hidden,true);assert.equal(m.output.textContent,'');m.dispose();
 });
 
-test('older viewer configs infer the native frame from their translated block origin',()=>{
-  const m=setup({grid:{blockOrigin:[-5200,-5500],origin:[-5183.5,-5479.5]}});
+test('the native frame follows the source offset and allows older square configs',()=>{
+  const m=setup({sourceOffset:[5200,5500],grid:{squareOrigin:[0,0]}});
   m.event('mousemove',[265,195]);assert.equal(m.output.textContent,'143.137 · 24-mile square');m.dispose();
-  const preferred=setup({grid:{squareOrigin:[-5200,-5500],blockOrigin:[0,0]}});
-  preferred.event('mousemove',[265,195]);assert.equal(preferred.output.textContent,'143.137 · 24-mile square');preferred.dispose();
+  const previous=setup({grid:{squareOrigin:[-5200,-5500]}});
+  previous.event('mousemove',[265,195]);assert.equal(previous.output.textContent,'143.137 · 24-mile square');previous.dispose();
 });
 
 test('showCoordinates suppresses selection in every layer, without suppressing lines',()=>{
-  const m=setup({showCoordinates:false,view:'atlas'});
+  const m=setup({showCoordinates:false,view:'atlas',latitude:true,sourceOffset:[0,11000]});
   assert.ok(m.atlasLines.points.length>0);
+  m.changeLatitude('all');
+  assert.equal(m.majorLatitude.points.length,1);
   for(const view of ['atlas','grid','off']){
     m.changeLayer(view);m.event('mousemove');m.event('click');m.key('Enter');
     assert.equal(m.readout.hidden,true);assert.equal(m.copy.hidden,true);assert.equal(m.copyNative.hidden,true);
-    assert.equal(m.output.textContent,'');assert.equal(m.selection.points.length,0);
+    assert.equal(m.output.textContent,'');assert.equal(m.selection.points.length,0);assert.equal(m.latitudeOutput.hidden,true);
   }
   m.dispose();
 });

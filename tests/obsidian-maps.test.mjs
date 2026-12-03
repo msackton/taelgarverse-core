@@ -81,6 +81,7 @@ test('Obsidian v2 loader resolves the manifest image exactly and decodes PNG dim
   h.app.vault.read=async()=>JSON.stringify(manifest);h.app.vault.readBinary=async()=>bytes;
   const block='version: 2\nsource: "[[assets/maps/core.map.json]]"\ncrop: {x: 1100, y: 2100, width: 200, height: 200}\n';
   const config=await h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map());assert.equal(config.version,2);assert.equal(config.crop.x,100);assert.equal(config.measurement.xScale,.6);
+  assert.deepEqual(JSON.parse(JSON.stringify(config.sourceOffset)),[1000,2000]);
   await assert.rejects(h.obsidianMapConfig(h.app,block+'coordinateFrame: old-frame\n','Places/Map.md',new Map()),/Old coordinateFrame/);
   manifest.sourceOffset=[-1,0];await assert.rejects(h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map()),/sourceOffset/);manifest.sourceOffset=[1000,2000];
   manifest.layers=['borders.map-layers.json'];
@@ -124,10 +125,10 @@ test('Taelgarverse keeps Images opt-in within the existing plugin and preserves 
 test('Obsidian reads calibration from the note block, applies edits without rebuilding, and checks the image fingerprint',async()=>{
   const h=host(),cache=new Map();
   const fingerprint=createHash('sha256').update(Buffer.from([1,2,3,4])).digest('hex');
-  const block=source+'calibration:\n  hexMiles: 24\n  hexPixels: 40\n  imageSize: [400, 100]\n  imageSha256: '+fingerprint+'\n';
+  const block=source+'calibration:\n  milesPerPixel: 0.6\n  imageSize: [400, 100]\n  imageSha256: '+fingerprint+'\n';
   const initial=await h.obsidianMapConfig(h.app,block,'Places/Map.md',cache);
   assert.equal(initial.measurement.xScale,1.2);assert.equal(initial.measurement.yScale,0.6);
-  const edited=await h.obsidianMapConfig(h.app,block.replace('hexPixels: 40','hexPixels: 80'),'Places/Map.md',cache);
+  const edited=await h.obsidianMapConfig(h.app,block.replace('milesPerPixel: 0.6','milesPerPixel: 0.3'),'Places/Map.md',cache);
   assert.equal(edited.measurement.xScale,0.6);assert.equal(edited.measurement.yScale,0.3);assert.equal(h.reads,1);
   const changed=await h.obsidianMapConfig(h.app,block.replace(fingerprint,'a'.repeat(64)),'Places/Map.md',cache);
   assert.equal(changed.measurement,null);

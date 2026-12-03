@@ -41,16 +41,16 @@ if(!values['no-tiles']){
   for(const file of files)assets.set('/assets/'+file.target,{filename:file.filename,type:'image/webp'});
 }
 const w=manifest.width,h=manifest.height,[offsetX,offsetY]=manifest.sourceOffset;
-const crop={x:offsetX+Math.floor(w*.28),y:offsetY+Math.floor(h*.29),width:Math.floor(w*.22),height:Math.floor(h*.27)};
+const crop={x:offsetX+Math.floor(w*.28),y:offsetY+Math.floor(h*.29),width:Math.max(1,Math.floor(w*.22)),height:Math.max(1,Math.floor(h*.27))};
 const common={version:2,source:path.basename(manifestFile),grid:{visible:false,showCoordinates:true}};
 const examples=[
   {name:'Full map',block:{...common,id:'full'}},
   {name:'Regional crop',block:{...common,id:'regional',crop,grid:{visible:true}}},
-  {name:'Second crop',block:{...common,id:'second',crop:{x:offsetX+Math.floor(w*.5),y:offsetY+Math.floor(h*.18),width:Math.floor(w*.18),height:Math.floor(h*.21)},grid:{visible:true}}},
+  {name:'Second crop',block:{...common,id:'second',crop:{x:offsetX+Math.floor(w*.5),y:offsetY+Math.floor(h*.18),width:Math.max(1,Math.floor(w*.18)),height:Math.max(1,Math.floor(h*.21))},grid:{visible:true}}},
 ];
 {
   const width=Math.min(220,w),height=Math.min(100,h);
-  examples.push({name:'Subdivision detail',block:{...common,id:'small-hexes',
+  examples.push({name:'Subdivision detail',block:{...common,id:'small-squares',
     crop:{x:offsetX+Math.floor((w-width)/2),y:offsetY+Math.floor((h-height)/2),width,height},grid:{visible:true}}});
 }
 const configs=examples.map(({name,block})=>({name,block,config:{version:2,...validateMapDefinition(block,manifest),
@@ -70,12 +70,12 @@ function show(){
 select.addEventListener('change',show);delivery.addEventListener('change',show);show();
 window.addEventListener('pagehide',()=>dispose?.());`;
 const client=viewerClient;
-const locatorNote='Crops use Photoshop pixels or hex endpoints. Zoom from 24-mile hexes into four seven-child levels; slash digits identify each child.';
+const locatorNote='Crops use Photoshop pixels or inclusive square endpoints. Zoom from 24-mile squares into 6-mile subdivisions. The two digits after the slash give the subdivision row and column.';
 const bundle=await build({absWorkingDir:ROOT,stdin:{contents:client,resolveDir:ROOT},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',logLevel:'silent'});
 const html=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Taelgar map baseline preview</title>
 <link rel="stylesheet" href="/leaflet.css"><link rel="stylesheet" href="/maps.css">
 <style>body{margin:0;background:#f4f3ee;color:#26352f;font:15px/1.5 system-ui}main{max-width:1500px;margin:auto;padding:24px}h1{margin:0;font-size:28px}.lead{max-width:1000px}select,button{font:inherit}select{padding:6px;margin-right:20px}figure{margin:16px 0}pre{white-space:pre-wrap;background:white;padding:16px}.note{padding:10px 14px;background:#e9e7df;border-radius:5px}.map-canvas{height:65vh}</style>
-<main><h1>Taelgar map baseline</h1><p class="lead">Local development preview · source artwork without baked hexes · 40 pixels / 24 miles per hex · 0.6 miles per pixel.</p>
+<main><h1>Taelgar map baseline</h1><p class="lead">Local development preview · source artwork at 0.6 miles per pixel · 40 pixels per 24-mile square.</p>
 <p class="note">This source lacks the published map’s geographic labels and retains the source’s full geography. ${locatorNote}</p>
 ${'<label>Example <select id="example"></select></label><label>Delivery <select id="delivery">'+(tile?'<option value="tiles">Website tiles</option>':'')+'<option value="image">Original image</option></select></label><div id="host"></div><details><summary>Map definition (illustrative regions)</summary><pre id="definition"></pre></details>'}</main><script type="module" src="/preview.js"></script></html>`;
 const server=http.createServer(async(req,res)=>{

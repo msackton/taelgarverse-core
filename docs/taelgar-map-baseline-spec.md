@@ -20,8 +20,8 @@ for commands, numbering, examples and migration from older drafts.
   unchanged.
 - Compose recipe-selected layers in source stacking order on white, preserving opacity.
   Fail on unsupported compositing features. Preserve native resolution.
-- Optional inclusive square or legacy hex endpoints select a crop. With no
-  endpoints, export the full canvas. Bounds enclose the specified cells in whole
+- Choose an integer pixel rectangle or inclusive square endpoints for a crop.
+  With neither option, export the full canvas. Bounds enclose the specified cells in whole
   pixels. Reject bounds extending beyond the source canvas.
 - `--output PREFIX` writes `PREFIX.png` and `PREFIX.map.json`, creating parent
   folders when needed and refusing to overwrite either file. The manifest contains `version: 2`, a
@@ -42,8 +42,9 @@ as `x,y`. Grid edges belong to the cell on the right or below the edge.
 Rendering subtracts `sourceOffset`. Changing the export extent preserves world
 positions. Display coverage is the intersection of the note crop and available
 image. A disjoint crop fails. JS and Python share the geometry and square crop
-fixtures. The [legacy hex rules](map-baseline-progress.md#locator-numbering-and-export-bounds)
-continue to resolve old crop addresses.
+fixtures. A bare atlas box label is ambiguous as an endpoint. Select its full
+extent using its first and last squares, such as `15.14.00` through `15.14.99`.
+Numeric latitude uses the equator at native Y 11199.5 and 140 pixels per degree northward.
 
 ## Notes and presentation
 

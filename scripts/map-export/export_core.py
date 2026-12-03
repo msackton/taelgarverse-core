@@ -177,7 +177,10 @@ def regional_manifest(filename):
     return {**value, "fadeZoom": zoom}
 
 
-def export(source, recipe_path, output, *, top_left=None, bottom_right=None, include=(), exclude=(), only_layer=None, regional_template=None, transparent=False, expected_source=None, plan=False):
+def export(source, recipe_path, output, *, top_left=None, bottom_right=None, rect=None, include=(), exclude=(), only_layer=None, regional_template=None, transparent=False, expected_source=None, plan=False):
+    require(regional_template is None or (top_left is None and bottom_right is None and rect is None),
+            "Regional templates require the full canvas; omit crop options.")
+    rect = pixel_bounds(top_left, bottom_right, rect=rect)
     if only_layer is not None:
         require(not include and not exclude, "--only-layer cannot be combined with --include-layer or --exclude-layer.")
         # Selection is independent of the basemap recipe, including missing or
@@ -188,8 +191,6 @@ def export(source, recipe_path, output, *, top_left=None, bottom_right=None, inc
         recipe = json.loads(Path(recipe_path).read_text(encoding="utf-8"))
         decisions = layer_choices(recipe, include, exclude)
     template = regional_manifest(regional_template) if regional_template is not None else None
-    require(template is None or (top_left is None and bottom_right is None), "Regional templates require the full canvas; omit hex bounds.")
-    rect = pixel_bounds(top_left, bottom_right)
     if plan:
         print(json.dumps({"sourceRect": rect or "full Photoshop canvas", "layers": decisions,
                           "background": "transparent" if only_layer is not None or transparent else "white", **({"regionalTemplate": template} if template else {})}, indent=2))
@@ -211,7 +212,7 @@ def export(source, recipe_path, output, *, top_left=None, bottom_right=None, inc
     Image.MAX_IMAGE_PIXELS = 250_000_000
     rect = rect or [0, 0, document.width, document.height]
     require(0 <= rect[0] < rect[2] <= document.width and 0 <= rect[1] < rect[3] <= document.height,
-            "Requested complete hexes extend beyond the Photoshop canvas; choose smaller bounds.")
+            "Requested crop extends beyond the Photoshop canvas; choose smaller bounds.")
     layers = selected_layers(document, decisions, recipe["layers"], warn_unknown=only_layer is None)
     output.parent.mkdir(parents=True, exist_ok=True)
     image = compose(rect, layers, transparent=True) if only_layer is not None or transparent else compose(rect, layers)
@@ -252,8 +253,9 @@ if __name__ == "__main__":
     parser.add_argument("--transparent", action="store_true", help="Compose selected recipe layers on transparency")
     parser.add_argument("--recipe", type=Path, default=Path(__file__).with_name("taelgar-core.recipe.json"))
     parser.add_argument("--output", type=Path, metavar="PREFIX", help="Write PREFIX.png and PREFIX.map.json; creates parent folders, never overwrites files")
-    parser.add_argument("--top-left", help="First hex: 04.04, 04.04.H, 04.04.H.07, or 04.04.H.07.12")
-    parser.add_argument("--bottom-right", help="Last hex, inclusive (same size as first); defaults to first hex")
+    parser.add_argument("--top-left", help="First square, e.g. 143.137, 15.14.26, or 15.14.26/13")
+    parser.add_argument("--bottom-right", help="Last square, inclusive (same size as first); defaults to first square")
+    parser.add_argument("--rect", metavar="X,Y,WIDTH,HEIGHT", help="Crop in native Photoshop pixels instead of square endpoints")
     parser.add_argument("--include-layer", action="append", default=[], metavar="/GROUP/LAYER")
     parser.add_argument("--exclude-layer", action="append", default=[], metavar="/GROUP/LAYER")
     parser.add_argument("--only-layer", metavar="/GROUP/LAYER", help="Export exactly one drawable layer as transparent RGBA; ignores the recipe, preserves canvas/crop extent and writes the offset manifest")
@@ -277,7 +279,7 @@ if __name__ == "__main__":
             expected = None
             if args.expected_source:
                 expected = json.loads(args.expected_source.read_text(encoding="utf-8"))["source"]
-            export(source, args.recipe, args.output, top_left=args.top_left, bottom_right=args.bottom_right,
+            export(source, args.recipe, args.output, top_left=args.top_left, bottom_right=args.bottom_right, rect=args.rect,
                    include=args.include_layer, exclude=args.exclude_layer, only_layer=args.only_layer,
                    regional_template=args.regional_template, transparent=args.transparent, expected_source=expected, plan=args.plan)
     except KeyboardInterrupt:

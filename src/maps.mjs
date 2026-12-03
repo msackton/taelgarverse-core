@@ -111,10 +111,10 @@ export function resolveMap(source, env) {
       let value;
       try{if(target.mapPathError)throw new Error(target.mapPathError);value=resolveMapPath(target.note.metadata.mapPath,target.mapPathGeometry);}
       catch{env.warnings.push('Map: invalid mapPath in '+target.id);continue;}
-      if(pathIntersectsCrop(value.points,config.crop,manifest.sourceOffset))
+      if(pathIntersectsCrop(value.points,config.crop,config.sourceOffset))
         paths.push({...value,id:target.id,name:target.name??target.id,href:pageUrl(target.slug,env.date,env.context)});
     }
-    if(paths.length){config.mapPaths=paths;config.sourceOffset=manifest.sourceOffset;}
+    if(paths.length)config.mapPaths=paths;
   }
   if(config.regionLayers){
     config.regionLinks={};

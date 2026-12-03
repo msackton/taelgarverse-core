@@ -86,16 +86,18 @@ Choose **Local Photoshop file** and paste its absolute PSD/PSB path, or choose
 **Dropbox shared link** and paste a public file link. Pasting an HTTPS URL also
 switches to Dropbox mode automatically. Click **Load Photoshop layers**.
 Review individual layer checkboxes (supported saved-visible layers are selected
-initially), optionally enter the first/last hex for a crop, choose a white or
-transparent background, and review the new PNG, manifest, and note paths.
+initially), choose an **Export area** and a white or transparent background, and
+review the new PNG, manifest, and note paths.
 **Export, create map and open editor** exports the selected layers, copies the
 PNG into the vault, creates the manifest/note, and opens the map editor.
 
-The crop uses inclusive hex endpoints; blank endpoints export the full canvas,
-and a first hex alone exports that hex. World offset is carried from the export
-automatically. This creates a native-scale baseline map. For higher-resolution
-regional artwork use [regional templates](#regional-artwork) and the CLI's
-`--regional-template` option instead.
+**Full canvas** is the default. Choose **Square endpoints** to enter inclusive
+[grid or atlas addresses](#map-addresses) at the same resolution. A first square
+alone exports one cell. Choose **Pixel rectangle** to enter `x,y,width,height`
+as whole Photoshop pixels, for example `5000,7000,1200,900`. World offset is
+carried from the export automatically. For higher-resolution regional artwork,
+use [regional templates](#regional-artwork) and the CLI's `--regional-template`
+option.
 
 The exporter supports saved RGB 8-bit drawable layers with normal blending,
 restricted group compositing, and no embedded ICC profile. Unsupported layers
@@ -192,9 +194,9 @@ crop:
   bottomRight: "15.14.49"
 ```
 
-A crop includes the full top-left and bottom-right cells. Existing historical
-hex endpoints such as `16.10` and `17.12.I.24`, including slash references,
-continue to resolve against the [legacy hex grid](map-baseline-progress.md#locator-numbering-and-export-bounds).
+A crop includes the full top-left and bottom-right squares. For a 6-mile crop,
+add a two-digit `/rc` suffix to both addresses. Crops using historical hex
+addresses or bare atlas boxes need square endpoints or a pixel rectangle.
 
 The crop clips the image, limits panning, determines **Fit map** and the zoom-out
 limit, and excludes town markers outside it. Omit `crop` for the whole image.
@@ -578,7 +580,7 @@ python scripts/map-export/export_core.py \
 
 This writes `aveil.png` and `aveil.map-detail.json`, checks that the Photoshop
 canvas exactly matches `pixelSize`, and retains the footprint and fade settings.
-Use a new output prefix: existing files are never overwritten. Omit hex endpoints
+Use a new output prefix: existing files are never overwritten. Omit crop options
 for regional exports. The normal exporter restrictions still apply (RGB 8-bit,
 saved drawable pixels, supported blending and no embedded ICC profile). For
 multiple layers, supply an explicit `--recipe` instead of `--only-layer`; recipe
@@ -592,6 +594,6 @@ The Windows wrapper supports the same regional workflow with a source override:
 .\scripts\test-map-export.ps1 -Source C:\maps\aveil.psd -OnlyLayer '/artwork/detail' -RegionalTemplate C:\maps\aveil.map-detail.json -Output C:\maps\export\aveil
 ```
 
-`-RegionalTemplate` implies full canvas; omit hex endpoints and `-Preview`.
+`-RegionalTemplate` implies full canvas. Omit crop options and `-Preview`.
 Preview the result over the world map in the editor. After replacing a PNG or
 editing a regional manifest outside the editor, reopen its map to reload it.

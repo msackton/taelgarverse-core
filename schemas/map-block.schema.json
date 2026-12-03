@@ -66,10 +66,10 @@
           "additionalProperties": false,
           "properties": {
             "topLeft": {
-              "type": "string"
+              "$ref": "#/$defs/square"
             },
             "bottomRight": {
-              "type": "string"
+              "$ref": "#/$defs/square"
             }
           }
         }
@@ -118,11 +118,16 @@
     }
   },
   "$defs": {
+    "square": {
+      "type": "string",
+      "pattern": "^(?:[0-9]{3}\\.[0-9]{3}|[0-9]{2}\\.[0-9]{2}\\.[0-9]{2})(?:/[0-3]{2})?$",
+      "description": "Quote global rows and columns 001–360 or atlas rows and columns 01–36 with a two-digit cell. An optional /rc selects a subdivision."
+    },
     "id": {
       "type": "string",
       "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"
     }
   },
   "$comment": "Runtime resolves locator strings, intersects the crop with available image bounds, and rejects empty intersections. Retired overlays fields are ignored.",
-  "description": "Version 2 maps use a native pixel rectangle or inclusive square or historical hex locators. Crops limit viewing and panning."
+  "description": "Version 2 maps use a native pixel rectangle or inclusive square locators. Crops limit viewing and panning."
 }

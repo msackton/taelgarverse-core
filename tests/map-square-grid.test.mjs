@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {resolveCrop} from '../src/map-core.mjs';
-import {SQUARE_GRID,pointToSquare,squareGridLines,parseSquareLocator,parseMapPoint,normalizeMapPoint,
+import {SQUARE_GRID,pointToSquare,squareCenter,squareGridLines,parseSquareLocator,parseMapPoint,normalizeMapPoint,
   formatMapPoint,snapMapPoint} from '../src/map-square-grid.mjs';
 
 const origin=SQUARE_GRID.origin;
@@ -66,4 +66,14 @@ test('inclusive square crops agree with the cross-language fixtures',()=>{
   for(const {first,last,error} of fixtures.invalidCrops){
     assert.throws(()=>resolveCrop({topLeft:first,bottomRight:last}),new RegExp(error));
   }
+});
+
+test('square centers agree with the cross-language fixtures and use the cell frame',()=>{
+  for(const {locator,point} of fixtures.centers){
+    const cell=parseSquareLocator(locator);
+    assert.deepEqual(squareCenter(cell),point);
+    assert.deepEqual(pointToSquare(origin,point,locator.includes('/')?'fine':'grid'),cell);
+  }
+  const localCell=pointToSquare([-5207,-5533],[100,200],'atlas');
+  assert.deepEqual(squareCenter(localCell),[193,267]);
 });

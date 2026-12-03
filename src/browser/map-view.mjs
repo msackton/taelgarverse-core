@@ -5,15 +5,22 @@ import L from 'leaflet';
 import {addMeasurement} from './map-measurement.mjs';
 import {addMapTools} from './map-tools.mjs';
 import {addMapBaseline,cropInset} from './map-baseline.mjs';
-import {cropBounds} from '../map-core.mjs';
+import {cropBounds,mapSourceOffset} from '../map-core.mjs';
 
 const blank = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
 
-export function mountMap(figure,{decorate,openRegionNote,baseImagePane,allowSketch=true,tools}={}) {
+function withSourceOffset(config) {
+  if (config.version === 2 && !config.sourceOffset) {
+    return {...config, sourceOffset: mapSourceOffset(config)};
+  }
+  return config;
+}
+
+export function mountMap(figure,{decorate,openRegionNote,baseImagePane,allowSketch=true,tools,latitude=false}={}) {
   const canvas = figure.querySelector('.map-canvas'), status = figure.querySelector('.map-status');
   let map,observer,disposeMeasurement,disposeBaseline,disposeDecoration,disposeRegions,disposePaths,disposeDetails,fit;
   try {
-    let config = JSON.parse(figure.dataset.map);
+    let config = withSourceOffset(JSON.parse(figure.dataset.map));
     const bounds = L.latLngBounds(config.bounds);
     const cameraBounds=value=>value.version===2?L.latLngBounds(cropBounds(value.crop,value.bounds[1][0])):bounds;
     let viewBounds=cameraBounds(config);
@@ -65,7 +72,7 @@ export function mountMap(figure,{decorate,openRegionNote,baseImagePane,allowSket
     fit.type = 'button';fit.textContent = 'Fit map';fit.addEventListener('click',() => map.fitBounds(viewBounds));
     figure.querySelector('figcaption').prepend(fit);
     if(config.version===2 && config.detailLayers?.length)disposeDetails=addMapDetails(L,map,canvas,figure,config);
-    if(config.version===2)disposeBaseline=addMapBaseline(L,map,canvas,figure,config);
+    if(config.version===2)disposeBaseline=addMapBaseline(L,map,canvas,figure,config,{latitude});
     if(config.version===2)disposeRegions=addMapRegions(L,map,canvas,figure,config,openRegionNote);
     if(config.version===2)disposePaths=addMapFeaturePaths(L,map,canvas,config);
     if(tools)fit.remove();
@@ -107,11 +114,11 @@ export function mountMap(figure,{decorate,openRegionNote,baseImagePane,allowSket
         throw new Error('An in-place map update must keep the same source.');
       const oldCrop=JSON.stringify(config.crop);
       if(tools)tools={...tools,...disposeMeasurement?.getState?.()};
-      disposeBaseline?.();disposeMeasurement?.();config=next;viewBounds=cameraBounds(config);
+      disposeBaseline?.();disposeMeasurement?.();config=withSourceOffset(next);viewBounds=cameraBounds(config);
       figure.dataset.map=JSON.stringify(config);map.setMaxBounds(viewBounds);sizeMap();
       if(imageLayer)imageLayer.getElement().style.clipPath=cropInset(config.crop,{x:0,y:0,width:config.bounds[1][1],height:config.bounds[1][0]});
       tileLayer?.redraw();
-      disposeBaseline=addMapBaseline(L,map,canvas,figure,config);
+      disposeBaseline=addMapBaseline(L,map,canvas,figure,config,{latitude});
       disposeMeasurement=tools?addMapTools(L,map,canvas,figure,config,viewBounds,tools):addMeasurement(L,map,canvas,figure,config.measurement,viewBounds,{allowSketch});
       disposeRegions?.update(config);
       disposePaths?.update(config);
@@ -120,7 +127,7 @@ export function mountMap(figure,{decorate,openRegionNote,baseImagePane,allowSket
       if(oldCrop!==JSON.stringify(config.crop))map.fitBounds(viewBounds);
     };
     dispose.updateDetails=detailLayers=>{if(disposed)return;config={...config,detailLayers};figure.dataset.map=JSON.stringify(config);if(disposeDetails)disposeDetails.update(config);else if(detailLayers.length)disposeDetails=addMapDetails(L,map,canvas,figure,config);};
-    dispose.updateRegions=(regionLayers,sourceOffset)=>{if(disposed)return;config={...config,regionLayers,sourceOffset};figure.dataset.map=JSON.stringify(config);disposeRegions?.update(config);};
+    dispose.updateRegions=regionLayers=>{if(disposed)return;config={...config,regionLayers};figure.dataset.map=JSON.stringify(config);disposeRegions?.update(config);};
     return dispose;
   } catch (error) {
     observer?.disconnect();disposeDecoration?.();disposeDetails?.();disposePaths?.();disposeRegions?.();disposeMeasurement?.();disposeBaseline?.();map?.remove();fit?.remove();canvas.hidden = true;

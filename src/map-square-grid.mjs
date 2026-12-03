@@ -2,7 +2,7 @@ import geometry from './map-geometry.json' with {type:'json'};
 
 const {origin,width,height,cellPixels,atlasCells,fineDivisions}=geometry.squareGrid;
 export const SQUARE_GRID=Object.freeze({origin:Object.freeze([...origin]),width,height,cellPixels,
-  atlasPixels:cellPixels*atlasCells,finePixels:cellPixels/fineDivisions,milesPerPixel:geometry.hexMiles/geometry.hexPixels});
+  atlasPixels:cellPixels*atlasCells,finePixels:cellPixels/fineDivisions,milesPerPixel:geometry.milesPerPixel});
 const sizes={atlas:SQUARE_GRID.atlasPixels,grid:cellPixels,fine:SQUARE_GRID.finePixels};
 const pad=(value,digits)=>String(value).padStart(digits,'0');
 const atlasAddress=(row,column)=>`${pad(row+1,2)}.${pad(column+1,2)}`;
@@ -51,6 +51,8 @@ export function pointToSquare([originX,originY],[x,y],level='grid') {
     atlas:`${box}.${baseRow%atlasCells}${baseColumn%atlasCells}${suffix}`};
 }
 
+export const squareCenter=({x,y,width,height})=>[x+width/2,y+height/2];
+
 export function squareGridLines([originX,originY],rect,level='grid') {
   const size=squareSize(level),lines=[];
   const left=Math.max(rect.x,originX),top=Math.max(rect.y,originY);
@@ -60,10 +62,6 @@ export function squareGridLines([originX,originY],rect,level='grid') {
   for(let y=originY+Math.ceil((top-originY)/size)*size;y<=bottom;y+=size)lines.push([[left,y],[right,y]]);
   return lines;
 }
-
-// Three-digit global and numeric Atlas shapes belong to the square parser
-// even when invalid. Short pairs and lettered locators retain their hex meaning.
-export const isSquareLocator=value=>typeof value==='string' && /^(?:\d{3}\.\d{3}(?:\s*\/|$)|\d{2}\.\d{2}\.\d)/.test(value.trim());
 
 export function parseSquareLocator(value) {
   const literal=typeof value==='string'?value.trim():'';

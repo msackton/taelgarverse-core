@@ -14,7 +14,6 @@ import {Store} from '../src/store.mjs';
 import {parseMap,mapImages,renderMap} from '../src/maps.mjs';
 import {resolveMapSource} from '../src/map-core.mjs';
 import {baselineViewConfig} from '../src/map-block.mjs';
-import {hexRangeBounds} from '../src/map-locators.mjs';
 import {prepareMaps} from '../scripts/build-maps.mjs';
 import {prepareContent} from '../scripts/prepare-cloudflare.mjs';
 import {createWorker} from '../src/worker-handler.mjs';
@@ -49,16 +48,17 @@ async function fixture(t,{width=2308,height=96,sourceOffset=[0,0]}={}){
   return {directory,image,imageFile,manifestFile,manifest,block,settings,store:()=>new Store(settings)};
 }
 
-test('website preparation accepts hex crops on offset exports and drops retired masks',async t=>{
+test('website preparation clips native pixel crops on offset exports and drops retired masks',async t=>{
   const f=await fixture(t,{width:640,height:520,sourceOffset:[5600,7180]});
-  const crop={topLeft:'16.10',bottomRight:'16.10.I.24'},block={...f.block,crop};
+  const crop={x:5575,y:7430,width:200,height:400},block={...f.block,crop};
   await fs.writeFile(path.join(f.directory,'Map.md'),fence(block));
   const store=f.store();await prepareMaps(store,path.join(f.directory,'tiles'));
-  const config=parseMap(JSON.stringify(block),store,store.lookup('Map').entry).config;
-  const bounds=hexRangeBounds(crop.topLeft,crop.bottomRight);
-  assert.ok(Math.abs(config.crop.x-(bounds.x-5600))<1e-8);
-  assert.ok(Math.abs(config.crop.y-(bounds.y-7180))<1e-8);
-  assert.ok(config.crop.width<=640 && config.crop.height<=520);
+  const entry=store.lookup('Map').entry;
+  const config=parseMap(JSON.stringify(block),store,entry).config;
+  assert.deepEqual(config.crop,{x:0,y:250,width:175,height:270});
+  assert.deepEqual(config.sourceOffset,[5600,7180]);
+  for(const locator of ['16.10','16.10.I.24'])
+    assert.throws(()=>parseMap(JSON.stringify({...block,crop:{topLeft:locator,bottomRight:locator}}),store,entry),/Square locator/);
   assert.equal(config.overlays,undefined);
   assert.deepEqual(JSON.parse((await fs.readFile(path.join(f.directory,'Map.md'),'utf8')).split('\n').slice(1,-1).join('\n')).crop,crop);
 });
@@ -79,6 +79,7 @@ grid: {visible: true, view: atlas}`;
   const [config]=configs(renderMap(definition,{store,entry,warnings}));
   assert.deepEqual(warnings,[]);
   assert.deepEqual(config.crop,{x:13,y:9,width:160,height:120});
+  assert.deepEqual(config.sourceOffset,sourceOffset);
   assert.equal(config.grid.view,'atlas');
   assert.deepEqual(config.grid.squareOrigin,sourceOffset.map(value=>-value));
   assert.equal(config.measurement.xScale,0.6);
@@ -232,7 +233,7 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   assert.equal(maps[1].mapPaths.length,1,'crossing paths appear in multiple crops without endpoint filtering');
   assert.equal((await request('/assets/'+riverSource)).status,404);
   const layerResponse=await request('/assets/assets/maps/borders.map-layers.json');assert.deepEqual(await layerResponse.json(),layers);
-  assert.equal(maps[0].tile.baseUrl,maps[1].tile.baseUrl);assert.deepEqual(maps[0].measurement,{unit:'miles',hexMiles:24,xScale:.6,yScale:.6});
+  assert.equal(maps[0].tile.baseUrl,maps[1].tile.baseUrl);assert.deepEqual(maps[0].measurement,{unit:'miles',xScale:.6,yScale:.6});
   assert.deepEqual(Buffer.from(await (await request(maps[0].image)).arrayBuffer()),f.image);
   const manifestResponse=await request('/assets/assets/maps/core.map.json');assert.match(manifestResponse.headers.get('content-type'),/application\/json/);
   assert.deepEqual(await manifestResponse.json(),f.manifest);

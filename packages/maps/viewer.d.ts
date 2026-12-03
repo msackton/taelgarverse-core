@@ -8,6 +8,6 @@ export type MapViewerHandle=(()=>void)&{
   showPing(point:MapPoint):void;
   update(config:Record<string,unknown>):void;
   updateDetails(detailLayers:unknown[]):void;
-  updateRegions(regionLayers:unknown[],sourceOffset?:[number,number]):void;
+  updateRegions(regionLayers:unknown[]):void;
 };
-export function mountMap(figure:HTMLElement,options?:{allowSketch?:boolean;tools?:MapToolsOptions;openRegionNote?:(note:string)=>void;baseImagePane?:string;decorate?:(context:{L:typeof Leaflet;map:Leaflet.Map;canvas:HTMLElement;config:Record<string,unknown>})=>(()=>void)}):MapViewerHandle;
+export function mountMap(figure:HTMLElement,options?:{allowSketch?:boolean;tools?:MapToolsOptions;latitude?:boolean;openRegionNote?:(note:string)=>void;baseImagePane?:string;decorate?:(context:{L:typeof Leaflet;map:Leaflet.Map;canvas:HTMLElement;config:Record<string,unknown>})=>(()=>void)}):MapViewerHandle;

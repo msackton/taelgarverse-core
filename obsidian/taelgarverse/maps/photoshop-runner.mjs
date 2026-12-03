@@ -76,7 +76,7 @@ export class PhotoshopJob {
     if(value.version!==1 || !path.isAbsolute(value.source?.path??'') || !Array.isArray(value.layers) || value.layers.length>4096 || !Number.isInteger(value.width) || !Number.isInteger(value.height) || value.width<=0 || value.height<=0 || value.width>50000 || value.height>50000 || value.width*value.height>250000000 || value.layers.some(row=>typeof row.path!=='string' || !row.path.startsWith('/') || typeof row.visible!=='boolean' || typeof row.supported!=='boolean'))throw new Error('Invalid Photoshop layer inventory; update the plugin.');
     this.inventory=value;return value;
   }
-  async export({layers,topLeft='',bottomRight='',transparent=false}){
+  async export({layers,topLeft='',bottomRight='',rect='',transparent=false}){
     if(!this.inventory)throw new Error('Load Photoshop layers first.');
     const known=new Map(this.inventory.layers.map(row=>[row.path,row]));
     if(!Array.isArray(layers) || !layers.length || layers.some(name=>!known.get(name)?.supported))throw new Error('Select at least one supported drawable layer.');
@@ -91,6 +91,7 @@ export class PhotoshopJob {
     const args=['--source',this.inventory.source.path,'--expected-source',path.join(this.directory,'inventory.json'),'--recipe',recipe,'--output',output];
     if(topLeft.trim())args.push('--top-left',topLeft.trim());
     if(bottomRight.trim())args.push('--bottom-right',bottomRight.trim());
+    if(rect.trim())args.push('--rect',rect.trim());
     if(transparent)args.push('--transparent');
     await this.run(args);
     const manifest=JSON.parse(await readBounded(output+'.map.json',65536));

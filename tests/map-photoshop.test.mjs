@@ -37,8 +37,13 @@ test('runner inspects and exports the inspected source, validates layers and ret
  const {options,source}=await setup(t),job=await PhotoshopJob.create(options);t.after(()=>job.dispose());
  const result=await job.inspect({source});assert.equal(result.layers.length,2);
  await assert.rejects(job.export({layers:[]}),/at least one/);await assert.rejects(job.export({layers:['/masked']}),/at least one/);
- for(let attempt=0;attempt<2;attempt++){
-  const exported=await job.export({layers:['/land'],transparent:true});assert.deepEqual(exported.imageBytes,png);assert.deepEqual(exported.sourceOffset,[5000,7000]);
+ const run=job.run.bind(job),calls=[];
+ job.run=(args)=>{calls.push(args);return run(args);};
+ for(const [crop,expected] of [[{},[]],[{rect:' 1,0,3,4 '},['--rect','1,0,3,4']],
+  [{topLeft:' 143.137/00 ',bottomRight:' 15.14.26/03 '},['--top-left','143.137/00','--bottom-right','15.14.26/03']]]){
+  const exported=await job.export({layers:['/land'],transparent:true,...crop});
+  assert.deepEqual(exported.imageBytes,png);assert.deepEqual(exported.sourceOffset,[5000,7000]);
+  assert.deepEqual(calls.at(-1).slice(8),[...expected,'--transparent']);
  }
  const directory=job.directory;await job.dispose();await assert.rejects(fs.stat(directory),{code:'ENOENT'});
  await assert.rejects(job.export({layers:['/land']}),/Load Photoshop layers/);

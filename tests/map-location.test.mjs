@@ -4,7 +4,6 @@ import {parse} from 'yaml';
 import {mapLocation,storedMapLocation,captureMapLocation,patchMapLocation} from '../src/map-location.mjs';
 import {readMapNote,writeMapNote} from '../obsidian/taelgarverse/maps/persistence.mjs';
 import {MAP_IMPORTANCE,importanceVisible} from '../src/map-importance.mjs';
-import {hexLevel} from '../src/map-hex-hierarchy.mjs';
 import {MAP_SYMBOLS} from '../src/map-symbols.mjs';
 import symbols from '../src/map-symbols.json' with {type:'json'};
 const point=[5681.234567891234,7601.123456789123];
@@ -23,8 +22,9 @@ test('new town positions use integer native pixels and legacy positions retain t
 
 test('marker and path importance retains the established visibility thresholds',()=>{
   assert.equal(importanceVisible('world',.001),true);
+  const spans=[40,40/Math.sqrt(7),40/7];
   for(const [index,tier] of MAP_IMPORTANCE.slice(1).entries()){
-    const scale=18/hexLevel(index).hexPixels;
+    const scale=18/spans[index];
     assert.equal(importanceVisible(tier.value,scale-.0001),false);
     assert.equal(importanceVisible(tier.value,scale),true);
     assert.equal(importanceVisible(tier.value,64),true,'features remain visible at closer zooms');

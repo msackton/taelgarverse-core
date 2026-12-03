@@ -54,12 +54,11 @@ The map baseline has a separate local review harness:
 It serves only loopback at port 8878. `--export` takes the file prefix used by
 the exporter: the example loads `my-export.map.json` and its relative PNG.
 For a quick Windows export-and-preview trial, use
-`.\scripts\test-map-export.ps1 -TopLeft 16.11 -BottomRight 17.12 -IncludeLayer /points-of-interest/locations,/points-of-interest/roads -Preview`.
+`.\scripts\test-map-export.ps1 -TopLeft 16.11.00 -BottomRight 17.12.99 -IncludeLayer /points-of-interest/locations,/points-of-interest/roads -Preview`.
 It saves a fresh trial file pair and serves its preview on port 8881; `-Plan` computes
 the export settings without opening the PSB. `-Output PATH/PREFIX` chooses
 `PATH/PREFIX.png` and `PATH/PREFIX.map.json`. See [quick option testing](map-baseline-progress.md#quick-option-testing-on-windows).
-Both corners accept full hex addresses, such as `04.04.H.07`; missing suffixes
-mean `.A.01` or `.01`. To export a whole block, end at its `.I.24`.
+Quote global or atlas square endpoints. To specify the exact image rectangle in native pixels, use the alternative `-Rect 'x,y,width,height'`.
 See [baseline setup](map-baseline-progress.md#reproduce-locally) for the pinned
 Python exporter, source prerequisites, limitations and checks. It does not
 publish content or install the plugin. Authoring opens in a separate Obsidian
@@ -70,7 +69,7 @@ see [editor workflow and release limitations](map-editor.md).
 Version 2 manifest maps now work through both normal website preview and full
 local publication. Keep the exported PNG and matching `.map.json` together in a
 publishable vault folder, reference the manifest in a `taelgar-map` fence, and
-use Photoshop pixels or hex endpoints for rectangular crops. Local preparation fully decodes
+use Photoshop pixels or square endpoints for rectangular crops. Local preparation fully decodes
 the PNG before making tiles. Crop/grid settings remain in the note. See
 [map delivery](maps.md#delivery-and-maintenance). For rollout, deploy the updated
 website code first, then publish vault content; plugin installation or release

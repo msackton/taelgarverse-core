@@ -20,7 +20,6 @@ spec.loader.exec_module(exporter)
 import map_coordinates as coordinates
 ROOT = Path(__file__).parents[1]
 RECIPE = ROOT / "scripts/map-export/taelgar-core.recipe.json"
-FIXTURES = json.loads((ROOT / "tests/fixtures/map-locators.json").read_text())
 SQUARE_FIXTURES = json.loads((ROOT / "tests/fixtures/map-square-grid.json").read_text())
 
 
@@ -109,8 +108,9 @@ class ExportTests(unittest.TestCase):
                     self.assertEqual(image.size, (4, 4))
                     self.assertEqual(image.getpixel((0, 0)), (0, 0, 0, 0))
                     self.assertEqual(image.getpixel((1, 1)), (255, 0, 0, 255))
-                with self.assertRaisesRegex(ValueError, "full canvas"):
-                    exporter.export("art.psd", None, root / "cropped", only_layer="/art", regional_template=template_file, top_left="16.11")
+                for crop in ({"top_left": "001.001"}, {"rect": "0,0,1,1"}):
+                    with self.assertRaisesRegex(ValueError, "full canvas"):
+                        exporter.export("art.psd", None, root / "cropped", only_layer="/art", regional_template=template_file, **crop)
                 document.width = 5
                 with self.assertRaisesRegex(ValueError, "does not match"):
                     exporter.export("art.psd", None, root / "resized", only_layer="/art", regional_template=template_file)
@@ -178,17 +178,6 @@ class ExportTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 exporter.validate_recipe(invalid)
 
-    def test_cross_language_numbering_and_crop_fixtures(self):
-        for address, axial in FIXTURES["addresses"]:
-            self.assertEqual(coordinates.locator_to_axial(address), axial)
-        for address, axial in FIXTURES["subhexAddresses"] + FIXTURES["hierarchyAddresses"]:
-            self.assertEqual(coordinates.parse_reference(address)["axial"], axial)
-        for crop in FIXTURES["crops"] + FIXTURES["subhexCrops"] + FIXTURES["hierarchyCrops"]:
-            self.assertEqual(coordinates.pixel_bounds(crop["first"], crop["last"]), crop["pixels"])
-        for alias, canonical in FIXTURES["aliases"]:
-            self.assertEqual(coordinates.canonical_hex(alias), canonical)
-            self.assertEqual(coordinates.pixel_bounds(alias), coordinates.pixel_bounds(canonical))
-
     def test_cross_language_square_crop_fixtures(self):
         for crop in SQUARE_FIXTURES["crops"]:
             self.assertEqual(coordinates.pixel_bounds(crop["first"], crop["last"]), crop["pixels"])
@@ -196,26 +185,52 @@ class ExportTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, crop["error"]):
                 coordinates.pixel_bounds(crop["first"], crop["last"])
 
-    def test_invalid_ranges_and_mixed_hex_scales(self):
-        for path in ["", "7", "-1", "3.2", "3/2", "00000"]:
+    def test_square_centers_and_native_locations(self):
+        for case in SQUARE_FIXTURES["centers"]:
+            address = case["locator"]
+            point = coordinates.point_for_square(address)
+            self.assertEqual(point, tuple(case["point"]))
+            labels = coordinates.square_at(*point, fine="/" in address)
+            self.assertIn(address, labels.values())
+            self.assertEqual(coordinates.square_cell(labels["global"]), coordinates.square_cell(labels["atlas"]))
+        self.assertEqual(coordinates.square_at(0, 0), {"global": "001.001", "atlas": "01.01.00"})
+        self.assertEqual(coordinates.square_at(5480, 5720), {"global": "144.138", "atlas": "15.14.37"})
+        self.assertEqual(coordinates.square_at(14399.9, 14399.9, fine=True),
+                         {"global": "360.360/33", "atlas": "36.36.99/33"})
+        for point in [(-0.1, 0), (14400, 0), (0, 14400), (float("nan"), 0), ("2", 3)]:
             with self.assertRaises(ValueError):
-                coordinates.parse_reference("16.10.C.07/"+path)
-        self.assertEqual(coordinates.canonical_hex("16.10.c7/0031"), "16.10.C.07/0031")
-        with self.assertRaises(ValueError):
-            coordinates.pixel_bounds("16.10.C.07/3", "16.10.C.07/32")
-        for first, last in [(None,"01.01"),("0.01","01.01"),("05.09","04.09"),("04.10","04.09"),
-                            ("04.04.C","04.04.D"),("04.04.H.00","04.04.H.24"),("16.10.C.07","16.10.C.07.12")]:
-            with self.assertRaises(ValueError):
-                coordinates.pixel_bounds(first, last)
+                coordinates.square_at(*point)
+        self.assertEqual(coordinates.latitude_at_y(11199.5), 0)
+        self.assertEqual(coordinates.latitude_at_y(7909.5), 23.5)
+        self.assertEqual(coordinates.y_at_latitude(-10), 12599.5)
+
+    def test_pixel_rectangle_and_square_options(self):
+        self.assertEqual(coordinates.pixel_bounds("001.001"), [0, 0, 40, 40])
+        self.assertEqual(coordinates.pixel_bounds(rect=" 1, 2, 3, 4 "), [1, 2, 4, 6])
         self.assertIsNone(coordinates.pixel_bounds())
+        with self.assertRaisesRegex(ValueError, "Pass --top-left"):
+            coordinates.pixel_bounds(bottom_right="001.001")
+        with self.assertRaisesRegex(ValueError, "either --rect or square endpoints"):
+            coordinates.pixel_bounds("001.001", rect="1,2,3,4")
+        for rect in ["", "-1,2,3,4", "1.5,2,3,4", "1,2,3", "1,2,0,4", "1,2,3,0"]:
+            with self.assertRaises(ValueError):
+                coordinates.pixel_bounds(rect=rect)
 
     def test_plan_needs_no_source_or_output(self):
         output = io.StringIO()
         with redirect_stdout(output):
-            exporter.export(None, RECIPE, None, top_left="04.9", bottom_right="16.11", plan=True)
+            exporter.export(None, RECIPE, None, top_left="143.137", bottom_right="15.14.49", plan=True)
         plan = json.loads(output.getvalue())
-        self.assertEqual(plan["sourceRect"], [4981,1420,6275,7241])
+        self.assertEqual(plan["sourceRect"], [5440, 5680, 5600, 5800])
         self.assertFalse(plan["layers"]["/latitude/lat-major/tropics"])
+
+    def test_cli_plans_rectangle_and_rejects_old_hex_crop(self):
+        command = [sys.executable, str(ROOT / "scripts/map-export/export_core.py"), "--plan"]
+        planned = subprocess.run([*command, "--rect", "1,2,3,4"], capture_output=True, text=True, check=True)
+        self.assertEqual(json.loads(planned.stdout)["sourceRect"], [1, 2, 4, 6])
+        rejected = subprocess.run([*command, "--top-left", "16.10.C.07"], capture_output=True, text=True)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("Square locator", rejected.stderr)
 
     def test_export_writes_only_png_and_tiny_manifest_without_rescaling(self):
         document = Document([Layer("base", "red")])
@@ -235,13 +250,13 @@ class ExportTests(unittest.TestCase):
                     self.assertEqual(image.getpixel((3,3)), (255,0,0))
                 with self.assertRaisesRegex(ValueError, "already exists"):
                     exporter.export(root / "anything.psb", recipe, output)
-                with patch.object(exporter, "pixel_bounds", return_value=[1,2,4,4]):
-                    manifest = exporter.export(root / "anything.psb", recipe, root / "crop")
-                    self.assertEqual(manifest["sourceOffset"], [1,2])
-                    with Image.open(root / "crop.png") as image:
-                        self.assertEqual(image.size, (3,2))
-                with self.assertRaisesRegex(ValueError, "beyond the Photoshop canvas"):
-                    exporter.export(root / "anything.psb", recipe, root / "bad", top_left="01.01")
+                manifest = exporter.export(root / "anything.psb", recipe, root / "crop", rect="1,2,3,2")
+                self.assertEqual(manifest["sourceOffset"], [1,2])
+                with Image.open(root / "crop.png") as image:
+                    self.assertEqual(image.size, (3,2))
+                for crop in ({"top_left": "001.001"}, {"rect": "1,2,4,4"}):
+                    with self.assertRaisesRegex(ValueError, "beyond the Photoshop canvas"):
+                        exporter.export(root / "anything.psb", recipe, root / "bad", **crop)
                 self.assertFalse((root / "bad.png").exists())
                 self.assertFalse((root / "bad.map.json").exists())
                 document.width, document.height = 50001, 1
@@ -264,8 +279,7 @@ class ExportTests(unittest.TestCase):
                     self.assertEqual(image.getpixel((0, 0)), (0, 0, 0, 0))
                     self.assertEqual(image.getpixel((1, 1)), (20, 40, 60, 64))
                 self.assertEqual(warnings.getvalue(), "", "Unselected layers need no recipe warnings in single-layer mode")
-                with patch.object(exporter, "pixel_bounds", return_value=[2, 1, 4, 4]):
-                    cropped = exporter.export(root / "source.psb", None, root / "crop-trace", only_layer="/regions/borders")
+                cropped = exporter.export(root / "source.psb", None, root / "crop-trace", only_layer="/regions/borders", rect="2,1,2,3")
                 self.assertEqual(cropped["sourceOffset"], [2, 1])
                 with Image.open(root / "crop-trace.png") as image:
                     self.assertEqual(image.size, (2, 3))

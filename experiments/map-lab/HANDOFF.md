@@ -11,10 +11,9 @@ coordinate-frame IDs, POI special cases or provenance files.
 
 The source at `aveil/source/taelgar-basemap.psb` is ignored by Git. Geographic
 names from the published map are absent; using this source for the first baseline
-was approved. The regular 40-pixel grid deliberately accepts slight drift from
-the old raster grid. No block or hex labels are printed; references remain
-available through hover/select/copy. Four levels of seven-child families reach
-approximately 9.07, 3.43, 1.30 and 0.49 miles across opposite edges.
+was approved. The viewer draws the current square grid from native Photoshop
+coordinates and offers copyable addresses. The old hex overlay and its
+registration against the raster source are historical research.
 
 `inspect-source-grid.py` preserves the optional source-pattern research separately
 from the exporter. Other progressive-detail and historical alignment experiments

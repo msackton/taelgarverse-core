@@ -31,8 +31,18 @@ export function openCreatePhotoshopMap(feature){
       }
       this.layerList=add('div','');this.layerList.className='map-photoshop-layers';
       add('p','Select drawable layers individually. Unsupported compositing is explained below each disabled layer. The exporter keeps native canvas coordinates.');
-      this.topLeft=field('First hex (optional crop)','text');this.bottomRight=field('Last hex, inclusive (optional)','text');
-      this.topLeft.placeholder='Blank for full canvas';this.bottomRight.placeholder='Blank for one hex';
+      this.cropMode=field('Export area','select');
+      for(const [value,text] of [['full','Full canvas'],['square','Square endpoints'],['rect','Pixel rectangle']]){
+        const option=doc.createElement('option');option.value=value;option.textContent=text;this.cropMode.append(option);
+      }
+      this.topLeft=field('First square','text');this.bottomRight=field('Last square, inclusive (optional)','text');
+      this.topLeft.placeholder='143.137, 15.14.26, or 15.14.26/13';this.bottomRight.placeholder='Blank for one square';
+      this.rect=field('Pixel rectangle (x,y,width,height)','text');this.rect.placeholder='5000,7000,1200,900';
+      const updateCrop=()=>{
+        this.topLeft.parentElement.hidden=this.bottomRight.parentElement.hidden=this.cropMode.value!=='square';
+        this.rect.parentElement.hidden=this.cropMode.value!=='rect';
+      };
+      this.cropMode.addEventListener('change',updateCrop);updateCrop();
       this.transparent=field('Transparent background','checkbox');
       this.image=field('New PNG path','text','assets/maps/New map.png');
       this.manifest=field('New manifest path','text','assets/maps/New map.map.json');
@@ -86,7 +96,15 @@ export function openCreatePhotoshopMap(feature){
           const output=mapFilePath(input.value.trim(),suffix);
           if(this.app.vault.getAbstractFileByPath(output))throw new Error('Already exists: '+output+'; choose a new path.');
         }
-        const exported=await this.job.export({layers:this.layers.filter(row=>row.input.checked).map(row=>row.path),topLeft:this.topLeft.value,bottomRight:this.bottomRight.value,transparent:this.transparent.checked});
+        const crop={};
+        if(this.cropMode.value==='square'){
+          if(!this.topLeft.value.trim())throw new Error('Enter the first square for the crop.');
+          crop.topLeft=this.topLeft.value;crop.bottomRight=this.bottomRight.value;
+        }else if(this.cropMode.value==='rect'){
+          if(!this.rect.value.trim())throw new Error('Enter the crop’s x, y, width and height in native pixels.');
+          crop.rect=this.rect.value;
+        }
+        const exported=await this.job.export({layers:this.layers.filter(row=>row.input.checked).map(row=>row.path),...crop,transparent:this.transparent.checked});
         if(this.closed || !feature.active)return;
         this.status.textContent='Checking PNG and creating map files…';
         const result=await createMapFiles(this.app,{...exported,imagePath:this.image.value.trim(),manifestPath:this.manifest.value.trim(),notePath:this.note.value.trim()},

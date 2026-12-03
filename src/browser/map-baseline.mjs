@@ -1,4 +1,4 @@
-import {coreToLatLng,latLngToCore,inPixelCrop} from '../map-core.mjs';
+import {coreToLatLng,latLngToCore,inPixelCrop,mapSourceOffset,formatMapLatitude,latitudeLines} from '../map-core.mjs';
 import {SQUARE_GRID,pointToSquare,squareGridLines,snapMapPoint,formatMapPoint} from '../map-square-grid.mjs';
 
 export const SQUARE_DETAIL_MIN_PIXELS=18;
@@ -25,10 +25,11 @@ function cellOutline({x,y,width,height},crop){
   return lines;
 }
 
-export function addMapBaseline(L,map,canvas,figure,config){
+export function addMapBaseline(L,map,canvas,figure,config,{latitude=false}={}){
   const height=config.bounds[1][0],crop=config.crop,grid=config.grid??{},doc=canvas.ownerDocument;
-  // Older catalogue configs may only have the translated [0,0] legacy block origin.
-  const origin=grid.squareOrigin??config.sourceOffset?.map(value=>-value)??grid.blockOrigin??SQUARE_GRID.origin;
+  const nativeOrigin=SQUARE_GRID.origin;
+  const sourceOffset=mapSourceOffset(config);
+  const origin=nativeOrigin.map((value,index)=>value-sourceOffset[index]);
   const latLngs=lines=>lines.map(line=>line.map(point=>coreToLatLng(point,height)));
   const group=L.layerGroup().addTo(map);
   const gridPaneName='taelgar-grid-lines-'+nextGridPane++;
@@ -50,6 +51,21 @@ export function addMapBaseline(L,map,canvas,figure,config){
   layer.value=grid.visible?(grid.view==='atlas'?'atlas':'grid'):'off';
   label.append(doc.createTextNode('Coordinate grid'),layer);
   controls.append(label);
+  let latitudeLayer,majorLatitude,minorLatitude;
+  const sourceY=sourceOffset[1];
+  if(latitude){
+    const latitudeLabel=doc.createElement('label');
+    latitudeLayer=doc.createElement('select');
+    for(const [value,text] of [['off','Off'],['major','Major'],['all','Major + 5°']]){
+      const option=doc.createElement('option');option.value=value;option.textContent=text;latitudeLayer.append(option);
+    }
+    latitudeLayer.value='off';
+    latitudeLabel.append(doc.createTextNode('Latitude'),latitudeLayer);
+    controls.append(latitudeLabel);
+    minorLatitude=line({weight:1.35,color:'#96395b',opacity:0.80,dashArray:'5 5'});
+    majorLatitude=line({weight:2.1,color:'#96395b',opacity:0.92});
+    parentHighlight.bringToFront();selection.bringToFront();
+  }
   figure.querySelector('figcaption').append(controls);
 
   const readout=doc.createElement('div');readout.className='leaflet-control map-grid-readout';
@@ -57,13 +73,16 @@ export function addMapBaseline(L,map,canvas,figure,config){
   const state=doc.createElement('span');state.className='map-grid-state';state.textContent='Selected';
   const output=doc.createElement('span');output.className='map-grid-coordinate';
   const nativeOutput=doc.createElement('span');nativeOutput.className='map-grid-coordinate';
+  const latitudeOutput=latitude?doc.createElement('span'):null;
   const hint=doc.createElement('span');hint.className='map-grid-hint';
   const keyboardHint=doc.createElement('span');keyboardHint.className='map-grid-keyboard-hint';
   keyboardHint.textContent='Press Enter to select the center';
   const status=doc.createElement('span');status.className='map-grid-status';status.setAttribute('role','status');
   const button=text=>{const el=doc.createElement('button');el.type='button';el.textContent=text;return el;};
   const copy=button('Copy grid reference'),copyNative=button('Copy X,Y'),clear=button('Clear selection');
-  readout.append(state,output,nativeOutput,hint,keyboardHint,copy,copyNative,clear,status);
+  readout.append(state,output,nativeOutput);
+  if(latitudeOutput){latitudeOutput.className='map-grid-coordinate';readout.append(latitudeOutput);}
+  readout.append(hint,keyboardHint,copy,copyNative,clear,status);
   L.DomEvent.disableClickPropagation(readout);
   canvas.append(readout);
 
@@ -71,19 +90,23 @@ export function addMapBaseline(L,map,canvas,figure,config){
   let disposed=false,frame,lastLayer,pixelsReadable,moving=false;
   const busy=()=>canvas.classList.contains('map-measuring') || canvas.classList.contains('map-editing');
   const coordinatesVisible=()=>grid.showCoordinates!==false && Boolean(units[level]);
+  const latitudeOn=()=>latitude && latitudeLayer.value!=='off';
+  const latitudeReadable=()=>latitude && grid.showCoordinates!==false && (latitudeOn() || layer.value!=='off');
+  const canSelectPoint=()=>coordinatesVisible() || latitudeReadable();
   const pixelScale=()=>map.getZoomScale(map.getZoom(),0);
 
   function showSelection(cell=point && coordinatesVisible()?pointToSquare(origin,point,level):null){
     const canSelect=coordinatesVisible();
     const nextAddress=cell?(layer.value==='atlas'?cell.atlas:cell.global):'';
-    const pixel=cell && pixelsReadable && pointPrecise?snapMapPoint(point.map((value,index)=>value-origin[index])):null;
-    const nextNative=pixel && inPixelCrop(pixel.map((value,index)=>value+origin[index]),crop)?formatMapPoint(pixel):'';
+    const pixel=cell && pixelsReadable && pointPrecise?snapMapPoint(point.map((value,index)=>value+sourceOffset[index])):null;
+    const nextNative=pixel && inPixelCrop(pixel.map((value,index)=>value-sourceOffset[index]),crop)?formatMapPoint(pixel):'';
+    const nextLatitude=point && latitudeReadable()?formatMapLatitude(point[1]+sourceY):'';
 
-    readout.hidden=grid.showCoordinates===false || level==='off';
+    readout.hidden=grid.showCoordinates===false || (level==='off' && !latitudeReadable());
     state.hidden=clear.hidden=!selected;
     copy.hidden=!selected || !cell || level==='atlas';
     copyNative.hidden=!selected || !nextNative;
-    keyboardHint.hidden=!canSelect || selected;
+    keyboardHint.hidden=!canSelectPoint() || selected;
     output.hidden=!nextAddress;
     nativeOutput.hidden=!nextNative;
     if(nextAddress!==address){address=nextAddress;output.textContent=address?address+' · '+units[level]:'';}
@@ -91,11 +114,16 @@ export function addMapBaseline(L,map,canvas,figure,config){
       nativeAddress=nextNative;
       nativeOutput.textContent=nextNative?`X ${pixel[0]}, Y ${pixel[1]}`:'';
     }
+    if(latitudeOutput){
+      latitudeOutput.hidden=!nextLatitude;
+      if(latitudeOutput.textContent!==nextLatitude)latitudeOutput.textContent=nextLatitude;
+    }
     let prompt='';
     if(level==='hidden')prompt='Zoom in for 24-mile squares';
     else if(canSelect && !selected)prompt=level==='atlas'?'Click a box to select':'Click a square to select';
-    else if(selected && level!=='atlas' && !pixelsReadable)prompt='Zoom in for X/Y';
-    else if(selected && pixelsReadable && !pointPrecise)prompt='Click the map again for X/Y';
+    else if(latitudeReadable() && !selected)prompt='Click a point to select';
+    else if(canSelect && selected && level!=='atlas' && !pixelsReadable)prompt='Zoom in for X/Y';
+    else if(canSelect && selected && pixelsReadable && !pointPrecise)prompt='Click the map again for X/Y';
     if(hint.textContent!==prompt)hint.textContent=prompt;
     hint.hidden=!prompt;
 
@@ -142,10 +170,11 @@ export function addMapBaseline(L,map,canvas,figure,config){
   }
 
   function select(latlng,commit=false){
-    if(!coordinatesVisible() || busy() || moving || (selected && !commit))return;
+    if(!canSelectPoint() || busy() || moving || (selected && !commit))return;
     const position=latLngToCore([latlng.lat,latlng.lng],height);
-    const cell=inPixelCrop(position,crop)?pointToSquare(origin,position,level):null;
-    if(!cell){if(!selected)resetSelection();return;}
+    const inside=inPixelCrop(position,crop);
+    const cell=inside && coordinatesVisible()?pointToSquare(origin,position,level):null;
+    if(!inside || (!cell && !latitudeReadable())){if(!selected)resetSelection();return;}
     point=position;selected=commit;pointPrecise=pixelScale()>=1;
     if(commit)status.textContent='';
     showSelection(cell);
@@ -163,12 +192,17 @@ export function addMapBaseline(L,map,canvas,figure,config){
   };
   const keydown=event=>{
     if(event.target!==canvas || event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || busy())return;
-    if(event.key==='Enter' && coordinatesVisible()){event.preventDefault();select(map.getCenter(),true);}
+    if(event.key==='Enter' && canSelectPoint()){event.preventDefault();select(map.getCenter(),true);}
     else if(event.key==='Escape' && selected){event.preventDefault();resetSelection();}
   };
   const changed=()=>{
-    if(layer.value==='off'){point=null;selected=pointPrecise=false;}
+    if(layer.value==='off' && !latitudeOn()){point=null;selected=pointPrecise=false;}
     redraw();
+  };
+  const latitudeChanged=()=>{
+    majorLatitude.setLatLngs(latitudeOn()?latLngs(latitudeLines(crop,sourceY,'major')):[]);
+    minorLatitude.setLatLngs(latitudeLayer.value==='all'?latLngs(latitudeLines(crop,sourceY,'minor')):[]);
+    if(!canSelectPoint())resetSelection();else showSelection();
   };
   async function copyValue(value,readValue,label){
     if(!value || !selected || busy())return;
@@ -179,6 +213,7 @@ export function addMapBaseline(L,map,canvas,figure,config){
     if(!disposed && point===selectedPoint && value===readValue())status.textContent=message;
   }
   layer.addEventListener('change',changed);
+  latitudeLayer?.addEventListener('change',latitudeChanged);
   copy.addEventListener('click',()=>{if(!copy.hidden)return copyValue(address,()=>address,'Grid reference');});
   copyNative.addEventListener('click',()=>copyValue(nativeAddress,()=>nativeAddress,'X,Y'));
   clear.addEventListener('click',()=>{resetSelection();canvas.focus({preventScroll:true});});

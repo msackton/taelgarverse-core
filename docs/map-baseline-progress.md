@@ -51,9 +51,9 @@ still rejects unsupported masks, blending, effects and ancestor compositing;
 select a drawable leaf, not a group. `--include-layer` and `--exclude-layer`
 cannot be combined with `--only-layer`.
 
-With no crop endpoints, the PNG retains the entire Photoshop canvas, including
-transparent margins. Add the same `--top-left` and `--bottom-right` values used
-for a basemap to produce a tracing PNG with exactly the same extent. No trimming,
+With no crop options, the PNG retains the entire Photoshop canvas, including
+transparent margins. Use the same square endpoints or pixel rectangle as the
+basemap to produce a tracing PNG with exactly the same extent. No trimming,
 scaling or resampling occurs. A crop that misses the selected layer produces a
 fully transparent PNG of the requested size.
 
@@ -68,13 +68,13 @@ The Windows helper supports the same option:
 
 ```powershell
 .\scripts\test-map-export.ps1 -OnlyLayer '/points-of-interest/roads' -FullCanvas -Output .cache/map-baseline/roads-tracing
-.\scripts\test-map-export.ps1 -OnlyLayer '/points-of-interest/roads' -TopLeft 16.10 -BottomRight 17.12 -Plan
+.\scripts\test-map-export.ps1 -OnlyLayer '/points-of-interest/roads' -TopLeft 181.157 -BottomRight 191.167 -Plan
 ```
 
-`-FullCanvas` cannot be combined with explicit crop endpoints. Without it, the
-helper retains its existing default single-hex sample at `16.11`. `-Preview`
-works with either mode. `--plan` / `-Plan` prints the selected path, extent and
-transparent background without reading the source PSB or writing outputs.
+The helper defaults to square `181.157`. Use `-FullCanvas` for the whole source or
+provide square endpoints or `-Rect` for a specific extent. `-Preview` works with
+these options. `--plan` / `-Plan` prints the selected path, extent and transparent
+background without reading the source PSB or writing outputs.
 
 ## Manifest and note
 
@@ -116,7 +116,7 @@ Use Python 3.11 and the checked-in dependency versions:
 ```powershell
 py -3.11 -m venv .venv-map-lab
 .venv-map-lab/Scripts/python.exe -m pip install -r scripts/map-export/requirements.txt
-.venv-map-lab/Scripts/python.exe scripts/map-export/export_core.py --source experiments/map-lab/aveil/source/taelgar-basemap.psb --output .cache/map-baseline/my-export --top-left 16.10 --bottom-right 16.10.I.24
+.venv-map-lab/Scripts/python.exe scripts/map-export/export_core.py --source experiments/map-lab/aveil/source/taelgar-basemap.psb --output .cache/map-baseline/my-export --top-left 143.137 --bottom-right 15.14.49
 ```
 
 The source PSB is local and ignored by Git. `--recipe` defaults to the checked-in
@@ -124,17 +124,18 @@ recipe. `--output` is a file prefix: `.cache/map-baseline/my-export` creates
 `my-export.png` and `my-export.map.json` beside each other. Parent folders are
 created as needed. Existing output files are never overwritten; choose a new
 prefix if either file exists. The manifest references the chosen PNG filename.
-With no endpoints, the Python CLI exports the entire Photoshop canvas. With
-only `--top-left`, it exports that single hex. `--plan` prints layer choices and
-calculated bounds without opening the PSB; source inventory and canvas coverage
-are checked during the actual export.
+With no crop options, the Python CLI exports the entire Photoshop canvas. With
+only `--top-left`, it exports that square. Use `--rect '5000,7000,1200,900'` to
+give a native pixel rectangle in `x,y,width,height` order. `--plan` prints layer
+choices and calculated bounds without opening the PSB. Source inventory and
+canvas coverage are checked during the actual export.
 
 ## Quick option testing on Windows
 
 ```powershell
-.\scripts\test-map-export.ps1 -TopLeft 16.10 -BottomRight 16.10.I.24 -Preview
-.\scripts\test-map-export.ps1 -TopLeft 16.10 -BottomRight 17.12 -IncludeLayer /points-of-interest/locations,/points-of-interest/roads -ExcludeLayer /forest -Plan
-.\scripts\test-map-export.ps1 -TopLeft 16.10.C.07/12 -Preview
+.\scripts\test-map-export.ps1 -TopLeft 143.137 -BottomRight 15.14.49 -Preview
+.\scripts\test-map-export.ps1 -Rect '5000,7000,1200,900' -IncludeLayer /points-of-interest/locations,/points-of-interest/roads -ExcludeLayer /forest -Plan
+.\scripts\test-map-export.ps1 -TopLeft 15.14.26/13 -Preview
 ```
 
 The helper chooses a fresh `.cache/map-baseline/trial-*` file prefix and prints
@@ -151,27 +152,30 @@ former browser `--editor` harness is retired.
 
 ## Locator numbering and export bounds
 
-New maps use [square and atlas addresses](map-editor.md#map-addresses). For
-example, use `--top-left 143.137 --bottom-right 15.14.49` to define a square
-crop. The two endpoints may use either notation at the same resolution.
+Maps use [square and atlas addresses](map-editor.md#map-addresses). The two
+endpoints may use either notation at the same resolution. The crop includes both
+whole endpoint squares, and the bottom-right endpoint must be at or below and
+to the right of the top-left endpoint. To crop at 6-mile resolution, give both
+endpoints a two-digit `/rc` suffix (digits `0`–`3`).
 
-The rules below preserve resolution of old hex addresses. The geometry lives in `src/map-geometry.json`, shared by Python and JS:
-40 pixels across opposite hex edges represents 24 miles, or 0.6 miles/pixel.
-The grid anchor is `[16.5,20.5]`, axial origin `[0,0]`, block origin `[0,0]`.
+### Historical hex addressing
+
+The retired hex grid used 40 pixels across opposite edges for 24 miles.
+Its grid anchor was `[16.5,20.5]`, axial origin `[0,0]`, block origin `[0,0]`.
+The exporter and version 2 maps now require square endpoints or pixel rectangles.
 
 `16.11` means the 16th block from the top and 11th from the left. Each block
 has 18 columns and 12 rows of hexes. Sections are arranged `A D G / B E H / C F I`;
 each contains six columns of four hexes, numbered downward then rightward 01–24.
-`02.04`, `02.04.A`, and `02.04.A.01` name the same first hex. To include an entire
-block, use its first hex through `.I.24`. Both export endpoints are inclusive.
-The crop encloses the complete cells, rounds only its final edges outward to
-whole pixels, and rejects coverage outside the Photoshop canvas.
+`02.04`, `02.04.A`, and `02.04.A.01` named the same first hex. An entire block
+ran through `.I.24`. The exporter enclosed the endpoint cells and rounded its
+final edges outward to whole pixels.
 
 The former viewer's regular hex geometry has a slightly wider horizontal pitch
-than the Photoshop raster grid. Old Core hex addresses continue to use the
-former viewer's geometry.
+than the Photoshop raster grid. Old Core hex addresses used the former viewer's
+geometry.
 
-## Seven-child hex families
+#### Seven-child hex families
 
 Each 24-mile hex has seven children, and each child has seven more. A reference
 appends a slash and one digit per level: `16.10.C.07/3251`. Digit `0` is the
@@ -190,23 +194,16 @@ Sizes are `24 / sqrt(7)^depth`. Regular children can cross the outline of their
 logical parent, so a coarser lookup of the same point can have a different
 prefix near boundaries.
 
-`src/map-hex-hierarchy.mjs` fixes the flat hierarchy: odd depths rotate
+In the former flat hierarchy, odd depths rotated
 −19.10660535°, even depths return to the base orientation. Fine axial coordinates
 are `M × parent + offset`, with `M=[[2,-1],[1,3]]` at odd depths and
 `M=[[3,1],[-1,2]]` at even depths. Child offsets 0–6 are
 `[0,0], [0,-1], [1,-1], [1,0], [0,1], [-1,1], [-1,0]`.
 These are seven distinct residue classes, so every fine cell has one owner.
-Do not change these conventions: that would move existing references.
 
-The exporter accepts slash references at matching depths, including a single
-hex. It encloses the screen-aligned rectangle between endpoint centers plus the
-full cell envelope, rounding outward to source pixels. Endpoints must be ordered
-left/top to right/bottom in Photoshop space; slash digits are not row numbers.
-For example, add `--top-left 16.10.C.07/3 --bottom-right 16.10.C.07/3` to export
-that complete cell. Fine references can be smaller than a source pixel; export
-does not invent higher-resolution artwork. Old `.01`–`.16` 6-mile references
-remain accepted by the exporter for compatibility, but the viewer no longer
-displays or produces them. Existing pixel-based crops need no migration. Old mask fields are ignored.
+The former exporter also accepted slash references at matching depths and
+numbered `.01`–`.16` suffixes for an older 6-mile layout. Existing pixel-based
+crops still use the same canvas coordinates.
 
 ## Older drafts
 
@@ -256,7 +253,7 @@ hosts; see [region borders](map-editor.md#region-borders).
 
 Python tests cover layer selection, unknown-layer warnings, hidden source layers,
 unsupported composition, exact crop pixels, generic overrides and locator fixtures.
-JS tests cover town saves and pixel/hex crops, changing export coverage,
+JS tests cover town saves and pixel/square crops, changing export coverage,
 grid references, Node/Worker publication, and Obsidian loading. The local 636×501
 sample at `[5605,7180]` was pixel-identical to the same region of the prior export.
 
@@ -314,7 +311,7 @@ python scripts/map-export/export_core.py \
 
 This uses the existing core layer recipe. Add `--recipe my-layers.json`,
 `--only-layer /group/layer`, or `--transparent` for your desired selection and
-background. Existing `--top-left`, `--bottom-right`, and `--regional-template`
+background. The `--top-left`, `--bottom-right`, `--rect`, and `--regional-template`
 options work with shared links too. `--source`, `--dropbox-link`, and
 `--dropbox-link-env` are mutually exclusive. The latter reads `TAELGAR_DROPBOX_LINK`
 from the process environment; the plugin uses it to keep shared access keys out

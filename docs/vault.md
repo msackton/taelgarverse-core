@@ -1037,10 +1037,9 @@ fence label from `leaflet` to `taelgar-map`.
 Returning to the start or choosing **Close shape** closes an outline and shows
 its enclosed area in square miles alongside the distance. Separate outlines
 have separate readings; crossed outlines report that area is unavailable.
-The current Taelgar maps record their verified **24-mile hex** calibration inside
-each `taelgar-map` block: `calibration.hexMiles`, `hexPixels` in original image pixels,
-`imageSize: [width, height]`, and an optional `imageSha256` fingerprint. The vault
-owns this data; the website and Obsidian read the same fields. The fingerprint
+Standalone image maps record their scale in the map block. Set `calibration.milesPerPixel`
+and `imageSize: [width, height]` in original image pixels. An optional `imageSha256`
+identifies the calibrated image. Both website and Obsidian use these fields. The fingerprint
 disables measurement after an image changes until its calibration is rechecked.
 Zoom and the older display bounds do not affect calibrated distance. Blocks
 without calibration use authored `unit`/`scale`, or show map units if no unit is
@@ -1063,7 +1062,7 @@ its relative PNG together under a publishable assets folder. Both the website
 and development plugin use the shared fixed 0.6 miles/pixel scale and the
 note's optional `crop` and `grid` settings. Crops use original Photoshop pixels
 or inclusive `topLeft`/`bottomRight` cell addresses, independent of the export.
-Existing hex references remain readable. The manifest
+Use full square addresses for both endpoints. The manifest
 contains format version, relative PNG filename, `sourceOffset` and optional
 `layers` references to shared region files; PNG
 dimensions are decoded. Old draft `coordinateFrame` blocks require conversion

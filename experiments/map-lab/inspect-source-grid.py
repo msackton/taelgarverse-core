@@ -15,7 +15,10 @@ from psd_tools.api.pil_io import convert_pattern_to_pil
 from psd_tools.constants import Tag
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts/map-export"))
 from export_core import require, inventory
-from map_coordinates import GEOMETRY
+
+# Registration of the historical regular hex overlay used for this audit.
+REGULAR_ORIGIN = (16.5, 20.5)
+REGULAR_AXIAL_ORIGIN = (0, 0)
 
 def stable_json(value):
     return json.dumps(value, indent=2)+"\n"
@@ -42,8 +45,8 @@ def inspect(source, output):
         white.alpha_composite(sample)
         # Diagnostic red regular hexes in the source frame (translation only).
         draw = ImageDraw.Draw(white)
-        ox, oy = GEOMETRY["origin"]
-        aq, ar = GEOMETRY["axialOrigin"]
+        ox, oy = REGULAR_ORIGIN
+        aq, ar = REGULAR_AXIAL_ORIGIN
         step, radius = 20*math.sqrt(3), 40/math.sqrt(3)
         for q in range(math.floor((x-ox)/step)+aq-2, math.ceil((x+560-ox)/step)+aq+2):
             for r in range(math.floor((y-oy)/40-(q-aq)/2)+ar-2, math.ceil((y+484-oy)/40-(q-aq)/2)+ar+2):
