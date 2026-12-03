@@ -34,11 +34,6 @@ next publication. Publication runs these stages:
    Prune excluded folders before creating their destination or visiting children.
    A marker at the vault root produces an empty working copy. Explicit homepage,
    menu and session inputs still come from the original vault.
-   Explicit `mapPath.source` references additionally copy their `.map-path.json`
-   geometry inputs, including from underscore folders. No unrelated files from
-   those folders are copied. References cannot bypass `.nopublish` or symlinks.
-   Geometry is validated and compiled into note data, not exposed as an asset;
-   content hashes participate in the publication fingerprint.
 2. **Dataview.** Use the article store's file list for link resolution and its
    Markdown pages for query input. Evaluate plain DQL against those pages.
    The retired `excludePublish` field has no effect. Do not execute DataviewJS. Strict

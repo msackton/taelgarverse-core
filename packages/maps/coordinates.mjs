@@ -3,4 +3,4 @@ export {MAP_SCALE,coreToLatLng,latLngToCore,cropBounds,fullCrop,sourceExtent,inC
   latitudeAtY,yAtLatitude,formatMapLatitude} from '../../src/map-core.mjs';
 export {SQUARE_GRID,pointToSquare,squareCenter,squareGridLines,parseSquareLocator,squareRangeBounds,
   parseMapPoint,normalizeMapPoint,formatMapPoint,snapMapPoint} from '../../src/map-square-grid.mjs';
-export {measurementOptions,routeDistance,routeArea,isClosedRoute,formatDistance,formatArea} from '../../src/map-distance.mjs';
+export {routeDistance,routeArea,isClosedRoute,formatDistance,formatArea} from '../../src/map-distance.mjs';

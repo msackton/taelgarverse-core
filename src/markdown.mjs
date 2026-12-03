@@ -11,6 +11,7 @@ import {escapeHtml, pageUrl, titleCase, contextQuery} from './common.mjs';
 import {IMAGE_TYPES, AUDIO_TYPES, availableInContext} from './content-store.mjs';
 import {decorateDMNotes} from './dm.mjs';
 import {renderMap} from './maps.mjs';
+import {trackFenceBoundaries} from './markdown-fences.mjs';
 import {renderIndexBlock} from './website-indexes.mjs';
 import {renderEventBlock} from './website-events.mjs';
 import {isWebsiteFence} from './website-fences.mjs';
@@ -208,7 +209,7 @@ function inlineExtensions(md) {
 
 export function createMarkdown(options = {}) {
   const md = new MarkdownIt({html: true, breaks: true, typographer: true, ...options})
-    .use(footnote).use(deflist).use(emoji);
+    .use(trackFenceBoundaries).use(footnote).use(deflist).use(emoji);
   if (md.options.html) md.use(attrs);
   blockExtensions(md);
   inlineExtensions(md);
@@ -229,7 +230,7 @@ export function createMarkdown(options = {}) {
         '<details class="mermaid-source" open><summary>Diagram source</summary><pre><code class="language-mermaid">' +
         escapeHtml(tokens[index].content) + '</code></pre></details></figure>\n';
     }
-    if (/^taelgar-map(?:\s|$)/i.test(type)) return renderMap(tokens[index].content,env);
+    if (/^taelgar-map(?:\s|$)/i.test(type)) return renderMap(tokens[index].content,env,{closed:tokens[index].meta.closed});
     if (!isWebsiteFence(type.split(/\s+/,1)[0].toLowerCase())) return '';
     return originalFence(tokens,index,options,env,renderer);
   };

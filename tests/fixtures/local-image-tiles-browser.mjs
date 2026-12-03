@@ -12,7 +12,7 @@ export async function checkLocalImageTiles(){
   const url=URL.createObjectURL(await new Promise(resolve=>png.toBlob(resolve)));
   png.width=png.height=0;
   const crop={x:64,y:3,width:width-64,height:height-3};
-  const config={version:2,image:url,crop,sourceOffset:[0,0],bounds:[[0,0],[height,width]],maxZoom:2.75,minZoom:-6,fitBounds:true};
+  const config={version:2,image:url,crop,sourceOffset:[0,0],bounds:[[0,0],[height,width]],maxZoom:2.75,minZoom:-6,defaultZoom:-6,fitBounds:true};
   const canvas=document.createElement('div');
   const options={L,canvas,config,bounds:L.latLngBounds(config.bounds),getCrop:()=>crop};
   const original=window.createImageBitmap,decoded=[];

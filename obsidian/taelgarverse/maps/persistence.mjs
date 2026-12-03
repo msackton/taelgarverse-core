@@ -1,5 +1,3 @@
-import {captureMapBlock,patchMapBlock} from '../../../src/map-block.mjs';
-
 export function mapEditors(app,path){
   const editors=new Set();
   for(const leaf of app.workspace.getLeavesOfType?.('markdown')??[]){
@@ -18,15 +16,7 @@ export async function readMapNote(app,path){
   const file=app.vault.getAbstractFileByPath(path);if(!file)throw new Error('The originating note was moved or deleted.');
   return app.vault.read(file);
 }
-export async function openMapSession(app,path,selection){
-  return {path,guard:captureMapBlock(await readMapNote(app,path),selection)};
-}
-export async function saveMapSession(app,session,draft,manifest){
-  const result=await writeMapNote(app,session.path,text=>patchMapBlock(text,session.guard,draft,manifest));
-  return {session:{path:session.path,guard:result.guard},block:result.block,source:result.guard.body};
-}
-
-// Map drawing and place placement preserve live editor buffers and use
+// Map presentation and place placement preserve live editor buffers and use
 // atomic vault updates for closed notes. The patcher owns its conflict guard.
 export async function writeMapNote(app,path,patcher){
   const editors=mapEditors(app,path);let result;

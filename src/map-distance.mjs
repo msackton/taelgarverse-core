@@ -1,26 +1,4 @@
-// Convert each display-coordinate axis back to original image pixels, then
-// apply the calibration authored in the map block. Zoom and tile sizes
-// never change the resulting distance. These are flat image distances.
-export function measurementOptions(data,entry={},bounds=data.bounds) {
-  if(data.calibration!==undefined){
-    const calibration=data.calibration;
-    if(!calibration || typeof calibration!=='object' || Array.isArray(calibration))return null;
-    const {milesPerPixel,imageSize,imageSha256}=calibration;
-    if(!Number.isFinite(milesPerPixel) || milesPerPixel<=0 ||
-      !Array.isArray(imageSize) || imageSize.length!==2 ||
-      !imageSize.every(value=>Number.isInteger(value) && value>0 && value<=10_000_000))return null;
-    if(imageSha256!==undefined && (typeof imageSha256!=='string' || !/^[a-f0-9]{64}$/.test(imageSha256) || imageSha256!==entry.sha256))return null;
-    const xScale=imageSize[0]*milesPerPixel/(bounds[1][1]-bounds[0][1]);
-    const yScale=imageSize[1]*milesPerPixel/(bounds[1][0]-bounds[0][0]);
-    if(![xScale,yScale].every(value=>Number.isFinite(value) && value>0))return null;
-    return {unit:'miles',xScale,yScale};
-  }
-  const scale=data.scale ?? 1,unit=data.unit === undefined ? 'map units' : data.unit;
-  if(typeof scale!=='number' || !Number.isFinite(scale) || scale<=0 ||
-    typeof unit!=='string' || !unit.trim() || unit.trim().length>40 || /[\x00-\x1f\x7f]/.test(unit))return null;
-  return {xScale:scale,yScale:scale,unit:unit.trim()};
-}
-
+// Measurements are flat image distances. Zoom and tile sizes do not change them.
 export function routeDistance(points,{xScale=1,yScale=1}={}) {
   let total=0;
   for(let i=1;i<points.length;i++)total+=Math.hypot((points[i].lat-points[i-1].lat)*yScale,(points[i].lng-points[i-1].lng)*xScale);

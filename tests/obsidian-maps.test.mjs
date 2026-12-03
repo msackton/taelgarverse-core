@@ -4,7 +4,6 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
 import {createRequire} from 'node:module';
-import {createHash} from 'node:crypto';
 import {build} from 'esbuild';
 import {buildObsidian} from '../scripts/build-obsidian.mjs';
 import {installObsidian} from '../scripts/install-obsidian.mjs';
@@ -13,7 +12,7 @@ import {codeMirrorHost} from './helpers/codemirror-host.mjs';
 
 const require=createRequire(import.meta.url);
 await fs.mkdir(path.join(ROOT,'.cache'),{recursive:true});
-const compiled=await build({absWorkingDir:ROOT,stdin:{contents:"export {default} from './obsidian/taelgarverse/main.mjs'; export {obsidianMapConfig} from './obsidian/taelgarverse/features/maps.mjs';",resolveDir:ROOT},write:false,bundle:true,
+const compiled=await build({absWorkingDir:ROOT,stdin:{contents:"export {default} from './obsidian/taelgarverse/main.mjs'; export {loadObsidianBaseline} from './obsidian/taelgarverse/maps/manifest.mjs';",resolveDir:ROOT},write:false,bundle:true,
   plugins:[{name:'shared-tools-host',setup(builder){builder.onLoad({filter:/[\\/]browser[\\/]map-tools\.mjs$/},()=>({contents:`export function addMapTools(L,map,canvas,figure,config,bounds,options){globalThis.__mapTools.push(options);return ()=>{globalThis.__mapToolsDisposed++;};}`,loader:'js'}));}}],
   platform:'node',format:'cjs',external:['obsidian','leaflet','@codemirror/view','@codemirror/state','@codemirror/language'],logLevel:'silent'});
 
@@ -25,7 +24,7 @@ function host(){
     hide(){persistentNotices.delete(this);}
   }
   class Element {
-    constructor(doc){this.ownerDocument=doc;this.children=[];this.dataset={};this.style={setProperty(){}};this.classList={add(){},toggle(){}};this.listeners={};this.clientWidth=400;this.clientHeight=300;}
+    constructor(doc){this.ownerDocument=doc;this.children=[];this.dataset={};this.style={setProperty(){}};this.classList={add(){},toggle(){},contains(){return false;}};this.listeners={};this.clientWidth=400;this.clientHeight=300;}
     append(...items){this.children.push(...items);}
     prepend(...items){this.children.unshift(...items);}
     replaceChildren(...items){this.children=items;}
@@ -37,7 +36,7 @@ function host(){
     querySelector(selector){return this.children.flatMap(item=>[item,...(item.children || [])]).find(item=>
       selector==='figcaption'?item.tag==='figcaption':selector==='.map-canvas'?item.className==='map-canvas':item.className==='map-status');}
   }
-  const doc={createElement(tag){const element=new Element(doc);element.tag=tag;return element;}};
+  const doc={createTextNode(text){return {textContent:text};},createElement(tag){const element=new Element(doc);element.tag=tag;return element;}};
   class TFile {constructor(filePath){this.path=filePath;this.extension=filePath.split('.').at(-1);this.stat={mtime:1,size:4};}}
   class Component {
     constructor(){this.children=[];this.cleanups=[];}
@@ -50,7 +49,7 @@ function host(){
     async loadData(){return this.savedData || {};}
     async saveData(data){this.savedData=data;}
     addSettingTab(){}
-    registerView(){}
+    registerView(type){(this.viewTypes??=[]).push(type);}
     addRibbonIcon(){}
     addCommand(command){(this.commands??=[]).push(command);}
     registerEditorExtension(){}
@@ -59,68 +58,69 @@ function host(){
   }
   class MarkdownRenderChild {constructor(container){this.containerEl=container;}unload(){this.onunload();}}
   const handler=()=>({enabled:()=>true,disable(){},enable(){}});
+  const layer=()=>({addTo(){return this;},remove(){}});
   const L={CRS:{Simple:{}},latLngBounds(points){return {pad(){return this;},getEast:()=>points[1][1],getWest:()=>points[0][1],getNorth:()=>points[1][0],getSouth:()=>points[0][0],getCenter:()=>({lat:50,lng:50})};},
-    map(){maps++;return {invalidateSize(){},setMinZoom(){},setView(){},fitBounds(){},on(){},off(){},remove(){removed++;},doubleClickZoom:handler(),dragging:handler(),touchZoom:handler(),boxZoom:handler()};},
-    imageOverlay(){return {on(){return this;},addTo(){return this;}};},layerGroup(){return {addTo(){return this;},clearLayers(){},remove(){this.clearLayers();}};}};
+    map(){maps++;return {invalidateSize(){},setMinZoom(){},setZoom(){},setView(){},fitBounds(){},on(){},off(){},remove(){removed++;},
+      getPane(){},createPane:()=>doc.createElement('div'),getZoom:()=>0,getZoomScale:()=>1,
+      doubleClickZoom:handler(),dragging:handler(),touchZoom:handler(),boxZoom:handler()};},
+    imageOverlay(){return {...layer(),on(){return this;},getElement:()=>doc.createElement('img')};},
+    layerGroup:layer,canvas:layer,polyline:()=>({...layer(),setLatLngs(){},bringToFront(){}}),
+    DomEvent:{disableClickPropagation(){}}};
   const cm=codeMirrorHost();
   const module={exports:{}},context={__mapTools:[],__mapToolsDisposed:0,module,exports:module.exports,activeDocument:doc,Buffer,TextDecoder,TextEncoder,structuredClone,crypto:globalThis.crypto,console,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},
     ResizeObserver:class{observe(){}disconnect(){disconnected++;}},
     require:name=>name==='obsidian'?{Plugin,Component,ItemView:class{},PluginSettingTab:class{},Setting:class{},Notice,MarkdownRenderChild,TFile}:name==='leaflet'?L:
       name==='@codemirror/view'?cm.view:name==='@codemirror/state'?cm.state:name==='@codemirror/language'?{}:require(name)};
   vm.runInNewContext(compiled.outputFiles[0].text,context);
-  const file=new TFile('assets/local map.png');let reads=0,fail=false,resolve;
+  const manifest=new TFile('assets/maps/core.map.json'),image=new TFile('assets/maps/core.png');
+  const png=Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,200,0,0,0,100,8,2,0,0,0,0,0,0,0]);
+  let beginRead,completeRead;
   const app={workspace:{on(){return {};},onLayoutReady(fn){fn();},iterateAllLeaves(){}},
-    metadataCache:{getFirstLinkpathDest:(image,source)=>{assert.equal(image,'local map.png');assert.equal(source,'Places/Map.md');return file;}},
-    vault:{readBinary:async()=>{reads++;if(fail)throw new Error('read failed');if(resolve)return await new Promise(r=>{resolve=r;});return Uint8Array.from([1,2,3,4]).buffer;},getResourcePath:()=> 'app://local/assets/local%20map.png'}};
-  return {...module.exports,TFile,doc,app,file,notices,persistentNotices,get toolMounts(){return context.__mapTools;},get toolsDisposed(){return context.__mapToolsDisposed;},get reads(){return reads;},set fail(value){fail=value;},
-    defer(){resolve=true;},release(){resolve(Uint8Array.from([1,2,3,4]).buffer);},get counts(){return {maps,removed,disconnected};}};
+    metadataCache:{getFirstLinkpathDest:(target,source)=>{
+      assert.equal(target,manifest.path);assert.equal(source,'Places/Map.md');return manifest;
+    }},
+    vault:{
+      getAbstractFileByPath:target=>target===image.path?image:target===manifest.path?manifest:null,
+      read:async()=>JSON.stringify({version:2,image:'core.png',sourceOffset:[0,0]}),
+      readBinary:async()=>{
+        if(!beginRead)return png.buffer;
+        return new Promise(resolve=>{completeRead=resolve;beginRead();});
+      },
+      getResourcePath:()=> 'app://local/assets/maps/core.png',
+    }};
+  return {...module.exports,TFile,doc,app,notices,persistentNotices,get toolMounts(){return context.__mapTools;},get toolsDisposed(){return context.__mapToolsDisposed;},
+    defer(){return new Promise(resolve=>{beginRead=resolve;});},release(){completeRead(png.buffer);},get counts(){return {maps,removed,disconnected};}};
 }
-const source='image: [[local map.png]]\nbounds: [[0,0],[100,200]]\nunit: miles\nscale: 0.5\n';
+const source='version: 2\nsource: assets/maps/core.map.json\n';
 
 test('Obsidian v2 loader resolves the manifest image exactly and decodes PNG dimensions and translates Photoshop coordinates',async t=>{
   const h=host(),sharp=(await import('sharp')).default,bytes=await sharp({create:{width:600,height:400,channels:3,background:'white'}}).png().toBuffer();
   const manifest={version:2,image:'core.png',sourceOffset:[1000,2000]};
   const manifestFile=new h.TFile('assets/maps/core.map.json'),image=new h.TFile('assets/maps/core.png');
-  h.app.metadataCache.getFirstLinkpathDest=(target,sourcePath)=>{assert.equal(target,'assets/maps/core.map.json');assert.equal(sourcePath,'Places/Map.md');return manifestFile;};
-  h.app.vault.getAbstractFileByPath=target=>{assert.equal(target,'assets/maps/core.png');return image;};
+  h.app.metadataCache.getFirstLinkpathDest=()=>assert.fail('A qualified manifest must use its exact path');
+  h.app.vault.getAbstractFileByPath=id=>id===image.path?image:id===manifestFile.path?manifestFile:null;
   h.app.vault.read=async()=>JSON.stringify(manifest);h.app.vault.readBinary=async()=>bytes;
   const block='version: 2\nsource: "[[assets/maps/core.map.json]]"\ncrop: {x: 1100, y: 2100, width: 200, height: 200}\n';
-  const config=await h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map());assert.equal(config.version,2);assert.equal(config.crop.x,100);assert.equal(config.measurement.xScale,.6);
+  const {config}=await h.loadObsidianBaseline(h.app,block,'Places/Map.md');assert.equal(config.version,2);assert.equal(config.crop.x,100);assert.equal(config.measurement.xScale,.6);
+  const relativeBlock=block.replace('[[assets/maps/core.map.json]]','[[../assets/maps/core.map.json|World]]');
+  assert.equal((await h.loadObsidianBaseline(h.app,relativeBlock,'Places/Map.md')).manifestPath,manifestFile.path);
+  for(const bad of ['[[assets/maps/core.map.json','assets/maps/core.map.json|wrong','[[assets/maps/core.map.json]]extra'])
+    await assert.rejects(h.loadObsidianBaseline(h.app,block.replace('[[assets/maps/core.map.json]]',bad),'Places/Map.md'),/local vault path/);
+  await assert.rejects(h.loadObsidianBaseline(h.app,block.replace('assets/maps','wrong/folder'),'Places/Map.md'),/Map manifest is missing/);
   assert.deepEqual(JSON.parse(JSON.stringify(config.sourceOffset)),[1000,2000]);
-  await assert.rejects(h.obsidianMapConfig(h.app,block+'coordinateFrame: old-frame\n','Places/Map.md',new Map()),/Old coordinateFrame/);
-  manifest.sourceOffset=[-1,0];await assert.rejects(h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map()),/sourceOffset/);manifest.sourceOffset=[1000,2000];
-  manifest.layers=['borders.map-layers.json'];
-  const layerFile=new h.TFile('assets/maps/borders.map-layers.json');
-  const layerData={version:1,layers:[{id:'realms',name:'Realms',regions:[{id:'one',name:'One',points:[[1000,2000],[1500,2000],[1200,2300]]}]}]};
-  h.app.vault.getAbstractFileByPath=target=>target===image.path?image:target===layerFile.path?layerFile:null;
-  h.app.vault.read=async file=>JSON.stringify(file===layerFile?layerData:manifest);
-  const withLayers=await h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map());
-  assert.deepEqual(JSON.parse(JSON.stringify(withLayers.regionLayers[0].regions)),layerData.layers[0].regions);
-  assert.deepEqual(JSON.parse(JSON.stringify(withLayers.sourceOffset)),[1000,2000]);
-  manifest.layers=['missing.map-layers.json'];await assert.rejects(h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map()),/layer file is missing/);delete manifest.layers;
-  h.app.vault.readBinary=async()=>Buffer.from('changed');await assert.rejects(h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map()),/PNG/);
+  await assert.rejects(h.loadObsidianBaseline(h.app,block+'coordinateFrame: old-frame\n','Places/Map.md'),/Old coordinateFrame/);
+  manifest.sourceOffset=[-1,0];await assert.rejects(h.loadObsidianBaseline(h.app,block,'Places/Map.md'),/sourceOffset/);manifest.sourceOffset=[1000,2000];
+  h.app.vault.readBinary=async()=>Buffer.from('changed');await assert.rejects(h.loadObsidianBaseline(h.app,block,'Places/Map.md'),/PNG/);
   const directory=await fs.mkdtemp(path.join(ROOT,'.cache','map-header-'));
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   const pngPath=path.join(directory,'core.png');
   h.app.vault.adapter={getFullPath:file=>{assert.equal(file,image.path);return pngPath;}};
   h.app.vault.readBinary=()=>assert.fail('The desktop PNG header path must not allocate the entire basemap');
   await fs.writeFile(pngPath,bytes);
-  const desktop=await h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map());
+  const {config:desktop}=await h.loadObsidianBaseline(h.app,block,'Places/Map.md');
   assert.deepEqual(JSON.parse(JSON.stringify(desktop.bounds)),[[0,0],[400,600]]);
   await fs.writeFile(pngPath,bytes.subarray(0,23));
-  await assert.rejects(h.obsidianMapConfig(h.app,block,'Places/Map.md',new Map()),/PNG/);
-});
-
-test('Obsidian adapter resolves authored image links, hashes original bytes, caches per revision, and uses local resource URLs',async()=>{
-  const h=host(),cache=new Map();
-  const result=await h.obsidianMapConfig(h.app,source,'Places/Map.md',cache);
-  assert.equal(result.image,'app://local/assets/local%20map.png');assert.equal(result.measurement.xScale,0.5);
-  assert.equal(result.measurement.unit,'miles');
-  assert.equal(await [...cache.values()][0],createHash('sha256').update(Buffer.from([1,2,3,4])).digest('hex'));
-  await h.obsidianMapConfig(h.app,source,'Places/Map.md',cache);assert.equal(h.reads,1);
-  h.file.stat.mtime++;await h.obsidianMapConfig(h.app,source,'Places/Map.md',cache);assert.equal(h.reads,2);
-  h.file.stat.mtime++;h.fail=true;await assert.rejects(h.obsidianMapConfig(h.app,source,'Places/Map.md',cache),/read failed/);
-  h.fail=false;await h.obsidianMapConfig(h.app,source,'Places/Map.md',cache);assert.equal(h.reads,4);
+  await assert.rejects(h.loadObsidianBaseline(h.app,block,'Places/Map.md'),/PNG/);
 });
 
 test('Taelgarverse keeps Images opt-in within the existing plugin and preserves existing settings',async()=>{
@@ -131,6 +131,9 @@ test('Taelgarverse keeps Images opt-in within the existing plugin and preserves 
     assert.ok(plugin.commands.some(c=>c.id==='create-map-from-image' && typeof c.callback==='function'));
     assert.ok(plugin.commands.some(c=>c.id==='create-map-from-photoshop' && typeof c.callback==='function'));
     assert.ok(plugin.commands.some(c=>c.id==='place-poi-or-label' && c.name==='Place POI or label' && typeof c.callback==='function'));
+    assert.ok(!plugin.commands.some(c=>c.id==='edit-current-map'));
+    assert.ok(plugin.viewTypes.includes('taelgar-map-block-editor'));
+    assert.ok(!plugin.viewTypes.includes('taelgar-map-editor'));
     assert.equal(plugin.images.enabled,enabled===true);assert.equal(Object.hasOwn(plugin.settings,'legacyLeafletBlocks'),false);
     assert.equal(plugin.settings.calendarEnabled,false);assert.equal(plugin.calendar.enabled,false);
     assert.equal(plugin.settings.sessionReviewEnabled,true);assert.equal(Object.hasOwn(plugin.settings,'photoshopExporter'),false);
@@ -269,31 +272,38 @@ ${fields.map(field=>'    '+field).join('\n')}
   assert.deepEqual((await runExport()).pins,[],'an empty snapshot clears prior marks');
 });
 
-test('Obsidian reads calibration from the note block, applies edits without rebuilding, and checks the image fingerprint',async()=>{
-  const h=host(),cache=new Map();
-  const fingerprint=createHash('sha256').update(Buffer.from([1,2,3,4])).digest('hex');
-  const block=source+'calibration:\n  milesPerPixel: 0.6\n  imageSize: [400, 100]\n  imageSha256: '+fingerprint+'\n';
-  const initial=await h.obsidianMapConfig(h.app,block,'Places/Map.md',cache);
-  assert.equal(initial.measurement.xScale,1.2);assert.equal(initial.measurement.yScale,0.6);
-  const edited=await h.obsidianMapConfig(h.app,block.replace('milesPerPixel: 0.6','milesPerPixel: 0.3'),'Places/Map.md',cache);
-  assert.equal(edited.measurement.xScale,0.6);assert.equal(edited.measurement.yScale,0.3);assert.equal(h.reads,1);
-  const changed=await h.obsidianMapConfig(h.app,block.replace(fingerprint,'a'.repeat(64)),'Places/Map.md',cache);
-  assert.equal(changed.measurement,null);
-});
-
-test('Obsidian map components mount the shared controller and dispose observers and Leaflet state when notes unload',async()=>{
+test('Obsidian renders version 2 maps and offers editing only for blocks with IDs',async()=>{
   const h=host(),plugin=new h.default();plugin.app=h.app;await plugin.onload();assert.equal(plugin.language,'taelgar-map');
-  let child;
-  plugin.processor(source,h.doc.createElement('div'),{sourcePath:'Places/Map.md',addChild(value){child=value;}});
-  await child.onload();assert.equal(h.counts.maps,1);assert.equal(h.toolMounts.length,1);assert.equal(h.toolMounts[0].scope,undefined,'notes use private temporary tools');
-  const maps=plugin.children.find(child=>child.hashes);
-  plugin.unload();assert.equal(h.toolsDisposed,1);assert.deepEqual(h.counts,{maps:1,removed:1,disconnected:1});assert.equal(maps.hashes.size,0);assert.equal(maps.maps.size,0);
+  async function render(body){
+    let child;
+    const element=h.doc.createElement('div');
+    plugin.processor(body,element,{sourcePath:'Places/Map.md',addChild(value){child=value;}});
+    await child.onload();
+    return element;
+  }
+  const identified=await render(source+'id: existing-map\n');
+  const anonymous=await render(source);
+  const legacy=await render('image: "[[local map.png]]"\nbounds: [[0,0],[100,200]]\n');
+  assert.match(legacy.children[0].textContent,/Map unavailable: Expected a version 2 map block/);
+  assert.equal(h.counts.maps,2);
+  assert.equal(h.toolMounts.length,2);
+  assert.equal(h.toolMounts[0].scope,undefined,'notes use private temporary tools');
+  const captionButtons=element=>element.children[0].children[1].children.filter(item=>item.tag==='button');
+  assert.deepEqual(captionButtons(identified).map(button=>button.textContent),['Edit this map','Place POI or label']);
+  assert.deepEqual(captionButtons(anonymous).map(button=>button.textContent),['Place POI or label']);
+  const maps=plugin.children.find(child=>child.maps);
+  plugin.unload();assert.equal(h.toolsDisposed,2);
+  assert.deepEqual(h.counts,{maps:2,removed:2,disconnected:2});
+  assert.equal(maps.maps.size,0);
 });
 
-test('an Obsidian note closed during image hashing never mounts a stale map',async()=>{
-  const h=host(),plugin=new h.default();plugin.app=h.app;await plugin.onload();h.defer();
+test('an Obsidian note closed while its image loads never mounts a stale map',async()=>{
+  const h=host(),plugin=new h.default();plugin.app=h.app;await plugin.onload();
+  const reading=h.defer();
   let child;plugin.processor(source,h.doc.createElement('div'),{sourcePath:'Places/Map.md',addChild(value){child=value;}});
-  const pending=child.onload();child.onunload();h.release();await pending;assert.equal(h.counts.maps,0);
+  const pending=child.onload();
+  await reading;
+  child.onunload();h.release();await pending;assert.equal(h.counts.maps,0);
 });
 
 test('Obsidian release bundle is self-contained except for the host API and has inline Leaflet icons',async()=>{

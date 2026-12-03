@@ -1,4 +1,6 @@
 {
-  "Maps.md": "# Maps\n\n```taelgar-map \nimage: [[tiny.png]]\nbounds: [[0,0],[100,200]]\nlat: 50\nlong: 100\nminZoom: -2\nmaxZoom: 2\ndefaultZoom: 0\n```\n\n%%^Campaign:dufr%%\n```taelgar-map\nimage: [[tiny.png]]\nbounds: [[0,0],[100,200]]\n```\n%%^End%%\n\n%%^Campaign:none%%\n```taelgar-map\nimage: [[tiny.png]]\nbounds: [[0,0],[100,200]]\n```\n%%^End%%\n",
-  "Embedded Maps.md": "# Embedded maps\n\n![[Maps]]\n\n![[Maps]]\n"
+  "Maps.md": "# Maps\n\n```taelgar-map\nversion: 2\nid: overview\nsource: world.map.json\n```\n\n%%^Campaign:dufr%%\n```taelgar-map\nversion: 2\nid: dunmar\nsource: world.map.json\n```\n%%^End%%\n\n%%^Campaign:none%%\n```taelgar-map\nversion: 2\nid: dm\nsource: world.map.json\n```\n%%^End%%\n",
+  "Embedded Maps.md": "# Embedded maps\n\n![[Maps]]\n\n![[Maps]]\n",
+  "Tiled Map.md": "```taelgar-map\nversion: 2\nid: world\nsource: world.map.json\n```\n",
+  "world.map.json": "{\"version\": 2, \"image\": \"world.png\", \"sourceOffset\": [0, 0]}"
 }

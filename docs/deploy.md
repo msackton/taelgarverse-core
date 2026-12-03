@@ -99,13 +99,6 @@ Preparation uses copies of the original files and can run while Obsidian is clos
 metadata and session inputs. See [publishing pipelines](publishing-pipelines.md).
 The copy prunes excluded paths before reading their contents. Dataview indexes
 the pages accepted by the article store.
-Explicit river/road `mapPath.source` geometry is the exception for underscore
-folders: only referenced `.map-path.json` inputs are copied, including files in
-`_maps/paths`. `.nopublish` and symlink exclusions still apply. The publisher
-validates these files, embeds geometry with the owning note, and checks for
-changes before packaging. Their content hashes invalidate the publication
-checkpoint even if the files are Git-ignored. They are not public asset downloads.
-
 Both previews compile [campaign interactions](campaign-interactions.md) from
 validated entity/interaction maps in the original vault's `_sessions` directory,
 with recap Cast `met` membership and explicit session-note links retained for
@@ -739,19 +732,11 @@ changes to rebuild the local store/index. See [search](search.md#app-search).
 
 ## Local transparent map-layer exports
 
-For tracing an existing Photoshop layer in the Obsidian map editor, use
+To export a single Photoshop layer on transparency, use
 `--only-layer /group/layer` with `scripts/map-export/export_core.py`, or
 `-OnlyLayer /group/layer -FullCanvas` with `scripts/test-map-export.ps1`.
 These commands write a local transparent PNG and its offset manifest; they do
 not publish content or deploy code. See [export instructions and prerequisites](map-baseline-progress.md#export-one-layer-on-transparency).
-
-
-Regional map artwork (`details` / `.map-detail.json`) requires supporting website
-code first, followed by a separate content publication for the new PNGs, manifests,
-and map blocks. Existing content without details needs no migration. Plugin
-installation/release remains separate. The local Photoshop exporter accepts
-`--regional-template` to retain an editor-generated world footprint; see
-[regional artwork export](map-editor.md#export-regional-artwork-from-a-saved-photoshop-file).
 
 
 The desktop **Create map from Photoshop file** command runs the exporter bundled

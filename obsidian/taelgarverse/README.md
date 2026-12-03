@@ -269,10 +269,7 @@ Install BRAT 1.1.0 or newer from Community plugins, then add
 guide. BRAT follows latest or a pinned version per installation; keep its
 preferences and installed plugin files outside vault Git tracking.
 
-The website and plugin render `taelgar-map` fences. To use the Taelgarverse viewer
-for an existing image map, change its opening fence label from `leaflet` to
-`taelgar-map` and keep the definition. The separate Obsidian Leaflet plugin can
-still handle `leaflet` fences in Obsidian.
+The website and plugin render version 2 `taelgar-map` fences with a source manifest. Obsidian Leaflet handles its own `leaflet` fences.
 
 ## Develop locally
 
@@ -299,13 +296,7 @@ removes the old `taelgar-map-tools` ID from the enabled list and adds
 ## Source ownership
 
 `main.mjs` owns plugin settings and feature registration. `features/maps.mjs`
-owns map-component state, image hashing, and cleanup through Obsidian's Component
-lifecycle. It uses core's `src/maps.mjs`, `src/browser/map-view.mjs`, and shared
-measurement and common tool modules. Note maps use the same compact Pan, Sketch,
-Select, Eraser and Measure header as the website. Sketches stay private and
-temporary; shared rooms are a separate application. The map editor retains its
-authoring controls. The map CSS scope retains `taelgar-map-tools` as an internal
-style class. Calibration belongs in the authored block, not in plugin source.
+owns map-component state, presentation editing, place placement and their Obsidian lifecycles. It uses the same viewer and temporary sketch and measurement tools as the website.
 
 `features/images.mjs` owns the opt-in image feature, Reading View roots,
 CodeMirror Live Preview lifecycle, and one shared viewer per document (including
@@ -377,55 +368,15 @@ everyday laptop command.
 To start without an existing map, run **Taelgarverse: Create map from image**.
 Choose a static PNG in the vault or import one from your computer, set its original
 world offset, and create a new map note and manifest. The editor opens immediately.
-Use native world-scale imagery; higher-resolution regional artwork uses the
-separate detail workflow. See [creating a map](../../docs/map-editor.md#create-a-map-from-an-image).
+Use native world-scale imagery. See [creating a map](../../docs/map-editor.md#create-a-map-from-an-image).
 
 On a version 2 map, **Place POI or label** opens the dedicated placement tab. You can also run the command from an existing place note. Filter a folder by type and placement status, click to place, then **Save & Next**. The note’s `Metadata:map:v2` block holds its native pin or square, optional symbol and optional name anchor. See [the placement workflow](../../docs/map-editor.md#place-poi-or-label).
 
 **Export world POIs for Photoshop** downloads the saved world pins from every importance tier. Run the companion script in Photoshop to refresh its six artwork layers. See [Refresh world POIs in Photoshop](../../docs/map-editor.md#refresh-world-pois-in-photoshop).
 
-Choose **Edit this map** to frame a region, fade the terrain around it or add numbered locations and a key. The tab saves to the clicked block. See [Edit this map](../../docs/map-editor.md#edit-this-map).
+Choose **Edit this map** to frame a region, fade the terrain around it or add numbered locations and a key. The tab saves to the clicked block, which requires an `id` unique within its note. See [Edit this map](../../docs/map-editor.md#edit-this-map).
 
-Choose **Open map editor** for regional art, paths and borders.
-
-Use **Draw or edit river / road** to choose a vault note and author a persistent
-path. Click vertices or enable **Trace river / road** for freehand drawing, set
-**Path importance**, then **Save path**. The note's `mapPath` stores kind,
-importance and a `source` reference; precise Photoshop coordinates live in a
-separate `.map-path.json` file under `_maps/paths`. Old inline paths migrate only
-on explicit Save. Saved paths appear in Obsidian
-and published version 2 maps with the same zoom thresholds as towns. See
-[rivers and roads](../../docs/map-editor.md#rivers-and-roads) for edits, undo,
-deletion, transparent tracing references, and publication behavior.
-
-Choose **Measure distance**, then add points or use **Trace path** to follow a
-river or road. Separate strokes do not add connecting segments. **Undo** removes
-the last point or stroke; **Clear** removes measurements and sketches. **Done measuring**
-returns to navigation while retaining the result until the map unloads.
-
-Return to an outline's starting point or choose **Close shape** for its enclosed
-area. **Close shape** repairs crossings, loops, and retraced overshoots by
-keeping the larger enclosed region. Automatic measurement closure corrects only
-tiny edge loops; choose **Close shape** for larger overlaps. Multiple outlines
-have separate readings; outlines with no usable interior report that area is
-unavailable. All measurements are temporary. Map viewing and measurement use local images without network requests.
-The optional Photoshop import can download source artwork from public Dropbox shared links. Measurements do not rewrite
-notes; place and path authoring tools write only on explicit Save.
-Per-map `crop` accepts Photoshop pixels or inclusive cell addresses and limits
-panning. Use **Layers → Grid** for global addresses and **Grid atlas** for
-10 × 10 box addresses. Hover to read positions and click to select for copying. See
-[map definitions and calibration](../../docs/maps.md).
-
-Choose **Sketch** to draw temporary shapes without measurement readings. It
-enters freehand mode every time you choose it; turn off **Trace path** for point
-outlines or panning. **Close shape** and **Clear** keep Sketch ready to draw.
-Sketch also repairs larger overlaps when an outline automatically closes.
-**Undo** restores an explicitly corrected outline or removes the last stroke;
-**Done sketching** returns to navigation.
-Switching modes keeps both sets of drawings visible; **Clear** removes both.
-Sketches are never saved to notes and also work without valid calibration.
-Closed shapes are automatically numbered inside their outlines, including
-freehand drawings. Undo updates the labels; Clear restarts numbering at 1.
+Use **Measure → Straight line** for direct distances or **Trace** to follow a route. Trace back to the starting point for perimeter and enclosed area. **Sketch** lets you draw temporary annotations. The map keeps these drawings and measurements until it closes. The shared grid can display global square addresses or atlas addresses. See [map tools and coordinates](../../docs/maps.md).
 
 ## Image viewer
 
@@ -449,13 +400,6 @@ This feature uses Obsidian's existing image resource URLs. It does not create
 thumbnails or tiles, write to the vault, or download remote images in the
 background. Maps keep their own controls. Turn the setting off to remove the
 image controls and inline styling and close open viewers; map functionality is independent.
-
-
-Regional detail artwork is available through the map editor's **Regional artwork**
-controls: select a world footprint, download a tracing guide and manifest, draw
-aligned artwork in Photoshop, and explicitly attach its `.map-detail.json` to a
-map block. Details fade in with zoom beneath editable features. See the
-[regional artwork guide](../../docs/map-editor.md#regional-artwork).
 
 
 **Create map from Photoshop file** uses the exporter bundled in the plugin and

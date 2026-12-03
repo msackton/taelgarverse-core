@@ -41,7 +41,7 @@ for this first baseline was approved.
 Use `--only-layer` with the exact full path of one drawable Photoshop layer:
 
 ```powershell
-.venv-map-lab/Scripts/python.exe scripts/map-export/export_core.py --source experiments/map-lab/aveil/source/taelgar-basemap.psb --only-layer "/points-of-interest/roads" --output .cache/map-baseline/roads-tracing
+.venv-map-lab/Scripts/python.exe scripts/map-export/export_core.py --source experiments/map-lab/aveil/source/taelgar-basemap.psb --only-layer "/points-of-interest/roads" --output .cache/map-baseline/roads
 ```
 
 This mode ignores the recipe entirely and exports only that layer, even if it
@@ -53,21 +53,17 @@ cannot be combined with `--only-layer`.
 
 With no crop options, the PNG retains the entire Photoshop canvas, including
 transparent margins. Use the same square endpoints or pixel rectangle as the
-basemap to produce a tracing PNG with exactly the same extent. No trimming,
+basemap to produce a layer PNG with exactly the same extent. No trimming,
 scaling or resampling occurs. A crop that misses the selected layer produces a
 fully transparent PNG of the requested size.
 
 Both `PREFIX.png` and `PREFIX.map.json` are written, retaining the normal
-no-overwrite and cleanup guarantees. The manifest records `sourceOffset`, and
-the CLI prints **Tracing X**, **Y** and **scale: 1**. Load the PNG through the
-editor's **Load tracing PNG** control. Matching basemap extents align
-automatically; otherwise use the printed X/Y. The tracing control does not read
-the sidecar automatically.
+no-overwrite and cleanup guarantees. The manifest records `sourceOffset` in native Photoshop pixels.
 
 The Windows helper supports the same option:
 
 ```powershell
-.\scripts\test-map-export.ps1 -OnlyLayer '/points-of-interest/roads' -FullCanvas -Output .cache/map-baseline/roads-tracing
+.\scripts\test-map-export.ps1 -OnlyLayer '/points-of-interest/roads' -FullCanvas -Output .cache/map-baseline/roads
 .\scripts\test-map-export.ps1 -OnlyLayer '/points-of-interest/roads' -TopLeft 181.157 -BottomRight 191.167 -Plan
 ```
 
@@ -78,8 +74,7 @@ background without reading the source PSB or writing outputs.
 
 ## Manifest and note
 
-A newly generated manifest has three fields (the editor can add optional shared
-`layers` references):
+A newly generated manifest has three fields:
 
 ```json
 {
@@ -93,11 +88,12 @@ A newly generated manifest has three fields (the editor can add optional shared
 Photoshop canvas. Dimensions come from the PNG. There are no calibration knobs,
 frame IDs, fingerprints, transformation matrices or provenance files.
 
-Keep both files together in a publishable vault folder. A minimal note is:
+Keep both files together in a publishable vault folder. An editable example is:
 
 ````markdown
 ```taelgar-map
 version: 2
+id: world-overview
 source: "[[assets/maps/taelgar-core.map.json]]"
 ```
 ````
@@ -213,9 +209,37 @@ offset to `crop.x` and `crop.y`, then remove `coordinateFrame` and retired `over
 Find that old offset by negating the translations in the old manifest's
 `sourceToCore` matrix, or from its recorded crop rectangle. Keep width and height
 unchanged. Do not just remove `coordinateFrame` from a note containing geometry.
-A fresh note needs only `version: 2` and `source`. Legacy `image`/`bounds` blocks
-retain their existing behavior. The application deliberately rejects old draft
-manifests and frame-bearing blocks rather than guessing their coordinate system.
+An image/bounds fence requires a version 2 source manifest before it can render.
+
+### Historical raster registration
+
+The historical reference
+image, `assets/world-map-regions-new.png`, was calibrated using 245 horizontal
+grid edges spanning 123 hexes. The measured spacing was 20.166667 image pixels
+per 24 miles, with a 0.091-pixel edge-fit RMS residual. The table below records
+how the other images were registered to that raster. The native world canvas
+has its own scale of 0.6 miles per pixel.
+
+Other exports were registered to the reference using matching landmarks, a
+robust affine fit, and rejection of inconsistent matches. Every fit supported
+a uniform source-pixel scale of 1, 1/2, or 2/3 relative to the reference, within
+0.06%; no geographic transform is used at runtime. These comparisons establish
+relationships between exported rasters, not an independent physical calibration.
+Median fit residuals are in reference-image pixels:
+
+| Image under `assets/` | Source pixels | Reference pixels per source pixel | Matching landmarks | Median residual |
+| --- | --- | --- | --- | --- |
+| `taelgar-world-map.png` | 11329 × 9419 | 1/2 | 2527 | 0.236 |
+| `world-map-regions-new.png` | 7200 × 4536 | 1 | Reference | — |
+| `north-sentinels-map.png` | 1042 × 953 | 1 | 696 | 0.163 |
+| `region-central-highlands.png` | 1876 × 2930 | 1/2 | 304 | 0.188 |
+| `region-drankorian-hinterland.png` | 4429 × 2232 | 1/2 | 217 | 0.255 |
+| `sembara-region-map.png` | 2192 × 2507 | 1/2 | 411 | 0.176 |
+| `sembara-regions.png` | 2308 × 2468 | 1/2 | 271 | 0.206 |
+| `north-green-sea-region.png` | 2534 × 1076 | 2/3 | 246 | 0.204 |
+| `region-northwest-coast.png` | 1340 × 1187 | 1 | 207 | 0.285 |
+| `upper-istaros-region-map.png` | 2013 × 1693 | 1/2 | 363 | 0.174 |
+| `region-west-green-sea.png` | 1753 × 3220 | 1/2 | 147 | 0.222 |
 
 ## Checks and rollout
 
@@ -243,11 +267,6 @@ check. Browser review verified all four subdivision levels, matching tile/PNG
 references and clipboard copying. The local plugin was rebuilt and installed
 into `D:\personal\taelgar`, preserving settings, the enabled-plugin list and the
 demo note. Reload the plugin or restart Obsidian to activate it.
-
-The current editor is a separate Obsidian tab; embeds retain rectangular crops
-and viewer controls. Polygon masks, dimming and hide-content controls are removed.
-Shared border/region layers are now authored in the editor and displayed by both
-hosts; see [region borders](map-editor.md#region-borders).
 
 Python tests cover layer selection, unknown-layer warnings, hidden source layers,
 unsupported composition, exact crop pixels, generic overrides and locator fixtures.
@@ -309,7 +328,7 @@ python scripts/map-export/export_core.py \
 
 This uses the existing core layer recipe. Add `--recipe my-layers.json`,
 `--only-layer /group/layer`, or `--transparent` for your desired selection and
-background. The `--top-left`, `--bottom-right`, `--rect`, and `--regional-template`
+background. The `--top-left`, `--bottom-right`, and `--rect`
 options work with shared links too. `--source`, `--dropbox-link`, and
 `--dropbox-link-env` are mutually exclusive. The latter reads `TAELGAR_DROPBOX_LINK`
 from the process environment; the plugin uses it to keep shared access keys out

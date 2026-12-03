@@ -55,7 +55,7 @@ function controls(doc){
   return {create,option,options,select,input,button};
 }
 
-export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePath,settings,onState,skip=new Set(),history=[],revealPosition=false}){
+export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,onState,skip=new Set(),history=[],revealPosition=false}){
   const doc=root.ownerDocument,{create,option,options,select,input,button}=controls(doc);
   const prefs=placementPreferences(settings);
   const readiness=index.ready();
@@ -385,8 +385,8 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,sourcePat
     const {lat,lng}=map.getCenter(),zoom=map.getZoom();prefs.camera={center:[lat,lng],zoom};persist();
   }
 
-  const unmount=mountMap(figure,{allowSketch:false,latitude:true,imageTiles:localImageTiles,tools:{editable:false},
-    openPlace:path=>void selectNote(path),openRegionNote:note=>void app.workspace.openLinkText(note,sourcePath,false),
+  const unmount=mountMap(figure,{latitude:true,imageTiles:localImageTiles,tools:{editable:false},
+    openPlace:path=>void selectNote(path),
     decorate:context=>{
       ({L,map}=context);
       const pane=map.createPane?.('taelgar-placement-draft');

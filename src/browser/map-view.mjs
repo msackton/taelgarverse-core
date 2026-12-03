@@ -1,11 +1,7 @@
-import {addMapDetails} from './map-details.mjs';
-import {addMapRegions} from './map-regions.mjs';
-import {addMapFeaturePaths} from './map-feature-paths.mjs';
 import {addMapPlaces} from './map-places.mjs';
 import {addMapFocus} from './map-focus.mjs';
 import {addMapNumberMarkers} from './map-number-markers.mjs';
 import L from 'leaflet';
-import {addMeasurement} from './map-measurement.mjs';
 import {addMapTools} from './map-tools.mjs';
 import {addMapBaseline,cropInset} from './map-baseline.mjs';
 import {cropBounds,mapSourceOffset} from '../map-core.mjs';
@@ -13,54 +9,56 @@ import {cropBounds,mapSourceOffset} from '../map-core.mjs';
 const blank = 'data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=';
 
 function withSourceOffset(config) {
-  if (config.version === 2 && !config.sourceOffset) {
+  if (!config.sourceOffset) {
     return {...config, sourceOffset: mapSourceOffset(config)};
   }
   return config;
 }
 
-export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane,imageTiles,allowSketch=true,tools,latitude=false}={}) {
+export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude=false}={}) {
   const canvas = figure.querySelector('.map-canvas'), status = figure.querySelector('.map-status');
-  let map,observer,disposeMeasurement,disposeBaseline,disposeDecoration,disposeRegions,disposePaths,disposeDetails,disposePlaces,disposeFocus,disposeNumbers,fit;
+  let map,observer,disposeTools,disposeBaseline,disposeDecoration,disposePlaces,disposeFocus,disposeNumbers;
   try {
-    let config = withSourceOffset(JSON.parse(figure.dataset.map));
+    const parsed = JSON.parse(figure.dataset.map);
+    if(parsed?.version!==2)throw new Error('The viewer requires a version 2 map.');
+    let config = withSourceOffset(parsed);
     const bounds = L.latLngBounds(config.bounds);
-    const cameraBounds=value=>value.version===2?L.latLngBounds(cropBounds(value.crop,value.bounds[1][0])):bounds;
+    const cameraBounds=value=>L.latLngBounds(cropBounds(value.crop,value.bounds[1][0]));
     let viewBounds=cameraBounds(config);
     canvas.hidden = false;
     // ResizeObserver below owns sizing. Leaflet's window resize listener also
     // schedules a delayed pan, which can interrupt drawing after fullscreen.
     map = L.map(canvas,{crs:L.CRS.Simple,trackResize:false,attributionControl:false,minZoom:config.minZoom,maxZoom:config.maxZoom,
-      zoomSnap:config.version===2?.25:1,zoomDelta:config.version===2?.5:1,
-      scrollWheelZoom:false,maxBounds:config.version===2?viewBounds:viewBounds.pad(0.1),maxBoundsViscosity:config.version===2?1:0.8});
+      zoomSnap:.25,zoomDelta:.5,zoomControl:false,
+      scrollWheelZoom:false,maxBounds:viewBounds,maxBoundsViscosity:1});
     const sizeMap = () => {
       map.invalidateSize({pan:false});
-      // Baselines stay focused on the crop; legacy maps continue to
-      // allow their authored minimum zoom, widening it for small viewports.
-      const step=config.version===2?.25:1;
+      const step=.25;
       const fitZoom = Math.floor(Math.log2(Math.min(canvas.clientWidth / (viewBounds.getEast()-viewBounds.getWest()),
         canvas.clientHeight / (viewBounds.getNorth()-viewBounds.getSouth())))/step)*step;
-      if (Number.isFinite(fitZoom)) map.setMinZoom(Math.min(config.maxZoom,Math.max(-10,
-        config.version===2?fitZoom:Math.min(config.minZoom,fitZoom))));
+      if (!Number.isFinite(fitZoom)) return;
+      const minZoom=Math.min(config.maxZoom,Math.max(-10,fitZoom));
+      // Leaflet animates a clamp from setMinZoom. Apply it immediately so a
+      // pending zoom cannot override the fit after a fullscreen resize.
+      if(map.getZoom()<minZoom) map.setZoom(minZoom,{animate:false});
+      map.setMinZoom(minZoom);
     };
     sizeMap();
     const fail = () => {status.textContent = 'Map imagery could not load. ';};
     let imageLayer,tileLayer;
-    if(config.version===2 && !config.tile)tileLayer=imageTiles?.({L,canvas,config,bounds,getCrop:()=>config.crop});
+    if(!config.tile)tileLayer=imageTiles?.({L,canvas,config,bounds,getCrop:()=>config.crop});
     const clipImage=()=>{
-      if(config.version===2 && imageLayer)imageLayer.getElement().style.clipPath=cropInset(config.crop,{x:0,y:0,width:config.bounds[1][1],height:config.bounds[1][0]});
+      if(imageLayer)imageLayer.getElement().style.clipPath=cropInset(config.crop,{x:0,y:0,width:config.bounds[1][1],height:config.bounds[1][0]});
     };
     const addImage=()=>{
-      imageLayer=L.imageOverlay(config.image,bounds,{pane:baseImagePane??(config.version===2?'tilePane':'overlayPane')}).on('error',fail).addTo(map);
+      imageLayer=L.imageOverlay(config.image,bounds,{pane:'tilePane'}).on('error',fail).addTo(map);
     };
     if (config.tile) {
       const tile = config.tile;
       const Layer = L.TileLayer.extend({createTile(coords,done){
         const element=L.TileLayer.prototype.createTile.call(this,coords,done);
-        if(config.version===2){
-          const edge=tile.tileSize/2**coords.z;
-          element.style.clipPath=cropInset(config.crop,{x:coords.x*edge,y:tile.height+coords.y*edge,width:edge,height:edge});
-        }
+        const edge=tile.tileSize/2**coords.z;
+        element.style.clipPath=cropInset(config.crop,{x:coords.x*edge,y:tile.height+coords.y*edge,width:edge,height:edge});
         return element;
       },getTileUrl(coords) {
         const scale = 2 ** coords.z, rows = Math.ceil(Math.round(tile.height * scale) / tile.tileSize);
@@ -81,27 +79,17 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
       map.setView(config.center || viewBounds.getCenter(),config.defaultZoom,{animate:false});
     reset();
     clipImage();
-    fit = canvas.ownerDocument.createElement('button');
-    fit.type = 'button';fit.textContent = 'Fit map';fit.addEventListener('click',() => map.fitBounds(viewBounds));
-    figure.querySelector('figcaption').prepend(fit);
-    if(config.version===2 && config.detailLayers?.length)disposeDetails=addMapDetails(L,map,canvas,figure,config);
-    if(config.version===2)disposeBaseline=addMapBaseline(L,map,canvas,figure,config,{latitude});
-    if(config.version===2)disposeRegions=addMapRegions(L,map,canvas,figure,config,openRegionNote);
-    if(config.version===2)disposePaths=addMapFeaturePaths(L,map,canvas,config);
-    if(config.version===2){
-      disposeFocus=addMapFocus(L,map,canvas);
-      disposeNumbers=addMapNumberMarkers(L,map,canvas,figure);
-      disposePlaces=addMapPlaces(L,map,canvas,figure,config,openPlace);
-      disposeFocus.update(config);
-      disposeNumbers.update(config);
-    }
-    if(tools)fit.remove();
-    disposeMeasurement=tools?addMapTools(L,map,canvas,figure,config,viewBounds,tools):addMeasurement(L,map,canvas,figure,config.measurement,viewBounds,{allowSketch});
+    disposeBaseline=addMapBaseline(L,map,canvas,figure,config,{latitude});
+    disposeFocus=addMapFocus(L,map,canvas);
+    disposeNumbers=addMapNumberMarkers(L,map,canvas,figure);
+    disposePlaces=addMapPlaces(L,map,canvas,figure,config,openPlace);
+    disposeFocus.update(config);
+    disposeNumbers.update(config);
+    disposeTools=addMapTools(L,map,canvas,figure,config,viewBounds,tools);
     // Host-only authoring controls stay outside serialized map definitions and
     // website bundles. Their lifetime follows the mounted map.
     disposeDecoration=decorate?.({L,map,canvas,config});
-    status.textContent = tools?'':'Drag to pan; use +/− or pinch to zoom. ';
-    if(config.measurement===null)status.textContent+='Distance measurement unavailable for this map. ';
+    status.textContent = config.measurement===null?'Distance measurement unavailable for this map. ':'';
     // Host controls can change the height of a flex-based editor canvas. Fit
     // after they mount so the initial view includes the complete rectangle.
     sizeMap();reset();
@@ -118,41 +106,36 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
     figure.dataset.mapReady = 'true';
     let disposed=false;
     const dispose=()=>{
+      if(disposed)return;
       disposed=true;observer.disconnect();
-      disposeDecoration?.();disposeDetails?.();disposePaths?.();disposeRegions?.();disposeMeasurement?.();disposeBaseline?.();disposePlaces?.();disposeFocus?.();disposeNumbers?.();
+      disposeDecoration?.();disposeTools?.();disposeBaseline?.();disposePlaces?.();disposeFocus?.();disposeNumbers?.();
       // Leaflet 1.9's pan animator can retain callbacks after a source swap.
       // Stop dragging and detach those callbacks before removing its pane.
-      map.dragging?.disable();map._panAnim?.off();map.off();map.stop?.();map.remove();fit.remove();delete figure.dataset.mapReady;
+      map.dragging?.disable();map._panAnim?.off();map.off();map.stop?.();map.remove();delete figure.dataset.mapReady;
     };
-    dispose.stopTools=()=>disposeMeasurement?.stop?.();
-    dispose.showPing=point=>{if(!disposed)disposeMeasurement?.showPing?.(point);};
-    dispose.updateTools=value=>{tools={...tools,...value};disposeMeasurement?.update?.(value);};
-    // Editor changes keep the image and Leaflet map alive. Only committed
-    // crop/grid changes need new controls.
+    dispose.stopTools=()=>disposeTools?.stop?.();
+    dispose.showPing=point=>{if(!disposed)disposeTools?.showPing?.(point);};
+    dispose.updateTools=value=>{tools={...tools,...value};disposeTools?.update?.(value);};
+    // Keep the source and Leaflet map alive when applying a new presentation.
+    // Rebuild controls around the crop and retain the current room drawings.
     dispose.update=next=>{
       if(disposed)return;
-      if(next.version!==2 || config.version!==2 || next.image!==config.image ||
+      if(next.version!==2 || next.image!==config.image ||
         JSON.stringify(next.bounds)!==JSON.stringify(config.bounds) || JSON.stringify(next.tile)!==JSON.stringify(config.tile))
         throw new Error('An in-place map update must keep the same source.');
       const oldCrop=JSON.stringify(config.crop);
-      if(tools)tools={...tools,...disposeMeasurement?.getState?.()};
-      disposeBaseline?.();disposeMeasurement?.();config=withSourceOffset(next);viewBounds=cameraBounds(config);
+      tools={...tools,...disposeTools?.getState?.()};
+      disposeBaseline?.();disposeTools?.();config=withSourceOffset(next);viewBounds=cameraBounds(config);
       figure.dataset.map=JSON.stringify(config);map.setMaxBounds(viewBounds);sizeMap();
       clipImage();
       tileLayer?.redraw();
       disposeBaseline=addMapBaseline(L,map,canvas,figure,config,{latitude});
-      disposeMeasurement=tools?addMapTools(L,map,canvas,figure,config,viewBounds,tools):addMeasurement(L,map,canvas,figure,config.measurement,viewBounds,{allowSketch});
-      disposeRegions?.update(config);
-      disposePaths?.update(config);
+      disposeTools=addMapTools(L,map,canvas,figure,config,viewBounds,tools);
       disposePlaces?.update(config);
       disposeFocus?.update(config);
       disposeNumbers?.update(config);
-      if(disposeDetails)disposeDetails.update(config);else if(config.detailLayers?.length)disposeDetails=addMapDetails(L,map,canvas,figure,config);
-      disposeDecoration?.update?.(config);
       if(oldCrop!==JSON.stringify(config.crop))map.fitBounds(viewBounds);
     };
-    dispose.updateDetails=detailLayers=>{if(disposed)return;config={...config,detailLayers};figure.dataset.map=JSON.stringify(config);if(disposeDetails)disposeDetails.update(config);else if(detailLayers.length)disposeDetails=addMapDetails(L,map,canvas,figure,config);};
-    dispose.updateRegions=regionLayers=>{if(disposed)return;config={...config,regionLayers};figure.dataset.map=JSON.stringify(config);disposeRegions?.update(config);};
     dispose.updatePlaces=places=>{
       if(disposed)return;
       config={...config,places};
@@ -160,7 +143,7 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
     };
     dispose.setPreviewLabel=id=>disposePlaces?.setPreviewLabel(id);
     dispose.updatePresentation=({focus,numberedMarkers,showKey})=>{
-      if(disposed || config.version!==2)return;
+      if(disposed)return;
       const markersChanged=numberedMarkers!==config.numberedMarkers, keyChanged=showKey!==config.showKey;
       config={...config,focus,numberedMarkers,showKey};
       figure.dataset.map=JSON.stringify(config);
@@ -170,9 +153,13 @@ export function mountMap(figure,{decorate,openRegionNote,openPlace,baseImagePane
     };
     return dispose;
   } catch (error) {
-    observer?.disconnect();disposeDecoration?.();disposeDetails?.();disposePaths?.();disposeRegions?.();disposeMeasurement?.();disposeBaseline?.();disposePlaces?.();disposeFocus?.();disposeNumbers?.();map?.remove();fit?.remove();canvas.hidden = true;
+    observer?.disconnect();disposeDecoration?.();disposeTools?.();disposeBaseline?.();disposePlaces?.();disposeFocus?.();disposeNumbers?.();map?.remove();canvas.hidden = true;
     status.textContent = 'Interactive map could not load. ';
     console.error('Unable to initialize map',error);
-    return ()=>{};
+    // Room subscriptions can still deliver updates before the host unmounts
+    // a failed view. Keep the public handle usable throughout that lifetime.
+    const inactive=()=>{};
+    return Object.assign(inactive,{stopTools:inactive,updateTools:inactive,showPing:inactive,
+      update:inactive,updatePlaces:inactive,updatePresentation:inactive,setPreviewLabel:inactive});
   }
 }

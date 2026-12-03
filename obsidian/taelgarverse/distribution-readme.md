@@ -171,27 +171,17 @@ frame and retains its normal campaign-history section.
 
 ## Maps
 
-Use a `taelgar-map` code block containing your existing map definition:
+Use **Create map from image** or **Create map from Photoshop file** to create the PNG-backed manifest and an editable map note. To use an existing manifest in another note, add a version 2 block.
 
 ````markdown
 ```taelgar-map
-image: [[My Map.png]]
-bounds: [[0, 0], [100, 200]]
-height: 600px
+version: 2
+id: world-overview
+source: "[[assets/maps/world.map.json]]"
 ```
 ````
 
-Copy the image into your vault. Add your map's verified calibration to measure
-physical distances; without calibration or a scale, measurements use map units.
-Definitions and calibration have the same meaning on the Taelgarverse website.
-
-Taelgarverse renders `taelgar-map` blocks. The separate **Obsidian Leaflet**
-plugin can still handle `leaflet` fences. To use the Taelgarverse viewer for
-an existing image map, change its opening fence label to `taelgar-map`.
-
-The plugin reads local images and does not rewrite notes. Measurements are
-temporary and are cleared when the rendered map closes. Requires desktop
-Obsidian 1.8.0 or newer.
+Give each editable map a unique ID within its note. Choose **Edit this map** to adjust its crop, focus or numbered markers. **Place POI or label** edits the selected place note. Distance, area and sketch tools operate on the local map and their results last until it closes. Version 1 image/bounds blocks require conversion to display. Requires desktop Obsidian 1.8.0 or newer.
 
 ## Images
 

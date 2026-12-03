@@ -261,7 +261,7 @@ try{
   assert.deepEqual(raster.samples,[blue,transparent,red,transparent,red,blue]);
   assert.equal(raster.clip,'inset(0% 0% 0% 1.5625%)');
   assert.deepEqual([raster.decodes,raster.remaining,raster.released,raster.fallback],[1,4101,true,true]);
-  await page.addStyleTag({path:path.join(root,'obsidian/taelgarverse/maps/editor.css')});
+  await page.addStyleTag({path:path.join(root,'obsidian/taelgarverse/maps/authoring.css')});
   const widths=await page.evaluate(()=>{
     const host=document.createElement('div');host.className='taelgar-placement-view';
     host.innerHTML='<div class="map-placement"><div class="map-placement-sidebar"><section class="map-placement-filters"><label>Place<select></select></label></section></div></div>';

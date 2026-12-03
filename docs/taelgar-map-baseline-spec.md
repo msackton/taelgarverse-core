@@ -49,10 +49,8 @@ Numeric latitude uses the equator at native Y 11199.5 and 140 pixels per degree 
 ## Notes and presentation
 
 A version 2 `taelgar-map` block needs `source`, usually a quoted manifest wikilink.
-Optional properties include a stable `id`, rectangular `crop`, grid settings and
-display sizing. Crops accept native `x/y/width/height` rectangles or inclusive
-`topLeft/bottomRight` cell addresses. Quote cell addresses in YAML. Retired
-`overlays` fields are ignored.
+Editing requires a stable `id` unique in the note. Optional properties include a rectangular `crop`, grid settings, focus, numbered markers and display sizing. Crops accept native `x/y/width/height` rectangles or inclusive
+`topLeft/bottomRight` cell addresses. Quote cell addresses in YAML.
 
 The shared website and Obsidian renderer clips image, tiles, grid and selection
 to the crop. Fit, minimum zoom and pan limits use the crop intersected with
@@ -67,19 +65,7 @@ viewport-culled and redrawn after gestures settle. See [map addresses](map-edito
 
 ## Editor and delivery
 
-The Obsidian map editor is a separate workspace tab using the full exported
-source. Embedded maps have viewer controls and an editor-opening button.
-The separate **Place POI or label** tab writes guarded `Metadata:map:v2` blocks on explicit save. Opening a map or place note loads its data.
-
-Workspace restoration remembers
-the source; unsaved drafts are temporary. Region authoring saves shared
-`.map-layers.json` files referenced by the manifest. Both hosts display these
-layers with per-map opt-in visibility controls (`toggleableLayers`, empty by
-default); they do not use the retired mask
-system. See [region layer format](map-layers.md).
-The editor can also load a temporary transparent PNG tracing reference, aligned
-in Photoshop coordinates with opacity controls. It is never stored in the map
-block or manifest. See [editor details](map-editor.md).
+**Edit this map** opens the selected block in its own tab. Save checks the block ID and detects changes made to it since opening. **Place POI or label** edits the selected place note’s `Metadata:map:v2` record.
 
 Website preparation resolves exact manifest/image paths, decodes the PNG, validates
 geometry and generates reusable full-image tile pyramids. Snapshot metadata keeps
@@ -87,7 +73,6 @@ the tiny manifest plus decoded image dimensions, so Node and Worker render the
 same geometry without runtime filesystem access. Invalid referenced maps stop
 publication preparation; local preview isolates errors to affected maps.
 
-Legacy image/bounds maps retain their existing semantics. Old development
-manifest/frame blocks require explicit conversion to Photoshop coordinates.
+Version 1 image/bounds blocks require conversion before rendering.
 Website deployment, vault publication and plugin release remain independent
 actions.

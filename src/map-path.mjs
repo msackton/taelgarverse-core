@@ -1,5 +1,3 @@
-// Point clicks extend the current route. Each freehand stroke starts a separate
-// route so lifting the pointer never invents an untraced connecting segment.
 import {isClosedRoute,routeDistance} from './map-distance.mjs';
 
 // Intersect a segment leaving a rectangle with its edge. The start is inside.
@@ -10,16 +8,6 @@ export function traceBoundaryPoint(a,b,{x,y,width,height}) {
     else if(end>max)t=Math.min(t,(max-start)/(end-start));
   }
   return {x:Math.max(x,Math.min(x+width,a.x+t*(b.x-a.x))),y:Math.max(y,Math.min(y+height,a.y+t*(b.y-a.y)))};
-}
-
-export function measurementRoutes(actions,stroke) {
-  const routes=[];
-  for(const action of [...actions,...(stroke?[{kind:'stroke',points:stroke}]:[])]){
-    if(action.kind==='close' && routes.length)routes[routes.length-1]=[...action.points];
-    else if(action.kind==='stroke' || !routes.length || isClosedRoute(routes.at(-1)))routes.push([...action.points]);
-    else routes.at(-1).push(...action.points);
-  }
-  return routes;
 }
 
 // Place a line's number halfway along its measured bends, on the line itself.

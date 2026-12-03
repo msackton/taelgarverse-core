@@ -166,12 +166,65 @@ test('local preview isolates invalid maps and excludes unpublished note definiti
   assert.deepEqual(await prepareMaps(f.store(),path.join(f.directory,'tiles')),[]);
 });
 
+test('strict preparation reports malformed authored map fences with path, line and cause',async t=>{
+  const f=await fixture(t,{width:300}),tiles=path.join(f.directory,'tiles');
+  const note=path.join(f.directory,'Map.md'),header='---\ntags: [place]\n---\n\n';
+  for(const [body,reason] of [
+    ['```taelgar-map\nversion: 2\nsource: [\n```',/Map YAML/],
+    [fence({image:'core.png',bounds:[[0,0],[96,300]]}),/version 2 map block/],
+    [fence({...f.block,version:3}),/version 2 map block/],
+    [fence({...f.block,source:null}),/local .map.json source/],
+    [fence(f.block).slice(0,-3),/Unclosed taelgar-map fence/],
+  ]){
+    await fs.writeFile(note,header+body);
+    await assert.rejects(prepareMaps(f.store(),tiles),error=>error.message.startsWith('Map.md:5: ') && reason.test(error.message));
+  }
+
+  const bad='```taelgar-map\nversion: 2\nsource: [\n```';
+  for(const comment of ['%%editorial%%','%%a comment\nacross two lines%%']){
+    await fs.writeFile(note,header+comment+bad);
+    const line=header.split('\n').length+comment.split('\n').length-1;
+    await assert.rejects(prepareMaps(f.store(),tiles),error=>error.message.startsWith('Map.md:'+line+': Map YAML:'));
+  }
+  const examples=['````markdown',bad,'````','', '<!--',bad,'-->','','%%',bad,'%%','',
+    '%%^Metadata:example%%',bad,'%%^End%%','','    '+bad.replaceAll('\n','\n    '),''].join('\n');
+  await fs.writeFile(note,examples+'\n'+fence(f.block));
+  let store=f.store();
+  assert.deepEqual(await prepareMaps(store,tiles),[]);
+  assert.deepEqual(store.warnings,[]);
+
+  await fs.writeFile(note,fence(f.block)+'\n\n%%^Campaign:other%%\n'+bad+'\n%%^End%%');
+  await assert.rejects(prepareMaps(f.store(),tiles),/Map\.md:.*Map YAML/);
+  store=f.store();
+  assert.deepEqual(await prepareMaps(store,tiles,undefined,{strict:false}),[]);
+  assert.equal(store.warnings.length,1);
+  assert.match(store.warnings[0],/Map\.md:.*Map YAML/);
+  assert.match(renderMap(JSON.stringify(f.block),{store,entry:store.lookup('Map').entry,warnings:[]}),/leaflet-map/);
+
+  await fs.writeFile(note,header+fence(f.block));
+  for(const [sources,filename] of [[{homeSource:bad},'_website/home.md'],[{campaignHomes:{frontier:bad}},'_website/frontier.md']])
+    await assert.rejects(prepareMaps(f.store(),tiles,undefined,sources),error=>error.message.startsWith(filename+':1: Map YAML:'));
+});
+
+test('the website warns for malformed v2 place records and skips absent records and examples',async t=>{
+  const f=await fixture(t,{width:300}),metadata='---\ntags: [place]\ntypeOf: settlement\n---\n';
+  const valid='%%^  Metadata:map:v2  %%\nlocations:\n  - map: world\n    locator: {x: 30, y: 30}\n    label: true\n%%^End%%';
+  const invalid='%%^  Metadata:map:v2  %%\nlocations: [\n%%^End%%';
+  for(const [name,body] of [['Padded',valid],['Broken',invalid],['Empty','# Empty'],['Example','```markdown\n'+invalid+'\n```'],
+    ['Legacy','%%^Metadata:map:v1%%\nlocations: []\n%%^End%%']])
+    await fs.writeFile(path.join(f.directory,name+'.md'),metadata+body);
+  const store=f.store();
+  assert.deepEqual(store.mapPlaces.map(e=>e.id),['Padded.md']);
+  assert.equal(store.warnings.length,1);
+  assert.match(store.warnings[0],/^Broken\.md: invalid map metadata v2:/);
+  await prepareMaps(store,path.join(f.directory,'tiles'));
+  const [map]=configs(renderMap(JSON.stringify(f.block),{store,entry:store.lookup('Map').entry,date:'1748-01-01',warnings:[]}));
+  assert.deepEqual(map.places.map(place=>[place.id,place.labelPoint]),[['Padded.md',[30,30]]]);
+});
+
 test('publication rejects map assets changed after validation and before packaging',async t=>{
   const f=await fixture(t,{width:300});
-  const layerFile=path.join(f.directory,'assets/maps/borders.map-layers.json');
-  f.manifest.layers=['borders.map-layers.json'];await fs.writeFile(f.manifestFile,JSON.stringify(f.manifest));
-  await fs.writeFile(layerFile,JSON.stringify({version:1,layers:[]}));
-  for(const [name,file] of [['image',f.imageFile],['manifest',f.manifestFile],['layers',layerFile]]){
+  for(const [name,file] of [['image',f.imageFile],['manifest',f.manifestFile]]){
     const original=await fs.readFile(file);let changed=false;
     await assert.rejects(prepareContent(f.settings,path.join(f.directory,'.output-'+name),{commit:'a'.repeat(40),dirty:false},{},undefined,undefined,{
       log:message=>{if(message==='Packaging notes and assets…'){writeFileSync(file,Buffer.concat([original,Buffer.from('\n')]));changed=true;}},
@@ -186,30 +239,14 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   const pin='locator: {x: 2140, y: 3120}\n    importance: regional\n    symbol: auto\n    label: true';
   await fs.writeFile(path.join(f.directory,'assets/maps/poi-symbols.yaml'),'default: {world: triangle, regional: triangle, local: triangle, detail: triangle}\nbyType: {settlement: {regional: square}}');
   await fs.writeFile(path.join(f.directory,'Market.md'),placeNote('name: Old Market',pin));
-  await fs.writeFile(path.join(f.directory,'Wood.md'),placeNote('','importance: realm\n    label: {at: {x: 2260, y: 3120}, angle: -25}').replace('Metadata:map:v2','metadata:map:v2'));
+  await fs.writeFile(path.join(f.directory,'Wood.md'),placeNote('','importance: realm\n    label: {at: {x: 2260, y: 3120}, angle: -25}').replace('Metadata:map:v2','  metadata:map:v2  '));
   await fs.writeFile(path.join(f.directory,'Hidden.md'),placeNote('noPublish: true',pin));
   await fs.writeFile(path.join(f.directory,'Future.md'),placeNote('created: 9999',pin));
   await fs.writeFile(path.join(f.directory,'Unmarked.md'),placeNote('','locator: {x: 2140, y: 3120}'));
-  f.manifest.layers=['borders.map-layers.json'];
-  const layers={version:1,layers:[{id:'regions',name:'Regions',regions:[{id:'one',name:'One',note:'One.md',points:[[2100,3100],[2400,3100],[2300,3190]]}]}]};
-  await fs.writeFile(f.manifestFile,JSON.stringify(f.manifest));
-  await fs.writeFile(path.join(f.directory,'assets/maps/borders.map-layers.json'),JSON.stringify(layers));
-  await fs.writeFile(path.join(f.directory,'One.md'),'# One');
-  const river={kind:'river',importance:'regional',points:[[2100,3140],[2200,3150],[2400,3140]]};
-  const riverSource='_maps/paths/river.map-path.json';
-  await fs.mkdir(path.join(f.directory,'_maps/paths'),{recursive:true});
-  await fs.writeFile(path.join(f.directory,riverSource),JSON.stringify({version:1,points:river.points}));
-  await fs.writeFile(path.join(f.directory,'River.md'),'---\nmapPath: '+JSON.stringify({kind:river.kind,importance:river.importance,source:riverSource})+'\n---\n# River');
-  await fs.writeFile(path.join(f.directory,'Secret road.md'),'---\nnoPublish: true\nmapPath: '+JSON.stringify({...river,kind:'road'})+'\n---\n# Secret');
-  const detail={version:1,name:'Detailed area',image:'detail.png',worldBounds:{x:2120,y:3110,width:100,height:60},pixelSize:[800,480],fadeZoom:[0,2]};
-  const detailPNG=await sharp({create:{width:800,height:480,channels:4,background:'#33669980'}}).png().toBuffer();
-  await fs.writeFile(path.join(f.directory,'assets/maps/detail.png'),detailPNG);
-  await fs.writeFile(path.join(f.directory,'assets/maps/detail.map-detail.json'),JSON.stringify(detail));
-  f.block.details=['assets/maps/detail.map-detail.json'];
   f.block.focus={outline:[[2110,3110],[2200,3110],[2200,3160],[2110,3160]],featherPx:14,outsideFade:70};
   f.block.numberedMarkers=[{number:1,at:{x:2140,y:3120},text:'<Gate>'}];
   f.block.showKey=true;
-  const second={...f.block,id:'second',details:[],focus:undefined,numberedMarkers:undefined,showKey:undefined,crop:{x:2250,y:3110,width:50,height:70}};
+  const second={...f.block,id:'second',focus:undefined,numberedMarkers:undefined,showKey:undefined,crop:{x:2250,y:3110,width:50,height:70}};
   await fs.writeFile(path.join(f.directory,'Map.md'),fence(f.block)+'\n\n'+fence(second));
   const report=await prepareContent(f.settings,path.join(f.directory,'output'),{commit:'a'.repeat(40),dirty:false});
   const uploads=JSON.parse(await fs.readFile(report.manifestFile,'utf8'));
@@ -218,9 +255,6 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   const index=JSON.parse(objects.get('revisions/'+report.revision+'/runtime/render.json'));
   const imageEntry=index.entries.find(entry=>entry.id==='assets/maps/core.png');
   assert.deepEqual(imageEntry.mapImageInfo,{format:'png',width:2308,height:96});
-  assert.equal(index.entries.some(entry=>entry.id===riverSource),false,'geometry is not a public asset');
-  assert.equal(index.entries.find(entry=>entry.id==='River.md').note.metadata.mapPath.points,undefined);
-  assert.deepEqual(index.entries.find(entry=>entry.id==='River.md').mapPathGeometry.points,river.points);
   assert.deepEqual(index.entries.find(entry=>entry.id.endsWith('.map.json')).mapManifest,f.manifest);
   class Bucket {
     constructor(){this.objects=objects;}
@@ -232,8 +266,6 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   const page=await response.json(),maps=configs(page.html);assert.equal(maps.length,2);assert.equal(maps[0].version,2);
   const translated=baselineViewConfig(f.block,resolveMapSource(f.manifest,{width:2308,height:96}),'');
   assert.deepEqual(maps[0].crop,translated.crop);assert.deepEqual(maps[0].overlays,translated.overlays);
-  assert.deepEqual(maps[0].regionLayers[0].regions,layers.layers[0].regions);
-  assert.equal(maps[0].regionLayers[0].toggleable,false);
   assert.deepEqual(maps[0].sourceOffset,[2100,3100]);
   assert.deepEqual(maps[0].focus,f.block.focus);
   assert.deepEqual(maps[0].numberedMarkers,f.block.numberedMarkers);
@@ -249,16 +281,6 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   const catalogue=await (await request('/api/maps?page=Map')).json();
   const catalogueMap=await (await request('/api/maps?id='+catalogue.maps[0].id)).json();
   assert.match(catalogueMap.map.config.places[0].href,/^https:\/\/taelgar\.org\/page\//);
-  assert.deepEqual(maps[0].detailLayers,[{...detail,image:'/assets/assets/maps/detail.png'}]);
-  assert.equal(maps[1].detailLayers,undefined,'separate map blocks opt in independently');
-  assert.deepEqual(Buffer.from(await (await request(maps[0].detailLayers[0].image)).arrayBuffer()),detailPNG);
-  assert.deepEqual(await (await request('/assets/assets/maps/detail.map-detail.json')).json(),detail);
-  assert.match(Object.values(maps[0].regionLinks)[0],/^\/page\/one/);
-  assert.equal(maps[0].mapPaths.length,1);assert.deepEqual(maps[0].mapPaths[0].points,river.points);
-  assert.equal(maps[0].mapPaths[0].importance,'regional');assert.match(maps[0].mapPaths[0].href,/^\/page\/river/);
-  assert.equal(maps[1].mapPaths.length,1,'crossing paths appear in multiple crops without endpoint filtering');
-  assert.equal((await request('/assets/'+riverSource)).status,404);
-  const layerResponse=await request('/assets/assets/maps/borders.map-layers.json');assert.deepEqual(await layerResponse.json(),layers);
   assert.equal(maps[0].tile.baseUrl,maps[1].tile.baseUrl);assert.deepEqual(maps[0].measurement,{unit:'miles',xScale:.6,yScale:.6});
   assert.deepEqual(Buffer.from(await (await request(maps[0].image)).arrayBuffer()),f.image);
   const manifestResponse=await request('/assets/assets/maps/core.map.json');assert.match(manifestResponse.headers.get('content-type'),/application\/json/);
@@ -270,92 +292,6 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   assert.deepEqual(configs((await localPage.json()).html),maps);
 });
 
-
-test('publication rejects missing, excluded, malformed or changed layer files',async t=>{
-  const f=await fixture(t);f.manifest.layers=['borders.map-layers.json'];
-  await fs.writeFile(f.manifestFile,JSON.stringify(f.manifest));
-  await assert.rejects(prepareMaps(f.store(),path.join(f.directory,'tiles')),/layer file missing or invalid/);
-  const file=path.join(f.directory,'assets/maps/borders.map-layers.json');
-  await fs.writeFile(file,JSON.stringify({version:1,layers:[{id:'bad',name:'Bad',regions:[{id:'x',name:'X',points:[[0,0],[1,1],[2,2]]}]}]}));
-  await assert.rejects(prepareMaps(f.store(),path.join(f.directory,'tiles')),/enclose/);
-  await fs.writeFile(file,JSON.stringify({version:1,layers:[]}));
-  const store=f.store();assert.ok(store.entries.some(e=>e.mapLayers));
-  await fs.mkdir(path.join(f.directory,'assets/maps/private'));await fs.writeFile(path.join(f.directory,'assets/maps/private/.nopublish'),'');
-  await fs.writeFile(path.join(f.directory,'assets/maps/private/borders.map-layers.json'),JSON.stringify({version:1,layers:[]}));
-  f.manifest.layers=['private/borders.map-layers.json'];await fs.writeFile(f.manifestFile,JSON.stringify(f.manifest));
-  await assert.rejects(prepareMaps(f.store(),path.join(f.directory,'tiles')),/layer file missing or invalid/);
-});
-
-
-test('website paths follow date, campaign and publication visibility, and malformed notes do not break maps',async t=>{
-  const f=await fixture(t,{width:300}),route={kind:'road',importance:'world',points:[[0,40],[200,40]]};
-  for(const [name,extra] of [['Road',''],['Future','created: 1800\n'],['Hidden','noPublish: true\n'],['Campaign','created: 1800\n']])
-    await fs.writeFile(path.join(f.directory,name+'.md'),'---\n'+extra+'mapPath: '+JSON.stringify(route)+'\n---\nBody');
-  await fs.writeFile(path.join(f.directory,'Broken.md'),'---\nmapPath: {kind: river, points: [bad]}\n---\n');
-  const store=f.store();await prepareMaps(store,path.join(f.directory,'tiles'));
-  const warnings=[],render=context=>configs(renderMap(JSON.stringify(f.block),{store,entry:store.lookup('Map').entry,warnings,date:context.date,context}))[0];
-  const old=render({date:'1700-01-01',campaigns:['secret']});assert.deepEqual(old.mapPaths.map(p=>p.id),['Road.md']);
-  const recent=render({date:'1900-01-01',campaigns:[]});assert.deepEqual(recent.mapPaths.map(p=>p.id).sort(),['Campaign.md','Future.md','Road.md']);
-  assert.deepEqual(old.sourceOffset,[0,0]);assert.ok(warnings.some(w=>/invalid mapPath.*Broken/.test(w)));
-  assert.equal(old.regionLayers,undefined,'note paths do not require a border layer file');
-});
-
-
-test('referenced path files survive the working copy; unreferenced private inputs stay out and geometry changes invalidate publication',async t=>{
-  const f=await fixture(t,{width:300}),source='_maps/paths/road.map-path.json',geometry={version:1,points:[[0,40],[200,40]]};
-  await fs.mkdir(path.join(f.directory,'_maps/paths'),{recursive:true});
-  await fs.writeFile(path.join(f.directory,source),JSON.stringify(geometry));
-  await fs.writeFile(path.join(f.directory,'_maps/paths/unreferenced.map-path.json'),JSON.stringify(geometry));
-  await fs.writeFile(path.join(f.directory,'Road.md'),'---\nmapPath: '+JSON.stringify({kind:'road',importance:'world',source})+'\n---\nBody');
-  const original=await fs.readFile(path.join(f.directory,'Road.md'),'utf8');
-  const working=await fs.mkdtemp(path.join(ROOT,'.cache','path-working-'));await fs.rmdir(working);
-  t.after(()=>fs.rm(working,{recursive:true,force:true}));await copyWorkingVault(f.directory,working);
-  assert.deepEqual(JSON.parse(await fs.readFile(path.join(working,source),'utf8')),geometry);
-  await assert.rejects(fs.access(path.join(working,'_maps/paths/unreferenced.map-path.json')),{code:'ENOENT'});
-  const store=new Store({...f.settings,source_dir:working});assert.deepEqual(store.lookup('Road').entry.mapPathGeometry,geometry);
-  assert.equal(store.entries.some(e=>e.id.endsWith('.map-path.json')),false);assert.equal(await fs.readFile(path.join(f.directory,'Road.md'),'utf8'),original);
-  const fingerprint=buildFingerprint(f.settings,{});
-  await fs.writeFile(path.join(f.directory,source),JSON.stringify({...geometry,points:[[0,40],[210,40]]}));
-  assert.notEqual(buildFingerprint(f.settings,{}),fingerprint,'even Git-ignored geometry must invalidate a build');
-  await assert.rejects(prepareContent(f.settings,path.join(f.directory,'output'),{commit:'a'.repeat(40),dirty:false},{},undefined,undefined,{
-    log:message=>{if(message==='Packaging notes and assets…')writeFileSync(path.join(f.directory,source),JSON.stringify(geometry));}
-  }),/Path geometry changed after validation/);
-});
-
-test('path references cannot bypass missing files, malformed geometry, symlinks or publication boundaries',async t=>{
-  const f=await fixture(t,{width:300}),source='_maps/paths/river.map-path.json';
-  await fs.mkdir(path.join(f.directory,'_maps/paths'),{recursive:true});
-  await fs.writeFile(path.join(f.directory,'River.md'),'---\nmapPath: '+JSON.stringify({kind:'river',source})+'\n---\n');
-  const prepare=()=>prepareContent(f.settings,path.join(f.directory,'output'),{commit:'a'.repeat(40),dirty:false});
-  await assert.rejects(prepare(),/geometry missing/);
-  await fs.writeFile(path.join(f.directory,source),JSON.stringify({version:9,points:[[0,0],[20,20]]}));await assert.rejects(prepare(),/invalid/);
-  const data=JSON.stringify({version:1,points:[[0,0],[20,20]]});await fs.writeFile(path.join(f.directory,source),data);
-  await fs.writeFile(path.join(f.directory,'_maps/.nopublish'),'');await assert.rejects(prepare(),/excluded/);await fs.unlink(path.join(f.directory,'_maps/.nopublish'));
-  await fs.unlink(path.join(f.directory,source));await fs.writeFile(path.join(f.directory,'other.json'),data);
-  await fs.symlink(path.join(f.directory,'other.json'),path.join(f.directory,source));await assert.rejects(prepare(),/excluded/);
-});
-
-
-test('regional publication validates full PNGs, dimensions, exact paths and exclusion boundaries',async t=>{
-  const f=await fixture(t,{width:300});
-  const detail={version:1,name:'Area',image:'detail.png',worldBounds:{x:20,y:10,width:100,height:60},pixelSize:[800,480]};
-  f.block.details=['assets/maps/detail.map-detail.json'];await fs.writeFile(path.join(f.directory,'Map.md'),fence(f.block));
-  const manifestFile=path.join(f.directory,f.block.details[0]),imageFile=path.join(f.directory,'assets/maps/detail.png');
-  await assert.rejects(prepareMaps(f.store(),path.join(f.directory,'tiles')),/Regional manifest missing/);
-  await fs.writeFile(manifestFile,JSON.stringify(detail));
-  await assert.rejects(prepareMaps(f.store(),path.join(f.directory,'tiles')),/Regional PNG is missing/);
-  await fs.writeFile(imageFile,await sharp({create:{width:801,height:480,channels:4,background:'transparent'}}).png().toBuffer());
-  await assert.rejects(prepareMaps(f.store(),path.join(f.directory,'tiles')),/dimensions do not match/);
-  const bytes=await sharp({create:{width:800,height:480,channels:4,background:'transparent'}}).png().toBuffer();
-  await fs.writeFile(imageFile,bytes.subarray(0,33));
-  await assert.rejects(prepareMaps(f.store(),path.join(f.directory,'tiles')));
-  await fs.writeFile(imageFile,bytes);await prepareMaps(f.store(),path.join(f.directory,'tiles'));
-  await fs.mkdir(path.join(f.directory,'assets/private'));
-  await fs.writeFile(path.join(f.directory,'assets/private/.nopublish'),'');
-  await fs.writeFile(path.join(f.directory,'assets/private/detail.map-detail.json'),JSON.stringify(detail));
-  f.block.details=['assets/private/detail.map-detail.json'];await fs.writeFile(path.join(f.directory,'Map.md'),fence(f.block));
-  await assert.rejects(prepareMaps(f.store(),path.join(f.directory,'tiles')),/Regional manifest missing/);
-});
 
 test('symbol-rule changes reach the working vault and invalidate the publication fingerprint',async t=>{
   const f=await fixture(t,{width:210,height:96});

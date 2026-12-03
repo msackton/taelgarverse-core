@@ -13,8 +13,7 @@ Website and Obsidian note maps share a compact header with **Pan**, **Sketch**,
 Fullscreen. **Open source image** is the header’s external-link icon; it opens
 the original image in a new tab. The character manager mounts this same strip in its room header.
 Options appear only for Sketch and open over the map. Eraser and Measure have
-no Options menu. The Obsidian map editor retains its authoring controls and
-legacy caption tools.
+no Options menu.
 
 The split **Measure: Line ▾** button toggles measuring on or off. Its chevron
 opens just **Straight line** and **Trace**, with the current choice checked.
@@ -84,91 +83,14 @@ enclosed region. Valid concave outlines retain their bends. The corrected line,
 fill, distance and area use the same outline. Traces without a valid enclosed
 area remain distance traces.
 
-Legacy caption controls, including the Obsidian map editor, retain point-based
-measurement, an optional Trace path toggle and manual Close shape. Their
-near-start snapping trims only small loops (a 6-screen-pixel radius and at most
-15% of the perimeter); explicit Close shape applies the more forgiving repair.
-
 Area uses the polygon's original bends and the calibrated horizontal and vertical
 scales, without a projection. Concave outlines and either drawing direction are
-supported. Legacy closed outlines that still cross, touch, retrace, or enclose
-no area keep their distance but report that area is unavailable. Multiple closed
-outlines show separate numbered areas; overlapping outlines are not combined
-into a union or interpreted as holes.
-Maps authored with other units show square units instead of square miles.
+supported. Each closed outline has its own area in square miles.
 
 The [Taelgarverse Obsidian plugin](../obsidian/taelgarverse/README.md) uses the
-same map viewer, tracing controller, and calibration. Both hosts render
-`taelgar-map` blocks. On the website, a `leaflet` fence appears as ordinary code.
-In Obsidian, a separate plugin such as Obsidian Leaflet can still render those
-fences. To use the Taelgarverse viewer for an existing image map, change its
-opening fence label to `taelgar-map` and retain its definition and calibration.
-BRAT distributes the plugin independently of the website.
+same map viewer, tracing controller, and calibration. Both hosts render version 2 `taelgar-map` blocks backed by a PNG and its `.map.json` manifest. Legacy image/bounds blocks require conversion. Obsidian Leaflet handles its own `leaflet` fences separately.
 
-## Calibration belongs in the map block
-
-Each `taelgar-map` block owns its distance calibration in the vault. Both the website
-and Obsidian read it directly; there is no bundled table of Taelgar map scales.
-For example, the legacy Sembara map currently includes the following calibration.
-This records an older independent export, **not** the authoritative baseline scale.
-Do not copy its pixel spacing into the new core manifest; see the migration status
-below.
-
-```yaml
-calibration:
-  milesPerPixel: 0.5950413223140496
-  imageSize: [2308, 2468]
-  imageSha256: d9f0f94036483065b5a15e86afdc84c2f7bb2704b81abb4a3ca4b8532dda8913
-```
-
-Measure distance in miles per **original image pixel**. The required fields are a
-positive `milesPerPixel` and the original integer `imageSize: [width, height]`.
-The two display axes are scaled independently, including on stretched images.
-
-`imageSha256` is an optional SHA-256 fingerprint of the original image. Existing
-Taelgar blocks include it so replacing, resizing, or cropping an image disables
-measurement until the calibration and fingerprint are checked. The image remains
-viewable. A missing hash in the renderer or a mismatched hash also disables
-measurement when the block specifies a fingerprint. Invalid explicit calibration
-never falls back to the older `scale` field.
-
-An explicit calibration takes priority over `scale` and `unit` and reports miles.
-Blocks without `calibration` retain their authored `scale` and `unit`; without
-either field they show **map units**. These legacy scale values apply to display
-coordinates, so use source-pixel calibration for accurate image measurement.
-
-Editing these values takes effect when Obsidian renders the block again, without
-rebuilding the plugin. The website receives changes through content publication.
-
-## Legacy export registration and baseline development
-
-V1 blocks store the scale of each exported image. The historical reference
-image, `assets/world-map-regions-new.png`, was calibrated using 245 horizontal
-grid edges spanning 123 hexes. The measured spacing was 20.166667 image pixels
-per 24 miles, with a 0.091-pixel edge-fit RMS residual. The table below records
-how the other images were registered to that raster. The native world canvas
-has its own scale of 0.6 miles per pixel.
-
-Other exports were registered to the reference using matching landmarks, a
-robust affine fit, and rejection of inconsistent matches. Every fit supported
-a uniform source-pixel scale of 1, 1/2, or 2/3 relative to the reference, within
-0.06%; no geographic transform is used at runtime. These comparisons establish
-relationships between exported rasters, not an independent physical calibration.
-Median fit residuals are in reference-image pixels:
-
-| Image under `assets/` | Source pixels | Reference pixels per source pixel | Matching landmarks | Median residual |
-| --- | --- | --- | --- | --- |
-| `taelgar-world-map.png` | 11329 × 9419 | 1/2 | 2527 | 0.236 |
-| `world-map-regions-new.png` | 7200 × 4536 | 1 | Reference | — |
-| `north-sentinels-map.png` | 1042 × 953 | 1 | 696 | 0.163 |
-| `region-central-highlands.png` | 1876 × 2930 | 1/2 | 304 | 0.188 |
-| `region-drankorian-hinterland.png` | 4429 × 2232 | 1/2 | 217 | 0.255 |
-| `sembara-region-map.png` | 2192 × 2507 | 1/2 | 411 | 0.176 |
-| `sembara-regions.png` | 2308 × 2468 | 1/2 | 271 | 0.206 |
-| `north-green-sea-region.png` | 2534 × 1076 | 2/3 | 246 | 0.204 |
-| `region-northwest-coast.png` | 1340 × 1187 | 1 | 207 | 0.285 |
-| `upper-istaros-region-map.png` | 2013 × 1693 | 1/2 | 363 | 0.174 |
-| `region-west-green-sea.png` | 1753 × 3220 | 1/2 | 147 | 0.222 |
+## Coordinates and distance
 
 Version 2 maps use the original Photoshop canvas coordinates and a fixed scale
 of **0.6 miles per native pixel**. Both website and Obsidian accept per-map crops
@@ -191,7 +113,7 @@ for numbering and [map crops](map-editor.md#per-map-crop) for examples.
 
 In Obsidian, **Latitude** in **Layers** offers **Off**, **Major** (equator,
 23.5° N tropic, and 66.5° N Arctic Circle), and **Major + 5°** (also 5° N
-through 60° N). In the map editor the same control is below the map. The
+through 60° N). The
 burgundy lines use the MapV4 Photoshop graticule, with the equator at native
 Y 11199.5 and 140 pixels per degree. The bottom-left readout includes latitude
 to the nearest tenth of a degree when either the coordinate grid or latitude
@@ -201,32 +123,9 @@ exports.
 
 Version 2 maps draw opt-in symbols and names from place notes’ `Metadata:map:v2` blocks. Both hosts use the same zoom thresholds, independent controls for points of interest and place names, and collision handling. The website includes only places available to the reader and links them in the current date and campaign context. Place notes can also carry an invisible geographic position. See [Place POI or label](map-editor.md#place-poi-or-label).
 
-River and road notes can carry `mapPath: {kind, importance, source}`. The source
-is a vault-root-relative `.map-path.json` file containing `{version: 1, points}`;
-legacy inline `points` remains readable. Version 2
-maps render these ordered Photoshop-coordinate polylines in blue (river) or
-brown (road), clipped to the crop, with the same importance thresholds as towns.
-They have no implicit closing edge or layer toggles. Published paths include
-only notes available in the reader's date/campaign context and link to their
-pages. The Obsidian editor supports point edits and freehand tracing, saving the
-geometry file and only the selected note's `mapPath` field; see [rivers and roads](map-editor.md#rivers-and-roads).
-
-For each segment, the renderer first undoes the display bounds' horizontal and
-vertical scaling to recover source-pixel differences. It multiplies those by
-`milesPerPixel` miles per source pixel, takes the planar distance,
-and adds it to the route. The old authored `scale` is not applied again.
-
-For legacy calibrated image blocks, publication records original-image SHA-256
-hashes; local preparation and Obsidian verify those hashes. Version 2 manifest
-maps use the fixed Photoshop pixel scale without a configured image hash.
-The same block therefore produces the same physical distance on both surfaces.
-
 ## Delivery and maintenance
 
-Version 2 maps reference a `.map.json` file in the vault. The store discovers
-`.map.json` manifests, `.map-layers.json` region assets, and `.map-detail.json`
-regional artwork manifests; ordinary JSON files
-are not automatically published.
+Version 2 maps reference a `.map.json` file in the vault. The store reads map manifests from files ending in `.map.json`.
 The source can be a quoted wikilink, an exact vault path, or a path relative to
 the note. Missing qualified paths never fall back to a matching basename. The
 manifest's PNG path resolves exactly relative to the manifest, and normal folder
@@ -234,12 +133,11 @@ publication folder exclusions apply to both files.
 
 Preparation validates pixel or square-grid crop bounds and fully decodes the static
 PNG before tiling. The tiny version 2 manifest contains `version`, `image`
-and `sourceOffset`, plus optional shared `layers` file references. Image dimensions
+and `sourceOffset`. Image dimensions
 come from the PNG. The shared Taelgar grid
 sets the scale to 0.6 miles/pixel. Rendering subtracts `sourceOffset` from saved
 geometry, so a different export extent preserves geographical positions. Crops
-are intersected with available coverage; a disjoint crop displays an error. Invalid referenced baselines
-fail publication preparation; quick local preview shows a map warning while
+are intersected with available coverage; a disjoint crop displays an error. An invalid authored map fence, including malformed YAML, fails publication preparation with a source location; quick local preview shows a map warning while
 other pages remain available. Notes excluded from all publication are ignored.
 The snapshot carries `mapManifest` and image `mapImageInfo`
 metadata into both regular and compiled Worker renderers; requests perform no
@@ -252,10 +150,7 @@ release the Obsidian plugin separately.
 
 The website and local Node preview generate 512-pixel WebP tiles at multiple
 zoom levels for map images with an original edge of at least 2,048 pixels or a
-file size of at least 1 MiB. Selection uses the actual image rather than its
-authored display bounds. Smaller images, animations, and maps with nonzero-origin
-bounds remain image overlays. Undecodable legacy images remain available through their
-original URLs, with a preparation warning instead of a tile pyramid.
+file size of at least 1 MiB. Smaller PNGs display directly as image overlays.
 
 The viewer requests tiles for the visible area and zoom level. Generated tile
 URLs include a hash of the source bytes and tile recipe, so changed imagery gets
@@ -266,68 +161,6 @@ Obsidian reads the local original. For version 2 basemaps of at least
 view draws visible tiles in memory and uses a smaller copy for overview
 zooms. Closing the last view releases both copies. If bitmap decoding is
 unavailable, the viewer displays the PNG directly.
-
-For legacy image blocks, deploying core enables the cache policy for existing
-published tiles. Republish content to generate tiles for newly eligible maps; the existing viewer can read
-the same tile metadata, so either deployment order works. These are separate
-release actions and neither is performed by local preparation or tests.
-
-The controller is bundled into the existing map-only browser asset. The Worker
-uses source hashes already present in published snapshots. Local previews must restart after core or source-image changes.
-
-When replacing a calibrated image, verify a known distance on the replacement
-image or register it against the reference image. Update `milesPerPixel`,
-`imageSize`, and `imageSha256` in every block using
-that image. New maps only need an authored block; no core code or plugin rebuild
-is required. Do not infer miles per pixel from a compressed
-thumbnail, current browser pixels, tile pixels, or the old display bounds.
-
-Regression coverage includes 24-mile cardinal and diagonal distances at different
-source resolutions and display bounds, the independent 123-hex span,
-changed-image rejection, route totals, multiple maps, keyboard use, controls,
-and Node/Worker map rendering. Tracing checks cover curved geometry, disconnected
-strokes, coalesced pointer events, whole-stroke Undo, cancellation, and navigation
-restoration. Obsidian adapter checks cover local image resolution/hash caching,
-component disposal, stale asynchronous work, bundle integrity, and installation
-into a disposable fixture. Real-vault activation is a separate step.
-Area checks cover known shapes, concavity, reversed winding, large coordinate
-origins, stretched display bounds, dense traces, invalid rings, automatic and
-explicit closure, independent outlines, Undo, and Clear.
-Sketch checks cover mode switching, separate measurement state, missing
-calibration, per-map isolation, disposal, and Clear. Closure correction checks
-cover tiny loops, touches, overshoots, zoom sensitivity, winding, and retention
-of substantial crossings.
-
-Shared region borders now render in both hosts over PNGs or tiles, with names, optional note links, and per-map opt-in layer
-checkboxes (`toggleableLayers`, empty by default). They use Photoshop coordinates and
-clip to each map crop. See [region layers](map-layers.md) and
-[authoring](map-editor.md#region-borders).
-
-
-## Regional detail artwork
-
-Version 2 blocks can opt into separate, higher-resolution artwork with
-`details: [assets/maps/aveil.map-detail.json]`. These paths are exact and relative
-to the vault root. A version 1 detail manifest records a name, relative PNG path,
-world footprint, expected pixel dimensions and optional zoom fade thresholds.
-The world raster remains underneath; all geometry and measurements retain their
-world coordinates. PNGs load near their reveal zoom and visible footprint, clip
-to the block's crop, and render below vector features. There are no automatic
-layer checkboxes. Later listed artwork wins overlapping areas.
-
-See [regional artwork](map-editor.md#regional-artwork) for the complete format,
-editor guide/template export, Photoshop export command and limits. The website
-fully decodes each referenced static PNG during preparation, validates its exact
-canvas dimensions and aspect ratio, preserves the original PNG/alpha, and carries
-`mapDetail` and `mapImageInfo` in compiled snapshots. The PNG's
-public asset URL is resolved at render time. Referenced invalid or excluded
-artwork prevents publication; a runtime image-load failure leaves the world
-visible. Regional PNGs currently use lazy image overlays, not tile pyramids.
-
-Deploy code supporting details before publishing notes that use them, and install
-or release the plugin separately. Existing blocks without `details` keep their
-current behavior; existing snapshots need no migration. New regional manifests,
-PNGs, and block attachments require content publication to appear on the website.
 
 ## Reusable viewer and map catalogue
 
@@ -350,7 +183,7 @@ npm run maps:pack
 
 Run `npm run test:ui:map-places` to check the shared labels at overview and close zoom, including font loading, collision priority, native offsets and both layer toggles in Chromium.
 
-The archive is `.cache/packages/taelgar-maps-0.6.0.tgz`. CI also builds it and
+The archive is `.cache/packages/taelgar-maps-0.7.0.tgz`. CI also builds it and
 attaches it as the **taelgar-maps** artifact. A consuming app installs the archive
 and locks its integrity; its own build bundles the viewer. `maps:build` produces
 the unpacked package. These commands do not publish to a package registry or
@@ -378,13 +211,12 @@ The version 1 list returns `revision`, effective `context`, `total`, pagination,
 `title`, source `page`, a full-image `preview` URL, `sourceRevision`, and
 `coordinates`. Preview currently uses the original map image, not a thumbnail.
 A request with `id` returns `map`, including the same summary and its resolved
-`config`. Imagery, tiles, regional artwork, feature links and region links use
+`config`. Imagery, tiles and place links use
 absolute URLs on the requested origin. Crops, calibration, grids and geometry
 are the same values consumed by the existing viewer.
 
 A map identity combines its source note path and authored block `id`. It survives
-prose, block-order and view-setting changes. Give long-lived maps unique block
-IDs. Without one, identity uses the normalized block text and changes when the
+prose, block-order and view-setting changes. Editable maps require a unique block ID within the source note. Without one, identity uses the normalized block text and changes when the
 block changes. Duplicate identities in one visible page are omitted with a
 warning. Invalid maps and unsafe comment syntax are isolated with warnings;
 unavailable direct map requests return 404.
@@ -400,14 +232,6 @@ The hash-verified `runtime/maps.json` contains source bodies with map blocks.
 The Worker loads it on the first catalogue request and reuses it within that
 snapshot. Filtering and resolution happen per request. Article rendering reads
 its own prepared note shard independently.
-
-For a manual regression pass after the website release, open existing tiled and
-legacy maps and check pan/zoom/Fit map, crops, grid views and coordinates, region toggles,
-regional detail imagery, distance/area measurement, Sketch/Undo/Clear, and mobile
-navigation. Compare the same map in Obsidian; installed plugin artifacts are
-updated only by the separate plugin release workflow. Automated checks include
-Node and Worker catalogue parity, context isolation, package
-packing and the existing website/Obsidian map suites.
 
 The common toolbar exposes Ping only to shared hosts that supply `onPing`. The
 host broadcasts source-local coordinates and calls `showPing` on recipients;

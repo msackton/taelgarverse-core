@@ -1,5 +1,5 @@
 import blocks from './markdown-blocks.cjs';
-const {scanCodeBlocks,scanFencedCodeBlocks,splitLinesWithPositions,applyReplacements,prefixMarkdownLines}=blocks;
+const {trackFenceBoundaries,scanCodeBlocks,scanFencedCodeBlocks,splitLinesWithPositions,applyReplacements,prefixMarkdownLines}=blocks;
 
 function scanSectionHeadings(text, fences) {
   const lines = splitLinesWithPositions(text);
@@ -31,4 +31,4 @@ function scanSectionHeadings(text, fences) {
 }
 
 
-export {scanCodeBlocks,scanFencedCodeBlocks,splitLinesWithPositions,applyReplacements,prefixMarkdownLines,scanSectionHeadings};
+export {trackFenceBoundaries,scanCodeBlocks,scanFencedCodeBlocks,splitLinesWithPositions,applyReplacements,prefixMarkdownLines,scanSectionHeadings};

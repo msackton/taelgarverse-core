@@ -22,9 +22,9 @@ test('publication filters whole-note exclusions and secret spans from stores, sn
     'Public.md':'---\r\ntags: [status/wip]\r\naliases: [SECRET_YAML_CANARY] ##secret\r\n---\r\n# Public\r\n\r\n[[Stub]]\r\n\r\n'+
       '%%SECRET\r\nSECRET_BODY_CANARY\r\n%%\r\n%%SECRET[42]%%\r\n'+
       '%% Ordinary aside %%\r\n%%^Campaign:none%%\r\nCampaign aside.\r\n%%^End%%\r\n',
-    'Stub.md':'---\nnoPublish: false\ntags: [person, status/stub]\naliases: [Stub alias canary]\nmapPath: {source: _maps/missing.json}\n---\nSTUB_BODY_CANARY\n\n```dataview\nINVALID STUB QUERY\n```',
+    'Stub.md':'---\nnoPublish: false\ntags: [person, status/stub]\naliases: [Stub alias canary]\n---\nSTUB_BODY_CANARY\n\n```dataview\nINVALID STUB QUERY\n```\n\n```taelgar-map\nsource: [\n```',
     'Scalar.md':'---\ntags: "#STATUS/STUB"\n---\nSCALAR_STUB_CANARY',
-    'NoPublish.md':'---\nnoPublish: true ##secret\naliases: [NoPublish alias canary]\nmapPath: {source: _maps/missing.json}\n---\nNO_PUBLISH_BODY_CANARY\n\n```dataview\nINVALID UNPUBLISHED QUERY\n```',
+    'NoPublish.md':'---\nnoPublish: true ##secret\naliases: [NoPublish alias canary]\n---\nNO_PUBLISH_BODY_CANARY\n\n```dataview\nINVALID UNPUBLISHED QUERY\n```\n\n```taelgar-map\nsource: [\n```',
     'Kept.md':'---\nnoPublish: false\ntags: [status/stubbed]\n---\nA different tag remains published.',
     'String.md':'---\nnoPublish: "true"\n---\nA string is not a boolean.',
   };
@@ -41,7 +41,7 @@ test('publication filters whole-note exclusions and secret spans from stores, sn
   for(const source_dir of [vault,exported]){
     const store=new Store({...settings,source_dir});
     assert.deepEqual([...store.bySlug.keys()],['kept','public','string']);
-    assert.equal(store.lookup('Stub alias canary').status,'missing');assert.equal(store.mapPathFiles.size,0);
+    assert.equal(store.lookup('Stub alias canary').status,'missing');
     assert.equal(store.lookup('NoPublish alias canary').status,'missing');
     assert.equal(store.lookup('SECRET_YAML_CANARY').status,'missing');
     assert.doesNotMatch(store.bySlug.get('public').note.source,/SECRET_/);

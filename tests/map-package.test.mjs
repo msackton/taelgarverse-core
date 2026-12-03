@@ -17,7 +17,7 @@ test('packed map package bundles independently with a DOM-free coordinates entry
   execFileSync('tar',['-xzf',archive,'-C',temporary],{windowsHide:true});
   const output=path.join(temporary,'package');
   const manifest=JSON.parse(await fs.readFile(path.join(output,'package.json'),'utf8'));
-  assert.equal(manifest.version,'0.6.0');
+  assert.equal(manifest.version,'0.7.0');
   const members=(await fs.readdir(output,{recursive:true})).map(file=>file.split(path.sep).join('/'));
   for(const file of ['package.json','README.md','LICENSE','dist/viewer.js','dist/coordinates.js','dist/sketch.js','dist/viewer.d.ts','dist/sketch.d.ts','dist/styles.css'])assert.ok(members.includes(file),file);
   assert.ok(!members.some(file=>file.startsWith('src/') || file.startsWith('node_modules/')));
@@ -31,11 +31,11 @@ test('packed map package bundles independently with a DOM-free coordinates entry
   assert.equal(coordinates.formatMapPoint(coordinates.parseMapPoint('5440,5680')),'5440,5680');
   assert.equal(coordinates.latitudeAtY(coordinates.yAtLatitude(23.5)),23.5);
   assert.equal(coordinates.formatMapLatitude(coordinates.yAtLatitude(-5)),'5.0° S');
-  for(const removed of ['MAP_GRID','hexCenter','hexVertices','pointToHex','visibleHexes'])assert.equal(removed in coordinates,false);
+  for(const removed of ['MAP_GRID','hexCenter','hexVertices','pointToHex','visibleHexes','measurementOptions'])assert.equal(removed in coordinates,false);
   const sketch=await import(pathToFileURL(path.join(output,'dist/sketch.js')));assert.deepEqual(sketch.applySketchCommand([],{type:'clearDrawings'}),[]);
-  const css=await fs.readFile(path.join(output,'dist/styles.css'),'utf8');assert.match(css,/\.leaflet-container/);assert.match(css,/\.map-measure-controls/);assert.match(css,/\.map-widget-header/);assert.doesNotMatch(css,/url\(images\//);
+  const css=await fs.readFile(path.join(output,'dist/styles.css'),'utf8');assert.match(css,/\.leaflet-container/);assert.match(css,/\.map-tool-readout/);assert.match(css,/\.map-widget-header/);assert.doesNotMatch(css,/url\(images\//);
   assert.match(css,/SIL Open Font License, Version 1\.1/);assert.equal(css.match(/data:font\/woff2;base64,/g)?.length,2);
   const viewer=await build({absWorkingDir:output,entryPoints:['dist/viewer.js'],bundle:true,write:false,platform:'browser',format:'esm',external:['leaflet'],metafile:true,logLevel:'silent'});
-  assert.match(viewer.outputFiles[0].text,/mountMap/);assert.doesNotMatch(viewer.outputFiles[0].text,/node:|from "\.\.\//);
+  assert.match(viewer.outputFiles[0].text,/mountMap/);assert.doesNotMatch(viewer.outputFiles[0].text,/updateDetails|updateRegions|openRegionNote|baseImagePane|map-measure-controls/);assert.doesNotMatch(viewer.outputFiles[0].text,/node:|from "\.\.\//);
   assert.ok(Object.keys(viewer.metafile.inputs).every(file=>file.startsWith('dist/')),'consumer needs only the packed files');
 });

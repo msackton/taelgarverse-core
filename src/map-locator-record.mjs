@@ -97,10 +97,31 @@ export function mapNoteHeader(text){
   return header?.index===0?header:null;
 }
 
+function maskHtmlComments(text) {
+  if(!text.includes('<!--'))return text;
+  // A literal HTML opener in a Markdown example must not swallow a later
+  // authored v2 record. Preserve source offsets for diagnostics and edits.
+  if(!mightHaveMapRecordV2(text))return text.replace(/<!--[\s\S]*?(?:-->|$)/g,blank);
+  const ranges=codeRanges(text);
+  let result='',cursor=0,range=0;
+  for(let start=text.indexOf('<!--');start!==-1;start=text.indexOf('<!--',cursor)){
+    while(range<ranges.length && ranges[range][1]<=start)range++;
+    result+=text.slice(cursor,start);
+    if(range<ranges.length && ranges[range][0]<=start){
+      cursor=ranges[range][1];
+      result+=text.slice(start,cursor);
+    }else{
+      const close=text.indexOf('-->',start+4);
+      cursor=close===-1?text.length:close+3;
+      result+=blank(text.slice(start,cursor));
+    }
+  }
+  return result+text.slice(cursor);
+}
+
 function mapContext(text,v2Only) {
   const header=mapNoteHeader(text);
-  const masked=(header?blank(header[0])+text.slice(header[0].length):text)
-    .replace(/<!--[\s\S]*?(?:-->|$)/g,blank);
+  const masked=maskHtmlComments(header?blank(header[0])+text.slice(header[0].length):text);
   const spans=[];
   try{
     if(!header && /^\uFEFF?---[ \t]*\r?\n/.test(text))throw new Error('The note has unclosed frontmatter.');

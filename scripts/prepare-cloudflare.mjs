@@ -26,7 +26,6 @@ import {DerivativeCache} from './derivative-cache.mjs';
 import {compileRuntime} from './compile-runtime.mjs';
 import {compileEvents} from './compile-events.mjs';
 import {withPublicationProgress} from './publication-progress.mjs';
-import {readMapPathFile} from '../src/map-path-files.mjs';
 
 const writeJSON = (file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(value)+'\n');};
 export function loadCloudflareConfig() {
@@ -50,8 +49,6 @@ export async function prepareContent(settings=loadSettings(),output=path.join(RO
   const uploads=[];
   const {store,homeSource,registry,indexes,campaignHomes}=await timed('Reading vault content',()=>{
     const store=new Store(settings);
-    for(const entry of store.entries)if(entry.mapPathError)
-      throw new Error(entry.id+': '+entry.mapPathError);
     const homeSource=settings.home_source ? readWebsiteMarkdown(settings.home_source) : null;
     const {indexes,registry}=readVaultCampaignRegistry(settings.vault_dir);
     const campaignHomes=readCampaignHomes(settings);
@@ -59,27 +56,23 @@ export async function prepareContent(settings=loadSettings(),output=path.join(RO
     return {store,homeSource,registry,indexes,campaignHomes};
   });
   const eventData=await timed('Compiling authored event sources',()=>compileEvents(store,path.join(output,'event-source-cache.json')));
+  await timed('Preparing map tiles',()=>prepareMaps(store,path.join(ROOT,'.cache/maps'),derivativeCache,{homeSource,campaignHomes}));
   const materialization=materialize ? await timed('Materializing Dataview queries',()=>materialize(store)) : undefined;
   const coreMeta=JSON.parse(fs.readFileSync(path.join(settings.vault_dir,'.obsidian/metadata.json'),'utf8'));
   const cleanup=await timed('Removing unsupported fences and empty headings',()=>cleanupPublicationStore(store));
   log('Omitted '+cleanup.omitted.length+' unsupported fences and '+cleanup.sectionsRemoved+' empty headings.');
   if(writePreparedNotes)await saveWorkingNotes(store);
-  await timed('Preparing map tiles',()=>prepareMaps(store,path.join(ROOT,'.cache/maps'),derivativeCache,{homeSource,campaignHomes}));
   const usages=await timed('Discovering image sizes',()=>collectImageUsages(store,{homeSource,campaignHomes}));
   const images=await timed('Preparing responsive images',()=>prepareImages(store,path.join(ROOT,'.cache/images'),{...imageOptions,usages},undefined,imageProgress,derivativeCache));
   const entries=await timed('Packaging notes and assets',async()=>{
     const entries=[];
-    for(const [source,expected] of store.mapPathFiles){
-      const current=readMapPathFile(settings.source_dir,source,{policyRoot:settings.vault_dir});
-      if(current.sha256!==expected.sha256)throw new Error('Path geometry changed after validation: '+source+'; prepare the snapshot again');
-    }
     for (const original of store.entries) {
       const {filename,note,remoteAsset,...entry}=original;
       if (note) {
         entry.note={metadata:note.metadata};
       } else {
         const hash=remoteAsset ? remoteAsset.key.slice('assets/'.length) : await hashFile(filename);
-        if((entry.mapImageInfo || entry.mapManifest || entry.mapLayers || entry.mapDetail) && original.sha256 && hash!==original.sha256)
+        if((entry.mapImageInfo || entry.mapManifest) && original.sha256 && hash!==original.sha256)
           throw new Error('Map asset changed after validation: '+entry.id+'; prepare the snapshot again');
         const cached=path.join(output,'objects',hash);
         if (!remoteAsset && !fs.existsSync(cached)) {

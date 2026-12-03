@@ -9,9 +9,8 @@ const manifest={version:2,image:'shared.png',sourceOffset:[5451,5693],width:100,
 const fence=body=>'~~~taelgar-map\n'+body+'\n~~~\n';
 const selection=(text,index)=>{
   const block=mapFences(text)[index];
-  return {source:block.body.trimEnd(),section:{text,lineStart:block.startLine-1,lineEnd:block.endLine-1}};
+  return {id:block.data?.id,source:block.body.trimEnd()};
 };
-const addId=()=> 'map-test-id';
 const crop={x:5460,y:5700,width:28,height:35};
 const focus={outline:[[5455,5695],[5515,5705],[5490,5760]],featherPx:12,outsideFade:70};
 const numberedMarkers=[
@@ -20,74 +19,40 @@ const numberedMarkers=[
   {number:9,at:{x:5540,y:5780}},
 ];
 
-test('opening an identical rendered fence targets exactly the clicked block, including two in one section',()=>{
-  const text=fence(source)+'\n'+fence(source);
-  const [first,second]=mapFences(text);
-  const target=selection(text,1);
-  assert.equal(capturePresentationBlock(text,target).start,second.start);
-  const sameSection={text,lineStart:0,lineEnd:second.endLine-1};
-  const duplicate={source:target.source,section:sameSection};
-  assert.throws(()=>capturePresentationBlock(text,duplicate),/Cannot identify/);
-  assert.throws(()=>capturePresentationBlock(text,{...duplicate,sectionOrdinal:1,sectionCount:3}),/Cannot identify/);
-  const guard=capturePresentationBlock(text,{...duplicate,sectionOrdinal:1,sectionCount:2});
-  const result=patchMapPresentation(text,guard,{crop},manifest,{newId:addId});
-  assert.deepEqual(mapFences(result.text).map(block=>block.data.id),[undefined,'map-test-id']);
-  assert.ok(result.text.startsWith(first.raw));
+test('each edited block requires a unique stable ID',()=>{
+  const anonymous=fence(source),first=fence(source+'\nid: first'),second=fence(source+'\nid: second');
+  assert.throws(()=>capturePresentationBlock(anonymous,selection(anonymous,0)),/unique id/);
+  assert.throws(()=>capturePresentationBlock(first+first,{id:'first'}),/Duplicate map block id/);
+  const note=first+anonymous+second;
+  const guard=capturePresentationBlock(note,selection(note,2));
+  const result=patchMapPresentation(note,guard,{crop},manifest);
+  assert.ok(result.text.startsWith(first+anonymous));
+  assert.equal(result.block.id,'second');
   assert.deepEqual(result.block.crop,crop);
-  assert.equal(capturePresentationBlock(result.text,{id:result.block.id}).start,second.start);
 });
 
-test('a stale section snapshot follows an unambiguous identical block through prose edits',()=>{
-  const original='Before\n\n'+fence(source)+'\nMiddle\n\n'+fence(source)+'\nAfter\n';
-  const before='New line\n\n'+original;
-  const selected=capturePresentationBlock(before,selection(original,1));
-  assert.equal(selected.start,mapFences(before)[1].start);
-  const changed=before.replace('After','Revised ending');
-  const result=patchMapPresentation(changed,selected,{showKey:true},manifest,{newId:addId});
-  assert.equal(mapFences(result.text)[0].data.id,undefined);
-  assert.equal(mapFences(result.text)[1].data.id,'map-test-id');
-  assert.ok(result.text.startsWith('New line\n'));
-  assert.ok(result.text.endsWith('Revised ending\n'));
-  const surrounded='Added before\n'+original+'Added after\n';
-  assert.equal(capturePresentationBlock(surrounded,selection(original,1)).start,mapFences(surrounded)[1].start);
-  const windows=original.replaceAll('\n','\r\n');
-  assert.equal(capturePresentationBlock(windows,selection(original,1)).start,mapFences(windows)[1].start);
+test('guarded saves locate an unchanged ID through unrelated prose and fence movement',()=>{
+  const first=fence(source+'\nid: first'),second=fence(source+'\nid: second');
+  const original='Before\n\n'+first+'\nMiddle\n\n'+second+'\nAfter\n';
+  const guard=capturePresentationBlock(original,selection(original,1));
+  const moved='New text\n\n'+second+'\n'+first;
+  const result=patchMapPresentation(moved,guard,{showKey:true},manifest);
+  assert.deepEqual(mapFences(result.text).map(block=>block.data.id),['second','first']);
+  assert.ok(result.text.endsWith(first));
+  const windows=moved.replaceAll('\n','\r\n');
+  assert.ok(patchMapPresentation(windows,guard,{crop},manifest).text.includes('\r\n'));
 });
 
-test('an externally changed or deleted duplicate cannot silently redirect the draft to a sibling',()=>{
-  const single=fence(source);
-  const text=single+single;
-  for(const index of [0,1]){
-    const target=selection(text,index),guard=capturePresentationBlock(text,target);
-    assert.throws(()=>patchMapPresentation(single,guard,{showKey:true},manifest,{newId:addId}),/changed or is ambiguous/);
-    assert.throws(()=>capturePresentationBlock(single,target),/changed or is ambiguous/);
-  }
-  const guarded=capturePresentationBlock(text,selection(text,0));
-  const modified=single.replace('source:', 'height: 130px\nsource:');
-  assert.throws(()=>patchMapPresentation(modified+single,guarded,{showKey:true},manifest,{newId:addId}),/changed or is ambiguous/);
-  const other=patchMapPresentation(single+modified,guarded,{showKey:true},manifest,{newId:addId});
-  assert.ok(other.text.endsWith(modified));
-});
-
-test('a changed anonymous selection cannot move to a sibling that acquired the old body',()=>{
-  const first=fence(source+'\nheight: 400'),second=fence(source+'\nheight: 500');
-  const before='# Original\n'+first+'\n# Sibling\n'+second;
-  const after='# Original\n'+first.replace('400','600')+'\n# Sibling\n'+first;
-  const guard=capturePresentationBlock(before,selection(before,0));
-  assert.throws(()=>patchMapPresentation(after,guard,{showKey:true},manifest),/changed or is ambiguous/);
-  assert.throws(()=>capturePresentationBlock(after,{source:guard.body,lineHint:guard.lineHint}),/changed or is ambiguous/);
-});
-
-test('new anonymous copies require an unambiguous location when the map count changes',()=>{
-  const anonymous=fence(source+'\nheight: 400');
-  const guard=capturePresentationBlock(anonymous,selection(anonymous,0));
-  const replaced=anonymous.replace('400','600')+'\n# Inset\n'+anonymous;
-  assert.throws(()=>patchMapPresentation(replaced,guard,{showKey:true},manifest),/changed or is ambiguous/);
-  const original='# Original\n'+anonymous;
-  const target=capturePresentationBlock(original,selection(original,0));
-  const expanded=original+'\n# Inset\n'+anonymous;
-  const saved=patchMapPresentation(expanded,target,{showKey:true},manifest,{newId:addId});
-  assert.deepEqual(mapFences(saved.text).map(block=>block.data.id),['map-test-id',undefined]);
+test('changed, deleted, and duplicated fences conflict, including changes after rendering',()=>{
+  const first=fence(source+'\nid: first'),second=fence(source+'\nid: second');
+  const original=first+second;
+  const observed=selection(original,0),guard=capturePresentationBlock(original,observed);
+  const changed=first.replace('source:', 'height: 130px\nsource:')+second;
+  for(const note of [changed,second,first+original])
+    assert.throws(()=>patchMapPresentation(note,guard,{showKey:true},manifest),/changed or is ambiguous/);
+  assert.throws(()=>capturePresentationBlock(changed,observed),/rendered map block changed/);
+  assert.throws(()=>capturePresentationBlock(second,observed),/rendered map block changed/);
+  assert.throws(()=>capturePresentationBlock(first+original,observed),/Duplicate map block id/);
 });
 
 test('sparse writes retain exact crop notation, unrelated YAML, comments, and native offset geometry',()=>{
@@ -141,15 +106,15 @@ showKey: true # Toggle comment`;
 
 test('sparse flow-map writes preserve the surrounding container and untouched values',()=>{
   const raw=`> - ~~~taelgar-map
->   {version: 2, showKey: true # this stays
+>   {version: 2, id: flow-map, showKey: true # this stays
 >   , source : 'maps/shared.map.json', custom : [1,  2], # extra
 >   }
 >   ~~~
 
 > - Keep the sibling.
 `;
-  const selected=capturePresentationBlock(raw,{lineHint:0});
-  const result=patchMapPresentation(raw,selected,{showKey:undefined,focus,numberedMarkers},manifest,{newId:addId});
+  const selected=capturePresentationBlock(raw,{id:'flow-map'});
+  const result=patchMapPresentation(raw,selected,{showKey:undefined,focus,numberedMarkers},manifest);
   assert.equal(result.block.showKey,undefined);
   assert.deepEqual(result.block.focus,focus);
   assert.deepEqual(result.block.numberedMarkers,numberedMarkers);
@@ -161,10 +126,10 @@ test('sparse flow-map writes preserve the surrounding container and untouched va
 });
 
 test('unknown fields and invalid draft geometry fail before publishing an edit',()=>{
-  const text=fence(source),guard=capturePresentationBlock(text,{lineHint:0});
-  assert.throws(()=>patchMapPresentation(text,guard,{source:'other'},manifest,{newId:addId}),/Unexpected map presentation field/);
-  assert.throws(()=>patchMapPresentation(text,guard,{focus:{...focus,outline:[[0,0],[50,50],[0,50],[50,0]]}},manifest,{newId:addId}),/cross or touch/);
-  assert.throws(()=>patchMapPresentation(text,guard,{numberedMarkers:[numberedMarkers[0],numberedMarkers[0]]},manifest,{newId:addId}),/Duplicate numbered marker/);
+  const text=fence(source+'\nid: example'),guard=capturePresentationBlock(text,{id:'example'});
+  assert.throws(()=>patchMapPresentation(text,guard,{source:'other'},manifest),/Unexpected map presentation field/);
+  assert.throws(()=>patchMapPresentation(text,guard,{focus:{...focus,outline:[[0,0],[50,50],[0,50],[50,0]]}},manifest),/cross or touch/);
+  assert.throws(()=>patchMapPresentation(text,guard,{numberedMarkers:[numberedMarkers[0],numberedMarkers[0]]},manifest),/Duplicate numbered marker/);
 });
 
 function host(initial,{live=false}={}){
@@ -184,7 +149,7 @@ function host(initial,{live=false}={}){
   const editors=live?[editor]:[],writes=[];
   const app={workspace:{getLeavesOfType:()=>editors.map(editor=>({view:{file,editor,getMode:()=> 'source'}}))},
     vault:{getAbstractFileByPath:()=>file,read:async()=>disk,process:async(file,fn)=>{disk=fn(disk);writes.push(disk);}}};
-  return {app,editor,file,writes,get disk(){return disk;},set disk(value){disk=value;}};
+  return {app,editor,editors,file,writes,get disk(){return disk;},set disk(value){disk=value;}};
 }
 
 test('saved edits preserve live unsaved buffers and an external block conflict leaves both copies alone',async()=>{
@@ -220,4 +185,21 @@ test('closed notes save from latest text inside the atomic write',async()=>{
   await assert.rejects(saveMapPresentation(h.app,result.session,{showKey:true},manifest),/draft is retained/);
   assert.equal(h.disk,changed);
   assert.equal(h.writes.length,1);
+});
+
+
+test('divergent split editors and editors opened during atomic save fail without overwriting',async()=>{
+  const text=fence(source+'\nid: example'),h=host(text,{live:true});
+  const session=await openMapPresentation(h.app,h.file.path,{id:'example'});
+  const split={...h.editor,text:text+'Unsaved prose',transactions:[]};
+  h.editors.push(split);
+  await assert.rejects(saveMapPresentation(h.app,session,{crop},manifest),/disagree/);
+  assert.ok(h.editors.every(editor=>editor.transactions.length===0));
+  assert.equal(h.disk,text);
+
+  h.editors.length=0;
+  h.app.vault.process=async(_file,patch)=>{h.editors.push(split);patch(h.disk);};
+  await assert.rejects(saveMapPresentation(h.app,session,{crop},manifest),/opened in an editor/);
+  assert.equal(h.disk,text);
+  assert.equal(split.transactions.length,0);
 });

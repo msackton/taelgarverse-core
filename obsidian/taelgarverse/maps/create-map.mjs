@@ -11,7 +11,7 @@ export function openCreateMap(feature){
     onOpen(){
       const root=this.contentEl,doc=root.ownerDocument;root.classList.add('map-create-dialog');
       const title=doc.createElement('h2');title.textContent='Create map from image';
-      const help=doc.createElement('p');help.textContent='Choose a static PNG exported at the original Taelgar world scale: 1 image pixel = 1 world pixel (0.6 miles). For higher-resolution regional artwork, use Regional artwork in an existing map editor.';root.append(title,help);
+      const help=doc.createElement('p');help.textContent='Choose a static PNG exported at the original Taelgar world scale: 1 image pixel = 1 world pixel (0.6 miles).';root.append(title,help);
       const button=(text,fn)=>{const b=doc.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',fn);root.append(b);return b;};
       const field=(name,type,value)=>{const label=doc.createElement('label');label.textContent=name;const input=doc.createElement('input');input.type=type;input.value=value;input.setAttribute('aria-label',name);label.append(input);root.append(label);return input;};
       this.pick=button('Choose PNG from vault',()=>{
@@ -58,7 +58,7 @@ export function openCreateMap(feature){
         const result=await createMapFiles(this.app,options,{validateImage:bytes=>decodeMapPng(bytes,this.contentEl.ownerDocument),isOpen:()=>!this.closed && feature.active});
         // Creation is complete even if the user closed the dialog while writing.
         new Notice('Created '+result.notePath);
-        if(!this.closed && feature.active){this.close();await feature.edit(result.notePath,{source:result.source,id:result.block.id});}
+        if(!this.closed && feature.active){this.close();await feature.editBlock(result.notePath,{source:result.source,id:result.block.id});}
       }catch(error){if(!this.closed)this.status.textContent=error.message;}
       finally{this.busy=false;if(!this.closed)for(const input of inputs)input.disabled=false;}
     }

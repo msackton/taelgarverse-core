@@ -1,5 +1,5 @@
-// Local-only review harness for the shared viewer while v2 host adapters are
-// being implemented. It serves only explicitly registered files on loopback.
+// Local review harness for the shared viewer and v2 tile delivery.
+// Only explicitly registered files are served on loopback.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import http from 'node:http';
@@ -7,9 +7,9 @@ import {build} from 'esbuild';
 import {parseArgs} from 'node:util';
 import {ROOT} from '../src/config.mjs';
 import {ContentStore,parseNote} from '../src/content-store.mjs';
-import {validateManifest,resolveMapSource,validateMapDefinition} from '../src/map-core.mjs';
+import {validateManifest,resolveMapSource} from '../src/map-core.mjs';
 import {prepareMaps} from './build-maps.mjs';
-import {validateMapLayers,resolvedMapLayers} from '../src/map-layers.mjs';
+import {baselineViewConfig} from '../src/map-block.mjs';
 import sharp from 'sharp';
 
 const {values}=parseArgs({options:{export:{type:'string'},port:{type:'string'},'no-tiles':{type:'boolean',default:false}}});
@@ -17,8 +17,6 @@ if(!values.export)throw new Error('Pass --export <file prefix used with the expo
 const port=Number(values.port??'8878');if(!Number.isInteger(port) || port<1024 || port>65535)throw new Error('Invalid preview port');
 const prefix=path.resolve(values.export),directory=path.dirname(prefix),manifestFile=prefix+'.map.json';
 const metadata=validateManifest(JSON.parse(await fs.readFile(manifestFile,'utf8')));
-delete metadata.regionLayers;
-if(metadata.layers?.length)metadata.regionLayers=resolvedMapLayers(await Promise.all(metadata.layers.map(async relative=>({path:relative,data:validateMapLayers(JSON.parse(await fs.readFile(path.join(directory,relative),'utf8')))}))));
 const image=path.resolve(directory,metadata.image),input=await fs.readFile(image);
 const dimensions=await sharp(input,{limitInputPixels:250_000_000}).metadata();
 if(dimensions.format!=='png')throw new Error('Expected a PNG image');
@@ -28,14 +26,16 @@ const assets=new Map([
   ['/map.png',{filename:image,type:'image/png'}],
   ['/leaflet.css',{filename:path.join(ROOT,'node_modules/leaflet/dist/leaflet.css'),type:'text/css'}],
   ['/maps.css',{filename:path.join(ROOT,'public/maps.css'),type:'text/css'}],
-  ['/editor.css',{filename:path.join(ROOT,'obsidian/taelgarverse/maps/editor.css'),type:'text/css'}],
 ]);
 for(const file of ['latin.woff2','latin-ext.woff2'])assets.set('/fonts/map-labels/'+file,{filename:path.join(ROOT,'public/fonts/map-labels',file),type:'font/woff2'});
 let tile;
 if(!values['no-tiles']){
-  const entry={id:'map.png',target:'map.png',extension:'.png',filename:image,note:null};
-  const note={id:'preview.md',name:'Preview',target:'preview.md',slug:'preview',extension:'.md',note:parseNote('```taelgar-map\nimage: map.png\nbounds: [[0,0],['+manifest.height+','+manifest.width+']]\n```')};
-  const store=new ContentStore([entry,note]);
+  const manifestName=path.basename(manifestFile);
+  const entry={id:metadata.image,target:metadata.image,extension:'.png',filename:image,note:null};
+  const source={id:manifestName,target:manifestName,extension:'.json',filename:manifestFile,note:null,mapManifest:metadata};
+  const block='```taelgar-map\nversion: 2\nsource: '+JSON.stringify(manifestName)+'\n```';
+  const note={id:'preview.md',name:'Preview',target:'preview.md',slug:'preview',extension:'.md',note:parseNote(block)};
+  const store=new ContentStore([entry,source,note]);
   console.log('Preparing reusable local map tiles…');
   const files=await prepareMaps(store,path.join(ROOT,'.cache/maps'));
   tile=entry.mapTiles?.[0];
@@ -43,7 +43,7 @@ if(!values['no-tiles']){
 }
 const w=manifest.width,h=manifest.height,[offsetX,offsetY]=manifest.sourceOffset;
 const crop={x:offsetX+Math.floor(w*.28),y:offsetY+Math.floor(h*.29),width:Math.max(1,Math.floor(w*.22)),height:Math.max(1,Math.floor(h*.27))};
-const common={version:2,source:path.basename(manifestFile),grid:{visible:false,showCoordinates:true}};
+const common={version:2,source:path.basename(manifestFile),grid:{visible:false,showCoordinates:true},height:'720px'};
 const examples=[
   {name:'Full map',block:{...common,id:'full'}},
   {name:'Regional crop',block:{...common,id:'regional',crop,grid:{visible:true}}},
@@ -54,8 +54,7 @@ const examples=[
   examples.push({name:'Subdivision detail',block:{...common,id:'small-squares',
     crop:{x:offsetX+Math.floor((w-width)/2),y:offsetY+Math.floor((h-height)/2),width,height},grid:{visible:true}}});
 }
-const configs=examples.map(({name,block})=>({name,block,config:{version:2,...validateMapDefinition(block,manifest),
-  image:'/map.png',tile,minZoom:-5,maxZoom:6,defaultZoom:-3,fitBounds:true,height:'720px',width:'100%'}}));
+const configs=examples.map(({name,block})=>({name,block,config:{...baselineViewConfig(block,manifest,'/map.png'),tile}}));
 await fs.writeFile(path.join(work,'examples.json'),JSON.stringify(examples,null,2)+'\n');
 const viewerClient=`import {mountMap} from './src/browser/map-view.mjs';
 const examples=${JSON.stringify(configs)};
@@ -70,15 +69,14 @@ function show(){
 }
 select.addEventListener('change',show);delivery.addEventListener('change',show);show();
 window.addEventListener('pagehide',()=>dispose?.());`;
-const client=viewerClient;
 const locatorNote='Crops use Photoshop pixels or inclusive square endpoints. Zoom from 24-mile squares into 6-mile subdivisions. The two digits after the slash give the subdivision row and column.';
-const bundle=await build({absWorkingDir:ROOT,stdin:{contents:client,resolveDir:ROOT},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',logLevel:'silent'});
+const bundle=await build({absWorkingDir:ROOT,stdin:{contents:viewerClient,resolveDir:ROOT},bundle:true,write:false,format:'esm',platform:'browser',target:'es2022',logLevel:'silent'});
 const html=`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Taelgar map baseline preview</title>
 <link rel="stylesheet" href="/leaflet.css"><link rel="stylesheet" href="/maps.css">
 <style>body{margin:0;background:#f4f3ee;color:#26352f;font:15px/1.5 system-ui}main{max-width:1500px;margin:auto;padding:24px}h1{margin:0;font-size:28px}.lead{max-width:1000px}select,button{font:inherit}select{padding:6px;margin-right:20px}figure{margin:16px 0}pre{white-space:pre-wrap;background:white;padding:16px}.note{padding:10px 14px;background:#e9e7df;border-radius:5px}.map-canvas{height:65vh}</style>
 <main><h1>Taelgar map baseline</h1><p class="lead">Local development preview · source artwork at 0.6 miles per pixel · 40 pixels per 24-mile square.</p>
 <p class="note">This source lacks the published map’s geographic labels and retains the source’s full geography. ${locatorNote}</p>
-${'<label>Example <select id="example"></select></label><label>Delivery <select id="delivery">'+(tile?'<option value="tiles">Website tiles</option>':'')+'<option value="image">Original image</option></select></label><div id="host"></div><details><summary>Map definition (illustrative regions)</summary><pre id="definition"></pre></details>'}</main><script type="module" src="/preview.js"></script></html>`;
+${'<label>Example <select id="example"></select></label><label>Delivery <select id="delivery">'+(tile?'<option value="tiles">Website tiles</option>':'')+'<option value="image">Original image</option></select></label><div id="host"></div><details><summary>Map definition</summary><pre id="definition"></pre></details>'}</main><script type="module" src="/preview.js"></script></html>`;
 const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost'),asset=assets.get(url.pathname);

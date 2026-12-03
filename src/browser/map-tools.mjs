@@ -7,7 +7,7 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
   const canPing=scope==='shared'&&typeof options.onPing==='function',pingTimers=new Map();
   const measurePreference='taelgar.map.measureMode';let measureMode='line';
   try{if(win.localStorage.getItem(measurePreference)==='trace')measureMode='trace';}catch{}
-  let editable=options.editable!==false,base=options.drawings??[],pending=[],tool='pan',tracing=true,color='#b34e17',width=3,selection=[],draft=[],gesture=null,pointer=null,zooming=false,disposed=false,nextOperation=0,measurementReady=false,historyBusy=false;
+  let editable=options.editable!==false,base=options.drawings??[],pending=[],tool='pan',tracing=true,color='#b34e17',width=3,selection=[],draft=[],gesture=null,pointer=null,zooming=false,disposed=false,nextOperation=0,historyBusy=false;
   const past=[],future=[];
   const saved=L.layerGroup().addTo(map),preview=L.layerGroup().addTo(map),brush=L.layerGroup().addTo(map);
   const convert=p=>L.latLng(config.bounds[1][0]-p.y,config.bounds[0][1]+p.x);
@@ -52,12 +52,11 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
   const close=button('Close shape',()=>finishDraft(true),{container:sketchPanel});
   const help=doc.createElement('p');help.className='map-tool-help';sketchPanel.append(help);
 
-  const measurement=addMeasurement(L,map,canvas,figure,config.measurement,bounds,{allowSketch:false,history:true,traceOnly:true,autoClose:true,individualReadings:true,strokeMode:measureMode,onHistoryChange:()=>{if(measurementReady)controls();},onActiveChange:active=>{if(!active&&tool==='measure'){tool='pan';syncMode();}}});
-  const measured=measurement.elements;measured.toggle.hidden=true;measured.clear.textContent='Clear measurements';measured.summary.classList.add('map-tool-readout');canvas.append(measured.summary);measured.controls.remove();measured.help.remove();
+  const measurement=addMeasurement(L,map,canvas,figure,config.measurement,bounds,{strokeMode:measureMode,onHistoryChange:controls,onActiveChange:active=>{if(!active&&tool==='measure'){tool='pan';syncMode();}}});
   const viewport=doc.createElement('span');viewport.className='map-tool-viewport';root.append(viewport);
   button('Zoom out',()=>map.zoomOut(),{container:viewport}).textContent='−';button('Zoom in',()=>map.zoomIn(),{container:viewport}).textContent='+';
   button('Fit map',()=>map.fitBounds(bounds),{icon:'fit',container:viewport,small:true});
-  const layers=menu('Layers'),movedLayers=[...figure.querySelectorAll('.map-grid-controls,.map-region-controls,.map-detail-controls,.map-place-controls')];for(const controls of movedLayers)layers.panel.append(controls);layers.details.hidden=!movedLayers.length;
+  const layers=menu('Layers'),movedLayers=[...figure.querySelectorAll('.map-grid-controls,.map-place-controls')];for(const controls of movedLayers)layers.panel.append(controls);layers.details.hidden=!movedLayers.length;
   const caption=figure.querySelector('figcaption'),sourceImage=caption.querySelector('a');
   let restoreSourceImage=()=>{};
   if(sourceImage){
@@ -67,7 +66,7 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
     restoreSourceImage=()=>{for(const [name,value] of Object.entries(attributes))if(value===null)sourceImage.removeAttribute(name);else sourceImage.setAttribute(name,value);sourceImage.replaceChildren(...children);caption.append(sourceImage);};
   }
   const undo=button('Undo',()=>historyAction(true),{icon:'undo',small:true}),redo=button('Redo',()=>historyAction(false),{icon:'redo',small:true});
-  const clear=button('Clear annotations',()=>{if(tool==='measure')measured.clear.click();else if(['sketch','select','erase'].includes(tool))clearSketches();},{icon:'clear',small:true});
+  const clear=button('Clear annotations',()=>{if(tool==='measure')measurement.clear();else if(['sketch','select','erase'].includes(tool))clearSketches();},{icon:'clear',small:true});
   const fullscreenTarget=options.fullscreenTarget??figure;let fullscreenView=null,fullscreenActive=false,fullscreenFrame;
   const afterFullscreenLayout=action=>{if(fullscreenFrame!==undefined)win.cancelAnimationFrame(fullscreenFrame);fullscreenFrame=win.requestAnimationFrame(()=>{fullscreenFrame=win.requestAnimationFrame(()=>{fullscreenFrame=undefined;if(disposed)return;map.invalidateSize({pan:false});action();});});};
   const camera=()=>({center:map.getCenter(),zoom:map.getZoom(),snap:map.options.zoomSnap});
@@ -85,7 +84,6 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
   },{icon:'fullscreen',small:true});
   doc.addEventListener('fullscreenchange',fullscreenChanged);fullscreenChanged();
   const label=doc.createElement('span');label.className='map-tool-scope';label.textContent=scope==='shared'?'Shared':'Temporary';label.title=scope==='shared'?'Drawings save and are shared with this room':'Sketches are private and temporary';root.append(label);
-  map.zoomControl?.remove();
   function controls(){
     const clearingSketches=['sketch','select','erase'].includes(tool),clearLabel=tool==='measure'?'Clear measurements':clearingSketches?scope==='shared'?'Clear shared drawings':'Clear sketches':'Clear annotations';
     clear.disabled=tool!=='measure'&&!clearingSketches;clear.title=clear.disabled?'Choose Sketch or Measure to clear its annotations':clearLabel;clear.setAttribute('aria-label',clearLabel);clear.querySelector('span').textContent=clearLabel;
@@ -99,7 +97,7 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
     const drawingMode=['sketch','select','erase'].includes(tool);
     undo.disabled=tool==='measure'?!measurement.canUndo():!drawingMode||!editable||historyBusy||pending.length>0||!historyAvailable(true);redo.disabled=tool==='measure'?!measurement.canRedo():!drawingMode||!editable||historyBusy||pending.length>0||!historyAvailable(false);
     undo.title='Undo '+(tool==='measure'?'measurement':'sketch change');redo.title='Redo '+(tool==='measure'?'measurement':'sketch change');
-    settings.details.hidden=tool!=='sketch';measured.summary.hidden=tool!=='measure';
+    settings.details.hidden=tool!=='sketch';measurement.summary.hidden=tool!=='measure';
     close.hidden=tool!=='sketch'||draft.length<3;trace.closest('label').hidden=tool!=='sketch';picker.closest('label').hidden=tool!=='sketch';weight.closest('label').hidden=tool!=='sketch';
     help.textContent=tool==='erase'?'Drag to erase parts of strokes. Move faster for a larger brush. Filled shapes erase as a whole.':tracing?'Drag to sketch. Return to the start to close a shape.':'Click or tap to add points; drag to pan. Close shape fills the outline. Choose Pan or press Escape to finish.';
     if(settings.details.hidden)settings.details.open=false;
@@ -227,8 +225,8 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
   const outside=event=>{if(!measureSplit.contains(event.target))closeMeasureMenu();if(!root.contains(event.target))for(const item of [settings,layers])item.details.open=false;};
   const menuKey=event=>{if(event.key==='Escape')for(const item of [settings,layers])if(item.details.open){event.preventDefault();event.stopPropagation();item.details.open=false;item.summary.focus();}};
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointermove',move);canvas.addEventListener('pointerup',up);canvas.addEventListener('pointercancel',lost);canvas.addEventListener('lostpointercapture',lost);canvas.addEventListener('click',stopClick,true);canvas.addEventListener('keydown',keydown);root.addEventListener('keydown',menuKey);doc.addEventListener('pointerdown',outside,true);
-  map.on('click',click);map.on('movestart',lost);map.on('zoomstart',zoomStart);map.on('zoomend',zoomEnd);measurementReady=true;syncMode();redraw();
-  const dispose=()=>{disposed=true;for(const [layer,timer] of pingTimers){win.clearTimeout(timer);layer.remove();}pingTimers.clear();doc.removeEventListener('fullscreenchange',fullscreenChanged);if(fullscreenFrame!==undefined)win.cancelAnimationFrame(fullscreenFrame);if(fullscreenActive)map.options.zoomSnap=fullscreenView.snap;cancel();measurement();measured.summary.remove();saved.remove();preview.remove();brush.remove();restoreSourceImage();for(const controls of movedLayers)if(controls.isConnected)figure.querySelector('figcaption').append(controls);root.remove();header?.remove();figure.classList.remove('map-with-tools');canvas.classList.remove('map-editing','map-tool-drawing');canvas.style.cursor='';for(const [name,fn] of [['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',lost],['lostpointercapture',lost],['click',stopClick],['keydown',keydown]])canvas.removeEventListener(name,fn,name==='click');root.removeEventListener('keydown',menuKey);doc.removeEventListener('pointerdown',outside,true);map.off('click',click);map.off('movestart',lost);map.off('zoomstart',zoomStart);map.off('zoomend',zoomEnd);};
+  map.on('click',click);map.on('movestart',lost);map.on('zoomstart',zoomStart);map.on('zoomend',zoomEnd);syncMode();redraw();
+  const dispose=()=>{disposed=true;for(const [layer,timer] of pingTimers){win.clearTimeout(timer);layer.remove();}pingTimers.clear();doc.removeEventListener('fullscreenchange',fullscreenChanged);if(fullscreenFrame!==undefined)win.cancelAnimationFrame(fullscreenFrame);if(fullscreenActive)map.options.zoomSnap=fullscreenView.snap;cancel();measurement();saved.remove();preview.remove();brush.remove();restoreSourceImage();for(const controls of movedLayers)if(controls.isConnected)figure.querySelector('figcaption').append(controls);root.remove();header?.remove();figure.classList.remove('map-with-tools');canvas.classList.remove('map-editing','map-tool-drawing');canvas.style.cursor='';for(const [name,fn] of [['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',lost],['lostpointercapture',lost],['click',stopClick],['keydown',keydown]])canvas.removeEventListener(name,fn,name==='click');root.removeEventListener('keydown',menuKey);doc.removeEventListener('pointerdown',outside,true);map.off('click',click);map.off('movestart',lost);map.off('zoomstart',zoomStart);map.off('zoomend',zoomEnd);};
   dispose.getState=()=>({drawings:view(),editable});
   dispose.showPing=showPing;
   dispose.update=value=>{if(value.pingEnabled!==undefined){options.pingEnabled=value.pingEnabled;if(!value.pingEnabled&&tool==='ping')choose('pan');}if(value.drawings){base=value.drawings;if(gesture?.kind==='erase')gesture.preview=eraseDrawings(view(),gesture.trail);}if(value.editable!==undefined&&editable!==value.editable){editable=value.editable;if(!editable&&tool!=='ping'){draft=[];choose('pan');}}redraw();};

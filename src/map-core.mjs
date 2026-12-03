@@ -1,7 +1,5 @@
-import {detailSources} from './map-details.mjs';
 // Shared, host-independent coordinates and validation for manifest-based maps.
 // Saved geometry uses Photoshop canvas pixels. Only view configs use PNG-local pixels.
-import {mapLayerPath} from './map-layers.mjs';
 import {validateMapFocus,validateMapNumberedMarkers} from './map-presentation.mjs';
 import geometry from './map-geometry.json' with {type:'json'};
 import {SQUARE_GRID,squareRangeBounds} from './map-square-grid.mjs';
@@ -62,7 +60,7 @@ export function validateManifest(value) {
   require(localPath(value.image) && /\.png$/i.test(value.image),'Manifest image must be a local relative PNG path');
   require(pair(value.sourceOffset) && value.sourceOffset.every(v=>Number.isSafeInteger(v) && v>=0 && v<=100000),
     'sourceOffset must contain two nonnegative integer Photoshop pixel coordinates');
-  require(value.layers===undefined || (Array.isArray(value.layers) && value.layers.length<=20 && value.layers.every(mapLayerPath) && new Set(value.layers).size===value.layers.length),'Manifest layers must be unique relative .map-layers.json paths');
+  require(value.layers===undefined,'Remove the retired layers field from the map manifest');
   return value;
 }
 
@@ -107,22 +105,13 @@ export function validateMapDefinition(data,manifest) {
   require(data.grid?.view===undefined || ['grid','atlas'].includes(data.grid.view),'grid.view must be grid or atlas');
   const focus=validateMapFocus(data.focus), numberedMarkers=validateMapNumberedMarkers(data.numberedMarkers);
   require(data.showKey===undefined || typeof data.showKey==='boolean','showKey must be boolean');
-  detailSources(data.details);
-  const toggles=data.toggleableLayers??[];
-  require(Array.isArray(toggles) && toggles.length<=2000 && toggles.every(v=>typeof v==='string' && v.length>0 && v.length<=1200) && new Set(toggles).size===toggles.length,'toggleableLayers must be an array of unique layer IDs or qualified keys');
-  const availableLayers=manifest.regionLayers??[],toggleKeys=new Set();
-  for(const selector of toggles){
-    const matches=availableLayers.filter(layer=>layer.id===selector || layer.key===selector);
-    require(matches.length===1,'Toggleable layer is missing or ambiguous: '+selector+'; use its vault/path.map-layers.json#layer-id key if needed');
-    toggleKeys.add(matches[0].key);
-  }
-  const regionLayers=availableLayers.map(layer=>({...layer,toggleable:toggleKeys.has(layer.key)}));
+  for(const key of ['details','toggleableLayers'])require(data[key]===undefined,'Remove the retired '+key+' field from the map block');
   const extent=sourceExtent(manifest),requested=data.crop===undefined?extent:resolveCrop(data.crop);
   const left=Math.max(requested.x,extent.x),top=Math.max(requested.y,extent.y);
   const right=Math.min(requested.x+requested.width,extent.x+extent.width),bottom=Math.min(requested.y+requested.height,extent.y+extent.height);
   require(right>left && bottom>top,'Crop does not intersect the exported image');
   const sourceOffset=[...manifest.sourceOffset];
-  return {sourceOffset,...(data.details?.length?{detailLayers:manifest.detailLayers??[]}:{}),...(regionLayers.length?{regionLayers}:{}),
+  return {sourceOffset,
     ...(focus===undefined?{}:{focus}),...(numberedMarkers===undefined?{}:{numberedMarkers}),
     ...(data.showKey===undefined?{}:{showKey:data.showKey}),
     crop:{x:left-extent.x,y:top-extent.y,width:right-left,height:bottom-top},

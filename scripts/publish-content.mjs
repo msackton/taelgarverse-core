@@ -188,13 +188,9 @@ export async function publishContent(options, deps) {
 
 export function buildFingerprint(settings, options, config={}, root=ROOT) {
   const hash = createHash('sha256');
-  // Referenced geometry can live in a Git-ignored authoring folder. Its bytes
-  // must still invalidate publication's unchanged-content checkpoint.
   if(settings.vault_dir && existsSync(settings.vault_dir)){
-    const paths=new Store({...settings,source_dir:settings.vault_dir});
-    hash.update(JSON.stringify({poiSymbols:paths.poiSymbols}));
-    for(const [source,{sha256}] of paths.mapPathFiles)hash.update(JSON.stringify([source,sha256]));
-    for(const entry of paths.entries)if(entry.mapPathError)hash.update(JSON.stringify([entry.id,entry.note.metadata.mapPath,entry.mapPathError]));
+    const store=new Store({...settings,source_dir:settings.vault_dir});
+    hash.update(JSON.stringify({poiSymbols:store.poiSymbols}));
   }
   hash.update(JSON.stringify({excludedFolders:readFolderExclusions(settings.vault_dir)}));
   hash.update(JSON.stringify(readInteractionBundles(settings)));

@@ -40,11 +40,11 @@ export class PlacePlacementView extends ItemView {
       const baseline=await loadObsidianBaseline(this.app,blockSource??JSON.stringify({version:2,source}),sourcePath);
       if(this.closed || request!==this.sequence || !this.feature.active)return;
       const {block,manifest}=baseline;
-      const config=baselineViewConfig({version:2,source:block.source,grid:block.grid,details:block.details,
-        toggleableLayers:block.toggleableLayers,maxZoom:block.maxZoom,height:'100%',width:'100%'},manifest,baseline.config.image);
+      const config=baselineViewConfig({version:2,source:block.source,grid:block.grid,
+        maxZoom:block.maxZoom,height:'100%',width:'100%'},manifest,baseline.config.image);
       this.state.source=baseline.manifestPath;
       this.controller=mountPlacePlacement(this.contentEl,{app:this.app,index:this.feature.placeNotes,config,
-        initialCrop:block.crop?baseline.config.crop:undefined,sourcePath,settings:this.state,skip:this.skip,history:this.history,revealPosition,
+        initialCrop:block.crop?baseline.config.crop:undefined,settings:this.state,skip:this.skip,history:this.history,revealPosition,
         onState:state=>{this.state=state;this.feature.recordPlacementState(state);}});
     }catch(error){
       if(!this.closed && request===this.sequence)this.contentEl.textContent='Place placement unavailable: '+error.message;

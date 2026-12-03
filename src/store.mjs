@@ -1,4 +1,3 @@
-import {validateDetailManifest} from './map-details.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -9,16 +8,13 @@ import {ContentStore,ASSET_TYPES,compileAvailability} from './content-store.mjs'
 import {inspectWebsiteNote} from './website-secrets.mjs';
 import {isPublicationEntry,NO_PUBLISH_MARKER,readFolderExclusions} from './folder-exclusions.mjs';
 import {validateManifest} from './map-core.mjs';
-import {validateMapLayers} from './map-layers.mjs';
-import {validateMapPath} from './map-feature-path.mjs';
-import {readMapPathFile} from './map-path-files.mjs';
 import {mapPlaceIdentity, parsePoiSymbols, placeForMap, POI_SYMBOLS_PATH} from './map-place.mjs';
-import {readMapRecord, selectWorldLocation} from './map-locator-record.mjs';
+import {mightHaveMapRecordV2, parseMapRecordV2, selectWorldLocation} from './map-locator-record.mjs';
 export * from './content-store.mjs';
 
 export class Store extends ContentStore {
   constructor(settings) {
-    const entries = [], warnings = [],pathFiles=new Map();
+    const entries = [], warnings = [];
     let poiSymbols = null;
     const excludedFolders = new Set(readFolderExclusions(settings.vault_dir));
     const walk = directory => {
@@ -39,16 +35,16 @@ export class Store extends ContentStore {
           continue;
         }
         const extension = path.extname(file.name).toLowerCase();
-        const mapManifest = file.name.endsWith('.map.json'),mapLayers=file.name.endsWith('.map-layers.json'),mapDetail=file.name.endsWith('.map-detail.json');
-        if (extension !== '.md' && !ASSET_TYPES.has(extension) && !mapManifest && !mapLayers && !mapDetail) continue;
+        const mapManifest = file.name.endsWith('.map.json');
+        if (extension !== '.md' && !ASSET_TYPES.has(extension) && !mapManifest) continue;
         const entry = {id: relative, filename, target: targetPath(relative), extension, note: null};
-        if (mapManifest || mapLayers || mapDetail) {
+        if (mapManifest) {
           try {
             const bytes=fs.readFileSync(filename);
-            entry[mapDetail?'mapDetail':mapLayers?'mapLayers':'mapManifest']=(mapDetail?validateDetailManifest:mapLayers?validateMapLayers:validateManifest)(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
+            entry.mapManifest=validateManifest(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)));
             entry.sha256=createHash('sha256').update(bytes).digest('hex');
           }
-          catch (error) { entry[mapDetail?'mapDetailError':mapLayers?'mapLayersError':'mapManifestError']=error.message; }
+          catch (error) { entry.mapManifestError=error.message; }
         }
         if (extension === '.md') {
           let source;
@@ -62,13 +58,6 @@ export class Store extends ContentStore {
           entry.title = [entry.note.metadata.title ? titleCase(entry.note.metadata.title) : '',
             titleCase(entry.note.metadata.name || entry.name.replace(/-/g, ' '))].filter(Boolean).join(' ');
           entry.slug = entry.target.slice(0, -3);
-          if(entry.note.metadata.mapPath?.source!==undefined){
-            try{
-              const definition=validateMapPath(entry.note.metadata.mapPath),source=definition.source;
-              const geometry=pathFiles.get(source)??readMapPathFile(settings.source_dir,source,{policyRoot:settings.vault_dir,excludedFolders:[...excludedFolders]});
-              pathFiles.set(source,geometry);entry.mapPathGeometry=geometry.data;
-            }catch(error){entry.mapPathError=error.message;}
-          }
         }
         entries.push(entry);
       }
@@ -77,14 +66,18 @@ export class Store extends ContentStore {
     const calendar=loadCalendarDefinitions(settings.vault_dir,{optional:true});
     for(const entry of entries) {
       const metadata=entry.note?.metadata;
-      if (metadata && /%%\^Metadata:map:v2%%/i.test(entry.note.body)) {
+      if (metadata && mightHaveMapRecordV2(entry.note.body)) {
         const identity = mapPlaceIdentity(entry.id, metadata);
         if (identity) {
-          const location = selectWorldLocation(readMapRecord(entry.note.source));
-          const place = placeForMap(identity, location, poiSymbols);
-          if (place) entry.mapPlace = place;
-          if (location?.symbol === 'auto' && !poiSymbols)
-            warnings.push(entry.id + ': automatic map symbol needs ' + POI_SYMBOLS_PATH);
+          try {
+            const location = selectWorldLocation(parseMapRecordV2(entry.note.source));
+            const place = placeForMap(identity, location, poiSymbols);
+            if (place) entry.mapPlace = place;
+            if (location?.symbol === 'auto' && !poiSymbols)
+              warnings.push(entry.id + ': automatic map symbol needs ' + POI_SYMBOLS_PATH);
+          } catch (error) {
+            warnings.push(entry.id + ': invalid map metadata v2: ' + error.message);
+          }
         }
       }
       if(metadata && isCalendarExpression(metadata.born || metadata.created))
@@ -92,7 +85,6 @@ export class Store extends ContentStore {
     }
     super(entries,warnings,settings);
     this.calendar=calendar;
-    this.mapPathFiles=pathFiles;
     this.poiSymbols=poiSymbols;
   }
 }

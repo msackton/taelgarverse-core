@@ -1,116 +1,32 @@
 import {isDeepStrictEqual} from 'node:util';
 import {CST,Document,Parser,isMap,isScalar,isSeq} from 'yaml';
-import {captureMapBlock,mapFences,mapBlockId,mapDocument,baselineViewConfig} from './map-block.mjs';
+import {mapFences,mapDocument,baselineViewConfig} from './map-block.mjs';
 import {applyReplacements,prefixMarkdownLines,splitLinesWithPositions} from './markdown-fences.mjs';
 
 const presentationFields=new Set(['crop','focus','numberedMarkers','showKey']);
-const normalizedText=text=>text.replaceAll('\r\n','\n');
-const normalizedFence=text=>normalizedText(text).replace(/\n+$/,'');
+const normalizedFence=text=>text.replaceAll('\r\n','\n').replace(/\n+$/,'');
 const conflict=()=>new Error('The selected map block changed or is ambiguous. Your draft is retained. Review the map in its source note. To start from that version, cancel this draft and open the map again.');
 
-export function capturePresentationBlock(text,{source,lineHint,id,section,sectionOrdinal,sectionCount}={}){
-  if(!section || typeof section.text!=='string' || !Number.isInteger(section.lineStart) || !Number.isInteger(section.lineEnd)){
-    const guard=captureMapBlock(text,{source,lineHint,id});
-    if(!id && Number.isInteger(lineHint)){
-      const block=mapFences(text).find(block=>block.start===guard.start);
-      if(lineHint<block.startLine-1 || lineHint>block.endLine-1)throw conflict();
-    }
-    return guard;
-  }
-
-  // Obsidian supplies the rendered note snapshot, even when the current
-  // editor buffer has changed since that rendering.
-  const sectionMaps=mapFences(section.text).filter(block=>
-    block.startLine-1>=section.lineStart && block.startLine-1<=section.lineEnd);
-  const matching=sectionMaps.filter(block=>id?block.data?.id===id:
-    source===undefined || normalizedFence(block.body)===normalizedFence(source));
-  let selected=matching.length===1?matching[0]:undefined;
-  if(!selected && sectionMaps.length===sectionCount && Number.isInteger(sectionOrdinal)){
-    const candidate=sectionMaps[sectionOrdinal];
-    if(matching.includes(candidate))selected=candidate;
-  }
-  if(!selected)throw new Error('Cannot identify the rendered map block. Refresh the note or give each map a unique id.');
-  const observed=captureMapBlock(section.text,{source:selected.body,lineHint:selected.startLine-1});
-  if(section.text===text)return observed;
-  const current=resolvePresentationBlock(text,observed);
-  return captureMapBlock(text,{source:current.body,lineHint:current.startLine-1});
+function blocksById(text,id){
+  return mapFences(text).filter(block=>block.data?.id===id);
 }
 
-// If the number of fences changes, a raw match alone might belong to a
-// newly inserted copy. Look for a unique neighboring line of authored text
-// on either side that still points to this fence, regardless of its YAML.
-function adjacentLines(text,blocks,index){
-  const before=text.slice(blocks[index-1]?.end??0,blocks[index].start).trimEnd();
-  const after=text.slice(blocks[index].end,blocks[index+1]?.start??text.length).trimStart();
-  return [before.split(/\r?\n/).at(-1)?.trim(),after.split(/\r?\n/,1)[0]?.trim()];
+export function capturePresentationBlock(text,{id,source}={}){
+  if(typeof id!=='string' || !id.trim())throw new Error('Give this map block a unique id to edit it.');
+  const matches=blocksById(text,id);
+  if(matches.length>1)throw new Error('Duplicate map block id; assign unique ids before editing.');
+  const block=matches[0];
+  if(!block || source!==undefined && normalizedFence(block.body)!==normalizedFence(source))
+    throw new Error('The rendered map block changed. Refresh the source note and open the map again.');
+  if(block.data.version!==2)throw new Error('The map editor requires a version 2 map.');
+  return {id,raw:block.raw,body:block.body,lineHint:block.startLine-1};
 }
 
-function anchoredFence(oldText,oldBlocks,index,text,blocks){
-  const old=oldBlocks.map((_,i)=>adjacentLines(oldText,oldBlocks,i));
-  const fresh=blocks.map((_,i)=>adjacentLines(text,blocks,i));
-  const anchors=new Set();
-  old[index].forEach((line,side)=>{
-    if(!line || old.filter(pair=>pair[side]===line).length!==1)return;
-    const matched=blocks.filter((_,i)=>fresh[i][side]===line);
-    if(matched.length===1)anchors.add(matched[0]);
-  });
-  return anchors.size===1?[...anchors][0]:undefined;
-}
-
-export function resolvePresentationBlock(text,guard){
-  const blocks=mapFences(text);
-  const matches=blocks.filter(block=>guard.id?block.data?.id===guard.id:normalizedFence(block.raw)===normalizedFence(guard.raw));
-  if(guard.id){
-    if(matches.length===1 && normalizedFence(matches[0].raw)===normalizedFence(guard.raw))return matches[0];
-    throw conflict();
-  }
-  if(text===guard.note){
-    const selected=matches.find(block=>block.start===guard.start);
-    if(selected)return selected;
-    throw conflict();
-  }
-
-  const oldText=normalizedText(guard.note),newText=normalizedText(text);
-  const start=normalizedText(guard.note.slice(0,guard.start)).length;
-  if(oldText===newText){
-    const selected=matches.find(block=>normalizedText(text.slice(0,block.start)).length===start);
-    if(selected)return selected;
-    throw conflict();
-  }
-  const end=start+normalizedFence(guard.raw).length;
-  // With no persisted ID, track a duplicate only when the interval has one
-  // unambiguous location outside the changed portion of the note.
-  if(!matches.length)throw conflict();
-  const previous=mapFences(guard.note),index=previous.findIndex(block=>block.start===guard.start);
-  if(blocks.length!==previous.length){
-    const candidate=anchoredFence(guard.note,previous,index,text,blocks);
-    if(candidate && matches.includes(candidate))return candidate;
-    throw conflict();
-  }
-  if(!matches.includes(blocks[index]))throw conflict();
-  const copiedAt=newText.indexOf(oldText);
-  if(copiedAt>=0 && newText.lastIndexOf(oldText)===copiedAt){
-    const intact=matches.find(block=>normalizedText(text.slice(0,block.start)).length===copiedAt+start);
-    if(intact===blocks[index])return intact;
-  }
-  // Prose can change on both sides. An identical sequence of map fences
-  // still identifies a unique selected fence at its original ordinal.
-  if(matches.length===1 && previous.length===blocks.length &&
-    previous.every((block,i)=>normalizedFence(block.raw)===normalizedFence(blocks[i].raw)))return matches[0];
-
-  let prefix=0,suffix=0;
-  const shorter=Math.min(oldText.length,newText.length);
-  while(prefix<shorter && oldText[prefix]===newText[prefix])prefix++;
-  while(suffix<shorter && oldText[oldText.length-suffix-1]===newText[newText.length-suffix-1])suffix++;
-  // If the common prefix and suffix overlap, repeated text makes the
-  // location of the edit ambiguous throughout that overlap.
-  const delta=newText.length-oldText.length,suffixFrom=oldText.length-suffix;
-  const beforeChange=Math.min(prefix,suffixFrom,suffixFrom+delta);
-  const afterChange=Math.max(prefix,suffixFrom,prefix-delta);
-  const stableStart=end<=beforeChange?start:start>=afterChange?start+delta:null;
-  const selected=matches.find(block=>normalizedText(text.slice(0,block.start)).length===stableStart);
-  if(selected===blocks[index])return selected;
-  throw conflict();
+function resolvePresentationBlock(text,guard){
+  if(!guard.id)throw conflict();
+  const matches=blocksById(text,guard.id);
+  if(matches.length!==1 || normalizedFence(matches[0].raw)!==normalizedFence(guard.raw))throw conflict();
+  return matches[0];
 }
 
 function updateValue(doc,node,value){
@@ -252,16 +168,11 @@ function patchFence(text,block,edits){
   return {text:text.slice(0,block.start)+replacement+text.slice(block.end),from:block.start,to:block.end,replacement};
 }
 
-export function patchMapPresentation(text,guard,changes,manifest,{newId=mapBlockId}={}){
+export function patchMapPresentation(text,guard,changes,manifest){
   const block=resolvePresentationBlock(text,guard);
   const doc=mapDocument(block.body),original=block.data;
   const fields=new Map(Object.entries(changes));
   if([...fields.keys()].some(key=>!presentationFields.has(key)))throw new Error('Unexpected map presentation field.');
-  const id=original.id??newId();
-  if(mapFences(text).some(candidate=>candidate.start!==block.start && candidate.data?.id===id))
-    throw new Error('Map block id is already used in this note.');
-  if(original.id===undefined)fields.set('id',id);
-
   const updated={...original};
   for(const [key,value] of fields){
     if(value===undefined)delete updated[key];
@@ -269,7 +180,7 @@ export function patchMapPresentation(text,guard,changes,manifest,{newId=mapBlock
   }
   baselineViewConfig(updated,manifest,manifest.image);
   const result=patchFence(text,block,rewriteFields(block.body,doc,fields));
-  const nextGuard=captureMapBlock(result.text,{id});
+  const nextGuard=capturePresentationBlock(result.text,{id:guard.id});
   const written=mapDocument(nextGuard.body).toJS({maxAliasCount:0});
   // Re-parse the result before allowing either an Obsidian editor or Vault
   // transaction to publish it.

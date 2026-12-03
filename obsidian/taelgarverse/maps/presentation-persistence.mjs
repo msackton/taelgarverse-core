@@ -2,10 +2,7 @@ import {capturePresentationBlock,patchMapPresentation} from '../../../src/map-pr
 import {readMapNote,writeMapNote} from './persistence.mjs';
 
 export async function openMapPresentation(app,path,selection){
-  const observed=selection.editor?.getValue();
   const text=await readMapNote(app,path);
-  if(observed!==undefined && observed!==text)
-    throw new Error('The originating editor changed. Click the map or run the command again.');
   return {path,guard:capturePresentationBlock(text,selection)};
 }
 

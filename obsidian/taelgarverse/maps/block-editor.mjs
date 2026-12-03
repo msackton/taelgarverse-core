@@ -1,10 +1,9 @@
 import {mountMap} from '../../../src/browser/map-view.mjs';
 import {baselineViewConfig} from '../../../src/map-block.mjs';
-import {fullCrop,sourceExtent,validateCrop,validateMapDefinition} from '../../../src/map-core.mjs';
+import {fullCrop,sourceExtent,validateMapDefinition} from '../../../src/map-core.mjs';
 import {validateMapNumberedMarkers} from '../../../src/map-presentation.mjs';
 import {mountBlockGestures} from './block-editor-gestures.mjs';
 import {localImageTiles} from './local-image-tiles.mjs';
-import {mountNotePaths} from './paths.mjs';
 
 const fields=['crop','focus','numberedMarkers','showKey'];
 const cropFields=['x','y','width','height'];
@@ -39,6 +38,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   let mode='crop',drawCrop=false,panCrop=false,drawFocus=false,deletingFocusPoint=false,placing=false,selected;
   let busy=false,gesturing=false,disposed=false,previewing=false,preview,gestures,editMap;
   let liveFocus,liveMarker,shownFocus,shownMarkers;
+  let loadedBounds,editedBounds;
   let places=watchPlaces?[]:placeIndex?.features()??[];
 
   const element=(tag,className,text)=>{
@@ -90,9 +90,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
     panCrop=!panCrop;drawCrop=false;notice('');sync();
   });
   button(cropButtons,'Fit crop',()=>gestures?.fitCrop());
-  button(cropButtons,'Use full source',()=>{
-    drawCrop=false;change('crop',undefined);
-  });
+  button(cropButtons,'Use full source',()=>setCrop(undefined));
   const notationLabel=element('label','','Bounds');
   const notation=element('select');
   for(const [value,label] of [['pixels','Photoshop pixels'],['squares','Inclusive grid or atlas squares']]){
@@ -108,14 +106,14 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   const bottomRight=input(squares,'Bottom-right square','text',{placeholder:'147.235'});
   topLeft.autocomplete=bottomRight.autocomplete='off';
   notation.addEventListener('change',()=>syncNotation());
-  button(crop,'Apply bounds',()=>{
-    try{
-      const value=notation.value==='squares'
-        ?{topLeft:topLeft.value.trim(),bottomRight:bottomRight.value.trim()}
-        :Object.fromEntries(cropFields.map(key=>[key,pixelInputs[key].value===''?NaN:Number(pixelInputs[key].value)]));
-      setCrop(value);
-    }catch(error){notice(error.message);}
-  });
+  for(const [kind,inputs] of [['pixels',Object.values(pixelInputs)],['squares',[topLeft,bottomRight]]]){
+    const changed=()=>{editedBounds=kind;syncActions();};
+    for(const node of inputs){
+      node.addEventListener('input',changed);
+      node.addEventListener('change',changed);
+    }
+  }
+  button(crop,'Apply bounds',()=>attempt(()=>setCrop(cropValue(notation.value))));
   const cropReadout=element('output','map-block-editor-crop-value');crop.append(cropReadout);
 
   const focus=panels.get('focus');
@@ -174,15 +172,19 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   const number=input(markerForm,'Number','number',{min:'1',step:'1'});
   const label=input(markerForm,'Key text','text',{placeholder:'Optional'});
   const markerActions=element('div','map-block-editor-row');markerForm.append(markerActions);
-  const updateMarker=button(markerActions,'Update marker',()=>{
-    const row=markers(draft).find(row=>row.number===selected);
+  for(const node of [number,label]){
+    node.addEventListener('input',syncActions);
+    node.addEventListener('change',syncActions);
+  }
+  button(markerActions,'Update marker',()=>attempt(()=>{
+    const row=selectedMarker();
     if(!row)return;
-    const changed=attempt(()=>markerAt(row.at));
-    if(!changed)return;
-    const next=markers(draft).map(item=>item.number===selected?changed:item);
-    const validated=attempt(()=>validateMapNumberedMarkers(next));
-    if(validated){selected=changed.number;change('numberedMarkers',validated);loadMarkerForm();}
-  });
+    const {marker,rows}=markerChange(row);
+    selected=marker.number;
+    change('numberedMarkers',rows);
+    loadMarkerForm();
+    syncActions();
+  }));
   const deleteMarker=button(markerActions,'Delete marker',()=>{
     const next=markers(draft).filter(row=>row.number!==selected);
     selected=undefined;change('numberedMarkers',next);loadMarkerForm();
@@ -197,10 +199,12 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   function attempt(fn){
     try{return fn();}catch(error){notice(error.message);}
   }
-  function changedFields(){
-    return Object.fromEntries(fields.filter(key=>!same(draft[key],saved[key])).map(key=>[key,draft[key]]));
+  function changedFields(next){
+    return Object.fromEntries(fields.filter(key=>!same(next[key],saved[key])).map(key=>[key,next[key]]));
   }
-  function isDirty(){return fields.some(key=>!same(draft[key],saved[key]));}
+  function isDirty(){
+    return boundsChanged() || markerFormChanged(selectedMarker()) || fields.some(key=>!same(draft[key],saved[key]));
+  }
   function effectiveCrop(){
     const {crop}=validateMapDefinition({version:2,source:block.source,crop:draft.crop},manifest);
     return {...crop,x:crop.x+offset[0],y:crop.y+offset[1]};
@@ -217,9 +221,12 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   function change(key,value){
     if(busy || gesturing)return;
     notice('');
-    if(!same(draft[key],value)){
+    record({...draft,[key]:value});
+  }
+  function record(next){
+    if(!same(draft,next)){
       history.push(draft);if(history.length>100)history.shift();
-      commit({...draft,[key]:value});
+      commit(next);
     }else sync();
   }
   function undo(){
@@ -230,27 +237,50 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   function setMode(next){
     gestures?.cancel();
     if(previewing)togglePreview();
-    mode=next;drawCrop=panCrop=drawFocus=deletingFocusPoint=placing=false;
-    loadMarkerForm();notice('');sync();
+    mode=next;drawCrop=panCrop=drawFocus=deletingFocusPoint=false;
+    if(placing){placing=false;loadMarkerForm();}
+    notice('');sync();
   }
   function syncNotation(){
     squares.hidden=notation.value!=='squares';pixels.hidden=!squares.hidden;
+  }
+  function boundsValues(kind){
+    return kind==='squares'?{topLeft:topLeft.value,bottomRight:bottomRight.value}
+      :Object.fromEntries(cropFields.map(key=>[key,pixelInputs[key].value]));
+  }
+  function boundsChanged(){
+    return editedBounds!==undefined && !same(boundsValues(editedBounds),loadedBounds[editedBounds]);
+  }
+  function cropValue(kind){
+    return Object.fromEntries(Object.entries(boundsValues(kind)).map(([key,value])=>[
+      key,kind==='squares'?value.trim():value===''?NaN:Number(value)
+    ]));
   }
   function loadCropForm(){
     notation.value=draft.crop?.topLeft===undefined?'pixels':'squares';
     topLeft.value=draft.crop?.topLeft??'';bottomRight.value=draft.crop?.bottomRight??'';
     for(const key of cropFields)pixelInputs[key].value=String(draft.crop?.[key]??frame[key]);
+    loadedBounds={pixels:boundsValues('pixels'),squares:boundsValues('squares')};
+    editedBounds=undefined;
     syncNotation();
   }
-  function setCrop(value){
-    if(value.topLeft===undefined)validateCrop(value);
+  function validateBounds(value){
     validateMapDefinition({version:2,source:block.source,crop:value},manifest);
+  }
+  function setCrop(value){
+    validateBounds(value);
     drawCrop=false;
+    const unchanged=same(value,draft.crop);
     change('crop',value);
+    if(unchanged){loadCropForm();syncActions();}
+  }
+  function selectedMarker(){return selected===undefined?undefined:markers(draft).find(row=>row.number===selected);}
+  function markerFormChanged(row){
+    return !!row && (number.value!==String(row.number) || label.value!==(row.text??''));
   }
   function loadMarkerForm(){
     if(placing)return;
-    const row=markers(draft).find(row=>row.number===selected);
+    const row=selectedMarker();
     if(!row)selected=undefined;
     number.value=row?String(row.number):'';label.value=row?.text??'';
   }
@@ -261,6 +291,11 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
     const value=Number(number.value);
     if(!Number.isSafeInteger(value) || value<1)throw new Error('Enter a positive whole number.');
     return {number:value,at,...(label.value?{text:label.value}:{})};
+  }
+  function markerChange(row){
+    const marker=markerAt(row.at);
+    const rows=validateMapNumberedMarkers(markers(draft).map(item=>item===row?marker:item));
+    return {marker,rows};
   }
   function placeMarker(point){
     const row=markerAt(position(point));
@@ -281,17 +316,20 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
     }
   }
 
+  function syncActions(){
+    const clean=!isDirty();
+    saveButton.disabled=busy || gesturing || clean;
+    saveButton.textContent=busy?'Saving…':'Save';
+    dirty.textContent=clean?'':'Unsaved changes';
+  }
   function sync(){
     if(disposed)return;
-    const clean=!isDirty();
-    saveButton.disabled=busy || gesturing || clean && !!block.id;
-    saveButton.textContent=busy?'Saving…':'Save';
+    syncActions();
     cancelButton.disabled=busy;
     undoButton.disabled=busy || gesturing || !history.length;
     previewButton.disabled=busy || gesturing;
     previewButton.textContent=previewing?'Back to editing':'Preview';
     previewButton.setAttribute('aria-pressed',String(previewing));
-    dirty.textContent=clean?'':'Unsaved changes';
     for(const [key,panel] of panels){
       panel.hidden=key!==mode;
       panel.disabled=busy || gesturing;
@@ -354,18 +392,32 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
     shownFocus=focus;shownMarkers=rows;
   }
   const openNote=note=>app?.workspace.openLinkText(note,sourcePath,true);
-  function attachPaths(context,figure){
-    if(!app)return;
-    const paths=mountNotePaths({...context,figure,manifest,app,sourcePath});
-    const cleanup=()=>paths();cleanup.update=next=>paths.update(next);
-    return cleanup;
-  }
-  const mapOptions={imageTiles:localImageTiles,latitude:true,openRegionNote:openNote,openPlace:openNote};
+  const mapOptions={imageTiles:localImageTiles,latitude:true,openPlace:openNote};
   function previewConfig(){return {...baselineViewConfig(savedBlock(),manifest,config.image),places};}
+  function pendingDraft(){
+    const next={...draft};
+    if(boundsChanged()){
+      next.crop=cropValue(editedBounds);
+      validateBounds(next.crop);
+    }
+    const row=selectedMarker();
+    let nextSelected=selected;
+    if(markerFormChanged(row)){
+      const {marker,rows}=markerChange(row);
+      next.numberedMarkers=rows;
+      nextSelected=marker.number;
+    }
+    return {next,nextSelected};
+  }
   function togglePreview(){
     if(previewing){
       previewing=false;preview.mount();preview.figure.remove();preview=undefined;edit.figure.hidden=false;
     }else{
+      const pending=attempt(pendingDraft);
+      if(!pending)return;
+      selected=pending.nextSelected;
+      record(pending.next);
+      loadCropForm();loadMarkerForm();
       previewing=true;gestures?.cancel();editMap?.stopTools?.();edit.figure.hidden=true;
       liveFocus=liveMarker=undefined;
       const next=previewConfig(),reader=mapFigure(doc,'map-block-editor-reader','Map reader preview');
@@ -375,19 +427,29 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
       reader.canvas.style.setProperty('--map-width',next.width);
       reader.figure.dataset.map=JSON.stringify(next);
       workspace.append(reader.figure);
-      const mount=mountMap(reader.figure,{...mapOptions,tools:{},decorate:context=>attachPaths(context,reader.figure)});
+      const mount=mountMap(reader.figure,mapOptions);
       preview={figure:reader.figure,mount,config:next};
     }
     notice('');sync();
   }
   async function save(){
-    if(busy || gesturing || !isDirty() && block.id)return;
-    busy=true;notice('');sync();
+    if(busy || gesturing || !isDirty())return;
+    notice('');
     try{
-      const result=await onSave(changedFields());
-      if(disposed)return;
-      block=result.block;saved=capture(block);
-      commit(saved);history.length=0;notice('Map saved.');
+      // Validate the pending form values together before attempting a note write.
+      // Leave the draft and forms intact until the guarded Save succeeds.
+      const {next,nextSelected}=pendingDraft();
+      const changes=changedFields(next);
+      if(Object.keys(changes).length){
+        busy=true;sync();
+        const result=await onSave(changes);
+        if(disposed)return;
+        block=result.block;saved=capture(block);
+        notice('Map saved.');
+      }
+      selected=nextSelected;
+      commit(saved);history.length=0;
+      loadCropForm();loadMarkerForm();
     }catch(error){
       if(!disposed)notice(error.message);
     }finally{
@@ -399,7 +461,6 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   shownFocus=author.focus;shownMarkers=author.numberedMarkers;
   edit.figure.dataset.map=JSON.stringify(author);
   editMap=mountMap(edit.figure,{...mapOptions,tools:{editable:false},decorate:context=>{
-    const paths=attachPaths(context,edit.figure);
     gestures=mountBlockGestures({...context,extent,state:()=>({mode,crop:frame,focus:draft.focus,
       markers:markers(draft),drawCrop,panCrop,drawFocus,deletingFocusPoint,placing,busy}),
       onCrop:setCrop,
@@ -409,7 +470,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
       onLive:live=>{
         liveFocus=live.focus;liveMarker=live.marker===undefined?undefined:live;showPresentation();
       }});
-    return ()=>{gestures.dispose();paths?.();};
+    return ()=>gestures.dispose();
   }});
   let initialFit;
   if(block.crop!==undefined && edit.figure.dataset.mapReady){
@@ -430,7 +491,8 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   void placeIndex?.ready();
   const unsubscribe=watchPlaces?watchPlaces(updatePlaces):placeIndex?.subscribe(()=>updatePlaces(placeIndex.features()));
   function hotkey(event){
-    if(event.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;
+    if(event.defaultPrevented || preview?.figure.contains(event.target) ||
+      event.target.closest?.('input,textarea,select,[contenteditable="true"]'))return;
     if((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase()==='z'){
       if(!history.length || busy || gesturing)return;
       event.preventDefault();event.stopPropagation();undo();

@@ -93,10 +93,6 @@ test('only real map targets select a location; transient hover clears outside th
     m.event('click',[200,200],target(selector));assert.equal(m.state.hidden,true);
   }
   assert.equal(m.readout.disabledPropagation,true);
-  for(const selector of ['.map-region-overlay','.map-feature-paths']){
-    m.event('click',[200,200],target(selector));assert.equal(m.state.hidden,false,'unlinked overlay pixels are selectable');
-    m.clear.click();
-  }
   m.event('click');m.canvas.listeners.mouseleave();m.event('movestart');
   assert.equal(m.state.hidden,false,'an explicit selection survives movement');
   m.event('moveend');m.flush();m.dispose();

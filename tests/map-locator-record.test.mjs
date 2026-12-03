@@ -37,6 +37,11 @@ test('fast reads skip notes without map markers while strict operations still ch
 test('strict v2 reads keep masked openings and skip malformed legacy-only records',()=>{
   const v2='%%^<!-- placed here -->Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 8, y: 12}, symbol: dot}]\n%%^End%%';
   assert.deepEqual(parseMapRecordV2(v2),parseMapRecord(v2));
+  for(const example of ['`<!--`','~~~markdown\n<!--\n~~~']){
+    assert.deepEqual(parseMapRecordV2(example+'\n'+v2),parseMapRecordV2(v2));
+    assert.deepEqual(parseMapRecord(example+'\n'+v2),parseMapRecord(v2));
+    assert.throws(()=>parseMapRecordV2(example+'\n'+v2.replace('%%^End%%','')), /unterminated/);
+  }
   assert.throws(()=>parseMapRecordV2(v2.replace('x: 8','x: 14400')), /finite on-map/);
   assert.throws(()=>parseMapRecordV2(v2.replace('%%^End%%','')), /unterminated/);
   const example='\n```markdown\n'+v2+'\n```';

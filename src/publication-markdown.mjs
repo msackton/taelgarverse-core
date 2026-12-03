@@ -15,16 +15,43 @@ function commentSpans(body) {
   return spans;
 }
 
-function publicationContentView(body) {
+function hiddenRanges(body) {
   const spans=commentSpans(body);
-  if(!spans.length)return body;
-  const blank=(start,end)=>({start,end,text:body.slice(start,end).replace(/[^\r\n]/g,' ')});
   const editorial=spans.filter(span=>span.marker && !isConditional(span));
-  return applyReplacements(body,spans.flatMap(span=>{
-    if(isConditional(span))return [blank(span.start,span.bodyStart),blank(span.bodyEnd,span.end)];
+  return spans.flatMap(span=>{
+    if(isConditional(span))return [{start:span.start,end:span.bodyStart},{start:span.bodyEnd,end:span.end}];
     if(editorial.some(parent=>span.start>=parent.bodyStart && span.end<=parent.bodyEnd))return [];
-    return [blank(span.start,span.end)];
-  }));
+    return [{start:span.start,end:span.end}];
+  });
+}
+
+function publicationContentView(body) {
+  return applyReplacements(body,hiddenRanges(body).map(({start,end})=>({
+    start,end,text:body.slice(start,end).replace(/[^\r\n]/g,' '),
+  })));
+}
+
+// Scan the text that readers see after comment removal, keeping every date and
+// campaign branch. In particular, an inline comment before a fence contributes
+// no Markdown indentation. Report the opening delimiter's authored line.
+export function publicationFences(body) {
+  const ranges=hiddenRanges(body).sort((a,b)=>a.start-b.start);
+  if(!ranges.length)return scanFencedCodeBlocks(body);
+  let text='',cursor=0,removedLines=0;
+  const cuts=[];
+  for(const {start,end} of ranges){
+    text+=body.slice(cursor,start);
+    removedLines+=body.slice(start,end).split('\n').length-1;
+    cuts.push({position:text.length,removedLines});
+    cursor=end;
+  }
+  text+=body.slice(cursor);
+  let cut=0,lineOffset=0;
+  return scanFencedCodeBlocks(text).map(block=>{
+    const delimiter=block.start+block.openingPrefix.length;
+    while(cut<cuts.length && cuts[cut].position<=delimiter)lineOffset=cuts[cut++].removedLines;
+    return {...block,startLine:block.startLine+lineOffset};
+  });
 }
 
 function emptyHeadings(body) {

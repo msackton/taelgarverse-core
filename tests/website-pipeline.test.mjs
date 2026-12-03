@@ -51,9 +51,9 @@ test('Node stages run DQL on a copied raw vault before JavaScript cleanup and ne
   await fs.writeFile(path.join(vault,'Result.md'),person);
   await fs.mkdir(path.join(vault,'Worldbuilding'));
   await fs.writeFile(path.join(vault,'Worldbuilding','Excluded.md'),person);
-  const stub='---\ntags: [person, status/stub]\nmapPath: {source: _maps/missing.json}\n---\n```dataview\nINVALID STUB QUERY\n```';
+  const stub='---\ntags: [person, status/stub]\n---\n```dataview\nINVALID STUB QUERY\n```';
   await fs.writeFile(path.join(vault,'Stub.md'),stub);
-  const unpublished='---\nnoPublish: true\nmapPath: {source: _maps/missing.json}\n---\n```dataview\nINVALID UNPUBLISHED QUERY\n```';
+  const unpublished='---\nnoPublish: true\n---\n```dataview\nINVALID UNPUBLISHED QUERY\n```';
   await fs.writeFile(path.join(vault,'Unpublished.md'),unpublished);
   const copy=await copyWorkingVault(vault,working);
   // A prepared directory can contain files the article store rejects.

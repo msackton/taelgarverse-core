@@ -102,9 +102,7 @@ on the next preview refresh or content publication.
 
 The website working copy applies the same file and folder exclusions as the
 article store. Dataview uses the store's accepted pages for all publication queries.
-Homepage, menu, and session inputs come from their configured files in the original vault. Explicit `mapPath.source` references
-are also copied as geometry inputs, including files under `_maps`; unrelated
-files in underscore folders stay excluded. `.nopublish` still applies.
+Homepage, menu, and session inputs come from their configured files in the original vault.
 
 The publisher reads markers from the original vault even when preparing a
 materialized export that omits dotfiles. Marker additions and removals invalidate
@@ -1020,75 +1018,11 @@ and the selected context.
 
 ## Interactive maps
 
-Fenced `taelgar-map` blocks render as interactive image maps.
-Their image wikilink, bounds, center (`lat`/`long`), zoom limits, default zoom, height, and
-width are preserved. Maps support dragging, zoom buttons, keyboard panning and
-zooming, and touch gestures. **Fit map** shows the complete map; **Open map image**
-also works without JavaScript or if the interactive viewer fails. Mouse-wheel
-scrolling continues to scroll the article.
+A `taelgar-map` fence uses `version: 2` and a `source` pointing to a publishable `.map.json` manifest. Keep the PNG beside the manifest or specify its relative path in `image`. The manifest’s `sourceOffset` positions the export on the original Photoshop canvas at 0.6 miles per pixel. A v1 image/bounds fence needs conversion before it can render or pass publication preparation.
 
-**Measure distance** adds a temporary route ruler. Click or tap successive
-points for a total; Undo, Clear, and Done controls appear as needed.
-**Trace path** mode follows winding roads or rivers by dragging, with each
-stroke measured along its bends and removed as one Undo action. The same tools
-are available through the [Taelgarverse Obsidian plugin](../obsidian/taelgarverse/README.md).
-To use the Taelgarverse viewer for an existing image map, change its opening
-fence label from `leaflet` to `taelgar-map`.
-Returning to the start or choosing **Close shape** closes an outline and shows
-its enclosed area in square miles alongside the distance. Separate outlines
-have separate readings; crossed outlines report that area is unavailable.
-Standalone image maps record their scale in the map block. Set `calibration.milesPerPixel`
-and `imageSize: [width, height]` in original image pixels. An optional `imageSha256`
-identifies the calibrated image. Both website and Obsidian use these fields. The fingerprint
-disables measurement after an image changes until its calibration is rechecked.
-Zoom and the older display bounds do not affect calibrated distance. Blocks
-without calibration use authored `unit`/`scale`, or show map units if no unit is
-supplied. See [map calibration and controls](maps.md).
-
-Large maps use generated WebP tiles, so viewing a map does not fetch its entire
-original image. Smaller regional maps use image overlays. On narrow screens,
-maps allow extra zooming out so **Fit map** can show the complete image. Map images retain
-their resolution during publication. Leaflet and its styles are served locally
-and loaded only on pages with maps. Campaign/date and Behind the Curtain blocks
-filter maps like other article content, including inside note embeds. Missing
-images or invalid definitions produce a map warning without breaking the article.
-
-Legacy map markers and navigation between maps remain
-future work; the website does not execute Obsidian Leaflet plugin scripts.
-
-Version 2 `taelgar-map` blocks can instead reference a quoted `.map.json` wikilink
-in `source`. Keep the manifest and
-its relative PNG together under a publishable assets folder. Both the website
-and development plugin use the shared fixed 0.6 miles/pixel scale and the
-note's optional `crop` and `grid` settings. Crops use original Photoshop pixels
-or inclusive `topLeft`/`bottomRight` cell addresses, independent of the export.
-Use full square addresses for both endpoints. The manifest
-contains format version, relative PNG filename, `sourceOffset` and optional
-`layers` references to shared region files; PNG
-dimensions are decoded. Old draft `coordinateFrame` blocks require conversion
-as described in [the baseline guide](map-baseline-progress.md#older-drafts). Choose
-**Grid** or **Grid atlas** for square overlays, hover for the address,
-and click a cell to select it for copying. See [map addresses](map-editor.md#map-addresses). Use **Open map editor** in
-Obsidian for river/road paths and region border authoring. Embedded maps remain viewers. Retired `overlays`
-fields are ignored. **Edit this map** sets a crop, focus outline, outward terrain fade, numbered markers and an optional key for the individual block. Both readers use the same [block fields](map-editor.md#edit-this-map). Publication validates the manifest/image
-pair and shares one tile pyramid across crops. See [map editor](map-editor.md)
-and [manifest delivery](maps.md#delivery-and-maintenance). Ordinary JSON files
-remain excluded; `.map.json`, `.map-layers.json`, and `.map-detail.json` are the additional supported
-asset suffixes. See [shared region layers](map-layers.md) for the schema, visibility
-controls, publication behavior and authoring limits. Each map offers no region
-layer checkboxes unless its block opts in with `toggleableLayers: [layer-id]`.
+The website and Obsidian share navigation, temporary sketches, distance and area measurement, and the square grid. Large PNGs can use generated tiles. Each block can have its own crop, focus outline, numbered markers and key. In Obsidian, give the block an `id` unique within the note to enable **Edit this map**. See [map authoring](map-editor.md) and [map delivery](maps.md#delivery-and-maintenance).
 
 A note tagged `place` can have one `Metadata:map:v2` block with a `locations` list and one entry per map. Its geographic locator is an exact native pixel or a quoted square. Its optional symbol and label control what readers see. The placement command can save a geographic position with neither, or a label with its own anchor. The shared viewer draws eligible places on version 2 maps in both hosts. See [Place POI or label](map-editor.md#place-poi-or-label).
-
-River and road notes instead use `mapPath`, containing a `kind` (`river` or
-`road`), an optional `importance` (the same tiers, default `local`), and `source`,
-an exact vault-root-relative `.map-path.json` filename. The geometry file contains
-`{version: 1, points: [[X,Y], ...]}` in original Photoshop coordinates. Legacy
-inline `points` is readable and moves to a geometry file on editor Save. These open paths render on
-both Obsidian and published version 2 maps. Website paths respect note
-date visibility and publication packaging rules. The editor can trace
-or edit them, writes the geometry file, and patches only that note field on Save; see [rivers and roads](map-editor.md#rivers-and-roads)
-and the [metadata schema](../schemas/map-path.schema.json).
 
 Other images may be made smaller during publication. See
 [image settings](deploy.md#image-settings).
@@ -1274,13 +1208,6 @@ Header logic lives in `src/header-core/`. Changes use the website code release
 path and a separate plugin release. Historical comparisons use the
 [checked-in reference fixtures](../tests/README.md#historical-header-comparisons).
 See the [release rules](architecture.md#change-and-release-rules).
-
-
-Regional artwork uses an explicit per-map `details` list of vault-root-relative
-`.map-detail.json` paths. Keep each manifest beside its full-canvas PNG in a
-publishable folder. The manifest anchors higher-resolution artwork to the existing
-world frame; it does not change note `location` or `mapPath` coordinates. See
-[regional artwork](map-editor.md#regional-artwork) for the schema and export workflow.
 
 
 The Obsidian **Create map from image** command creates a new `.map.json` and map

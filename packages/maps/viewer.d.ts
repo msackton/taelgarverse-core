@@ -11,10 +11,16 @@ export type MapViewerHandle=(()=>void)&{
   updateTools(value:Pick<MapToolsOptions,'drawings'|'editable'|'pingEnabled'>):void;
   showPing(point:MapPoint):void;
   update(config:Record<string,unknown>):void;
-  updateDetails(detailLayers:unknown[]):void;
-  updateRegions(regionLayers:unknown[]):void;
   updatePlaces(places:MapPlace[]):void;
   updatePresentation(value:MapPresentation):void;
   setPreviewLabel(id:string|null):void;
 };
-export function mountMap(figure:HTMLElement,options?:{allowSketch?:boolean;tools?:MapToolsOptions;latitude?:boolean;openRegionNote?:(note:string)=>void;openPlace?:(id:string)=>void;baseImagePane?:string;decorate?:(context:{L:typeof Leaflet;map:Leaflet.Map;canvas:HTMLElement;config:Record<string,unknown>})=>(()=>void)}):MapViewerHandle;
+export type MapViewerOptions={
+  tools?:MapToolsOptions;
+  latitude?:boolean;
+  openPlace?:(id:string)=>void;
+  imageTiles?:(context:{L:typeof Leaflet;canvas:HTMLElement;config:Record<string,unknown>;bounds:Leaflet.LatLngBounds;getCrop:()=>MapCrop})=>Leaflet.GridLayer|null|undefined;
+  decorate?:(context:{L:typeof Leaflet;map:Leaflet.Map;canvas:HTMLElement;config:Record<string,unknown>})=>(()=>void)|void;
+};
+export type MapCrop={x:number;y:number;width:number;height:number};
+export function mountMap(figure:HTMLElement,options?:MapViewerOptions):MapViewerHandle;

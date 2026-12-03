@@ -8,7 +8,7 @@ Export a small map sample, optionally serving it in the local map viewer.
 .EXAMPLE
 .\scripts\test-map-export.ps1 -Rect '5000,7000,1200,900' -Preview
 .EXAMPLE
-.\scripts\test-map-export.ps1 -OnlyLayer '/points-of-interest/roads' -FullCanvas -Output .cache/map-baseline/roads-tracing
+.\scripts\test-map-export.ps1 -OnlyLayer '/points-of-interest/roads' -FullCanvas -Output .cache/map-baseline/roads
 .DESCRIPTION
 Square endpoints accept global RRR.CCC and atlas RR.CC.rc addresses.
 Append /rc using digits 0-3 for 6-mile cells. Use the same cell size at both corners.
@@ -17,8 +17,7 @@ Rect takes a quoted x,y,width,height rectangle in native Photoshop pixels. Layer
 Output is a file prefix: -Output maps/region writes maps/region.png and maps/region.map.json.
 OnlyLayer exports one drawable layer on transparency, ignoring recipe choices.
 FullCanvas retains the complete Photoshop canvas.
-Source chooses a different Photoshop document. RegionalTemplate implies full canvas,
-preserves its world footprint, and writes .map-detail.json instead of .map.json.
+Source chooses a different Photoshop document.
 #>
 [CmdletBinding()]
 param(
@@ -27,7 +26,6 @@ param(
     [string]$Rect,
     [string]$Output,
     [string]$Source,
-    [string]$RegionalTemplate,
     [string[]]$IncludeLayer = @(),
     [string[]]$ExcludeLayer = @(),
     [string]$OnlyLayer,
@@ -42,15 +40,14 @@ $ErrorActionPreference = 'Stop'
 if ($Plan -and $Preview) { throw 'Use -Plan to inspect options or -Preview to export and view them.' }
 $hasSquare = $PSBoundParameters.ContainsKey('TopLeft') -or $PSBoundParameters.ContainsKey('BottomRight')
 $hasRect = $PSBoundParameters.ContainsKey('Rect')
-if (($FullCanvas -or $RegionalTemplate) -and ($hasSquare -or $hasRect)) {
-    throw 'Omit crop options with -FullCanvas or -RegionalTemplate.'
+if ($FullCanvas -and ($hasSquare -or $hasRect)) {
+    throw 'Omit crop options with -FullCanvas.'
 }
 if ($hasSquare -and $hasRect) { throw 'Choose either -Rect or square endpoints.' }
 if ($hasSquare -and [string]::IsNullOrWhiteSpace($TopLeft)) { throw 'Enter the first square with -TopLeft.' }
 if ($hasRect -and [string]::IsNullOrWhiteSpace($Rect)) { throw 'Rect requires x,y,width,height in native Photoshop pixels.' }
 if ($PSBoundParameters.ContainsKey('OnlyLayer') -and [string]::IsNullOrWhiteSpace($OnlyLayer)) { throw 'OnlyLayer requires a full /group/layer path.' }
 if ($OnlyLayer -and ($IncludeLayer.Count -or $ExcludeLayer.Count)) { throw 'OnlyLayer cannot be combined with IncludeLayer or ExcludeLayer.' }
-if ($RegionalTemplate -and $Preview) { throw 'Regional artwork is previewed over its world map in the map editor; omit -Preview.' }
 $mapRepoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $mapPython = Join-Path $mapRepoRoot '.venv-map-lab/Scripts/python.exe'
 if (-not (Test-Path -LiteralPath $mapPython)) {
@@ -62,12 +59,11 @@ $exportArgs = @(
 )
 if ($hasRect) {
     $exportArgs += @('--rect', $Rect)
-} elseif (-not ($FullCanvas -or $RegionalTemplate)) {
+} elseif (-not $FullCanvas) {
     if (-not $hasSquare) { $TopLeft = '181.157' }
     $exportArgs += @('--top-left', $TopLeft)
     if ($PSBoundParameters.ContainsKey('BottomRight')) { $exportArgs += @('--bottom-right', $BottomRight) }
 }
-if ($RegionalTemplate) { $exportArgs += @('--regional-template', [IO.Path]::GetFullPath($RegionalTemplate)) }
 if ($OnlyLayer) { $exportArgs += @('--only-layer', $OnlyLayer) }
 foreach ($layer in $IncludeLayer) { $exportArgs += @('--include-layer', $layer) }
 foreach ($layer in $ExcludeLayer) { $exportArgs += @('--exclude-layer', $layer) }

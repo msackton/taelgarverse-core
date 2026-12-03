@@ -1,6 +1,4 @@
 import {ItemView} from 'obsidian';
-import {createHash} from 'node:crypto';
-import {resolvePresentationBlock} from '../../../src/map-presentation-edit.mjs';
 import {loadObsidianBaseline} from './manifest.mjs';
 import {mountMapBlockEditor} from './block-editor.mjs';
 import {openMapPresentation,saveMapPresentation} from './presentation-persistence.mjs';
@@ -8,18 +6,12 @@ import {watchReadingPlaces} from './place-visibility.mjs';
 
 export const MAP_BLOCK_VIEW='taelgar-map-block-editor';
 
-const noteFingerprint=text=>createHash('sha256').update(text.replaceAll('\r\n','\n')).digest('hex');
-
 function locationState({path,guard}){
-  return {path,id:guard.id,source:guard.body,lineHint:guard.lineHint,
-    ...(!guard.id?{noteFingerprint:noteFingerprint(guard.note)}:{})};
+  return {path,id:guard.id};
 }
 
 function sameBlock(previous,current){
-  if(!previous || previous.path!==current.path)return false;
-  if(previous.guard.id)return previous.guard.id===current.guard.id;
-  try{return resolvePresentationBlock(current.guard.note,previous.guard).start===current.guard.start;}
-  catch{return false;}
+  return previous && previous.path===current.path && previous.guard.id===current.guard.id;
 }
 
 export class MapBlockView extends ItemView {
@@ -33,7 +25,8 @@ export class MapBlockView extends ItemView {
   getDisplayText(){
     if(!this.state.path)return 'Edit this map';
     const name=this.state.path.split('/').at(-1).replace(/\.md$/i,'');
-    return 'Edit map · '+name+(Number.isInteger(this.state.lineHint)?' · line '+(this.state.lineHint+1):'');
+    const line=this.session?.guard.lineHint;
+    return 'Edit map · '+name+(line===undefined?'':' · line '+(line+1));
   }
   getIcon(){return 'frame';}
   getState(){return this.state;}
@@ -46,9 +39,7 @@ export class MapBlockView extends ItemView {
       this.state=state??{};
       try{
         const session=this.feature.openingBlocks.get(this.leaf)?.session??
-          await openMapPresentation(this.app,state.path,state);
-        if(!session.guard.id && state.noteFingerprint!==noteFingerprint(session.guard.note))
-          throw new Error('The note changed since this tab was last open. Open the current embed to select its map.');
+          await openMapPresentation(this.app,this.state.path,{id:this.state.id});
         const baseline=await loadObsidianBaseline(this.app,session.guard.body,session.path);
         if(!this.feature.active || generation!==this.generation)return;
         this.session=session;
@@ -58,11 +49,10 @@ export class MapBlockView extends ItemView {
           ...baseline,app:this.app,sourcePath:session.path,placeIndex:feature.placeNotes,
           watchPlaces:callback=>watchReadingPlaces(feature,session.path,callback),
           onSave:async changes=>{
-            const previous=this.session.guard;
             const saved=await saveMapPresentation(this.app,this.session,changes,baseline.manifest);
             this.session=saved.session;
             this.state=locationState(saved.session);
-            feature.refreshMap(session.path,saved.block.id,saved.source,previous);
+            feature.refreshMap(session.path,saved.block.id,saved.source);
             this.app.workspace.requestSaveLayout?.();
             return saved;
           },

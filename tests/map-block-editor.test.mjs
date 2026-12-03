@@ -16,7 +16,7 @@ const outline=[[5205,5505],[5800,5505],[5800,5900],[5205,5900]];
 const focus={...style,outline};
 const manifest={version:2,image:'core.png',sourceOffset:[5200,5500],width:1000,height:800};
 const source='assets/core.map.json';
-const initial={version:2,source,crop:{topLeft:'140.132',bottomRight:'150.145'},focus,
+const initial={version:2,id:'map-test',source,crop:{topLeft:'140.132',bottomRight:'150.145'},focus,
   numberedMarkers:[{number:1,at:{x:5400,y:5600},text:'Marsh'},{number:4,at:{x:5550,y:5700},text:'Harbor'},{number:9,at:{x:5900,y:6000}}],showKey:true};
 
 test('lasso simplifies the closed outline and rejects a raw crossing',()=>{
@@ -50,7 +50,7 @@ test('crop gestures use native offsets and clamp framing to the available export
 
 const artifact=await build({absWorkingDir:ROOT,entryPoints:['obsidian/taelgarverse/maps/block-editor.mjs'],
   bundle:true,platform:'node',format:'cjs',write:false,external:['obsidian'],plugins:[{name:'editor host',setup(build){
-    for(const [pattern,path] of [[/\/map-view\.mjs$/,'test-renderer'],[/\/block-editor-gestures\.mjs$/,'test-gestures'],[/\/paths\.mjs$/,'test-paths']]){
+    for(const [pattern,path] of [[/\/map-view\.mjs$/,'test-renderer'],[/\/block-editor-gestures\.mjs$/,'test-gestures']]){
       build.onResolve({filter:pattern},()=>({path,external:true}));
     }
   }}]});
@@ -93,7 +93,6 @@ function host({initialBlock=initial,realGestures=false}={}){
       gestures=options;
       return realGestures?mountBlockGestures(options):{redraw(){},cancel(){},fitCrop(){},dispose(){}};
     }},
-    'test-paths':{},
   };
   vm.runInNewContext(artifact.outputFiles[0].text,{module,exports:module.exports,console,
     require:name=>deps[name]??require(name)});
@@ -108,13 +107,14 @@ function host({initialBlock=initial,realGestures=false}={}){
   const label=text=>[...root.querySelectorAll('label')].find(item=>item.textContent===text).querySelector('input');
   const status=()=>root.querySelector('.map-block-editor-status').textContent;
   const flip=()=>{conflict=false;};
+  const enter=(name,value)=>{const node=label(name);node.value=value;node.dispatchEvent(new dom.window.Event('input'));};
   const pointer=(type,[x,y],pointerType='mouse')=>{
     const event=new dom.window.Event(type,{bubbles:true,cancelable:true});
     Object.assign(event,{pointerId:1,button:0,pointerType,clientX:x-manifest.sourceOffset[0],clientY:y-manifest.sourceOffset[1]});
     authorCanvas.dispatchEvent(event);
     return event;
   };
-  return {control,views,saves,gestures,button,click,label,status,flip,root,dom,layers,pointer,
+  return {control,views,saves,gestures,button,click,label,enter,status,flip,root,dom,layers,pointer,
     get canceled(){return canceled;}};
 }
 
@@ -261,5 +261,135 @@ test('fade input and readout use whole percentages and feather edits preserve au
   h.click('Undo');
   assert.equal(h.views[0].config.focus.outsideFade,62.6);
   assert.equal(readout.textContent,'63%');
+  h.control.dispose();
+});
+
+
+test('Save validates and commits pending crop and selected marker fields together',async()=>{
+  const h=host();
+  assert.equal(h.button('Save').disabled,true);
+  h.enter('Top-left square','141.133');
+  assert.equal(h.button('Save').disabled,false);
+  h.click('Numbers');
+  h.root.querySelector('.map-block-editor-number-row[data-number="4"]').click();
+  h.enter('Number','9');
+  h.enter('Key text','Eastern Harbor');
+  h.click('Save');await setImmediate();
+  assert.match(h.status(),/Duplicate numbered marker: 9/);
+  assert.equal(h.saves.length,0,'a valid crop is not saved alongside an invalid marker');
+  assert.equal(h.label('Number').value,'9');
+  assert.equal(h.label('Key text').value,'Eastern Harbor');
+
+  h.enter('Number','5');
+  h.click('Crop');
+  assert.equal(h.label('Top-left square').value,'141.133');
+  h.enter('Bottom-right square','');
+  h.click('Save');await setImmediate();
+  assert.match(h.status(),/square|locator/i);
+  assert.equal(h.saves.length,0,'the marker is not saved alongside an invalid crop');
+  h.enter('Bottom-right square','150.145');
+
+  h.click('Save');await setImmediate();
+  assert.match(h.status(),/draft is retained/);
+  assert.equal(h.label('Top-left square').value,'141.133');
+  assert.equal(h.label('Number').value,'5');
+  assert.equal(h.label('Key text').value,'Eastern Harbor');
+  assert.equal(h.control.isDirty(),true);
+
+  h.flip();h.click('Save');await setImmediate();
+  assert.deepEqual(plain(h.saves),Array.from({length:2},()=>({
+    crop:{topLeft:'141.133',bottomRight:'150.145'},
+    numberedMarkers:[initial.numberedMarkers[0],{...initial.numberedMarkers[1],number:5,text:'Eastern Harbor'},initial.numberedMarkers[2]],
+  })));
+  assert.equal(h.button('Save').disabled,true);
+  assert.equal(h.control.isDirty(),false);
+  assert.equal(h.button('Undo').disabled,true);
+  h.control.dispose();
+});
+
+test('Preview validates pending fields together and displays the values Save will write',async()=>{
+  const h=host();
+  h.enter('Top-left square','141.133');
+  h.click('Numbers');
+  h.root.querySelector('.map-block-editor-number-row[data-number="4"]').click();
+  h.enter('Number','9');
+  h.click('Preview');
+  assert.match(h.status(),/Duplicate numbered marker/);
+  assert.equal(h.views.length,1);
+  assert.equal(h.label('Top-left square').value,'141.133');
+  assert.equal(h.label('Number').value,'9');
+  assert.equal(h.button('Undo').disabled,true);
+
+  h.enter('Number','5');
+  h.click('Preview');
+  const next={...initial,crop:{...initial.crop,topLeft:'141.133'},
+    numberedMarkers:initial.numberedMarkers.map(row=>row.number===4?{...row,number:5}:row)};
+  assert.deepEqual(plain(h.views[1].config.crop),baselineViewConfig(next,manifest,'app://core.png').crop);
+  assert.deepEqual(plain(h.views[1].config.numberedMarkers),next.numberedMarkers);
+  assert.equal(h.saves.length,0);
+  h.flip();h.click('Save');await setImmediate();
+  assert.deepEqual(plain(h.saves[0]),{crop:next.crop,numberedMarkers:next.numberedMarkers});
+  h.control.dispose();
+});
+
+test('editing only the selected marker fields enables Save',async()=>{
+  const h=host();
+  h.click('Numbers');
+  h.root.querySelector('.map-block-editor-number-row[data-number="4"]').click();
+  assert.equal(h.button('Save').disabled,true);
+  h.enter('Key text','Updated');
+  assert.equal(h.button('Save').disabled,false);
+  h.flip();h.click('Save');await setImmediate();
+  assert.deepEqual(Object.keys(h.saves[0]),['numberedMarkers']);
+  assert.equal(h.saves[0].numberedMarkers[1].text,'Updated');
+  assert.equal(h.button('Save').disabled,true);
+  h.control.dispose();
+});
+
+test('Save accepts a pending form edit that restores the saved value without writing',async()=>{
+  const h=host();
+  h.click('Numbers');
+  h.root.querySelector('.map-block-editor-number-row[data-number="4"]').click();
+  h.enter('Key text','Eastern Harbor');
+  h.click('Update marker');
+  h.enter('Key text','Harbor');
+  h.click('Save');await setImmediate();
+  assert.equal(h.saves.length,0);
+  assert.equal(h.label('Key text').value,'Harbor');
+  assert.deepEqual(plain(h.views[0].config.numberedMarkers),initial.numberedMarkers);
+  assert.equal(h.control.isDirty(),false);
+  h.control.dispose();
+});
+
+test('map editor keys ignore handled and reader preview events and undo one editor change',()=>{
+  const h=host();
+  const event=(target,key,{handled=false,...modifiers}={})=>{
+    const event=new h.dom.window.Event('keydown',{bubbles:true,cancelable:true});
+    Object.assign(event,{key,...modifiers});
+    if(handled)event.preventDefault();
+    target.dispatchEvent(event);
+    return event;
+  };
+  const first={x:5300,y:5590,width:250,height:175};
+  const second={x:5340,y:5560,width:300,height:250};
+  h.gestures.onCrop(first);
+  h.gestures.onCrop(second);
+  const author=h.views[0].figure.querySelector('.map-canvas');
+  event(author,'z',{ctrlKey:true,handled:true});
+  assert.match(h.root.querySelector('.map-block-editor-crop-value').textContent,/X 5340/);
+  h.click('Draw crop');
+  event(author,'Escape',{handled:true});
+  assert.equal(h.button('Cancel drawing').getAttribute('aria-pressed'),'true');
+
+  h.click('Preview');
+  const reader=h.views[1].figure.querySelector('.map-canvas');
+  assert.equal(event(reader,'z',{ctrlKey:true}).defaultPrevented,false);
+  assert.equal(event(reader,'Escape').defaultPrevented,false);
+  assert.deepEqual(plain(h.views[1].config.crop),{...second,x:140,y:60});
+  h.click('Back to editing');
+  assert.equal(h.button('Cancel drawing').getAttribute('aria-pressed'),'true');
+  assert.equal(event(author,'z',{ctrlKey:true}).defaultPrevented,true);
+  assert.match(h.root.querySelector('.map-block-editor-crop-value').textContent,/X 5300/);
+  assert.equal(h.control.isDirty(),true);
   h.control.dispose();
 });

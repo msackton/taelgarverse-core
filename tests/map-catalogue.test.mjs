@@ -48,7 +48,7 @@ test('map identities survive prose, block order, viewport and origin changes; re
   assert.equal(first.id,next.id);assert.notEqual(first.sourceRevision,next.sourceRevision);
   const other=(await catalogue(a.engine,'/api/maps','https://www.taelgar.org')).maps[0];
   assert.equal(first.sourceRevision,other.sourceRevision);assert.equal(other.preview,'https://www.taelgar.org/assets/assets/world.png');
-  const anon={image:'[[assets/world.png]]',bounds:[[0,0],[480,640]],scale:2,unit:'feet'};
+  const anon=block(undefined);
   const x=fixture({body:fence(anon)+'\n\n'+fence(block('second'))}),y=fixture({body:fence(block('second'))+'\n\n'+fence(anon)});
   assert.deepEqual((await catalogue(x.engine)).maps.map(m=>m.id).sort(),(await catalogue(y.engine)).maps.map(m=>m.id).sort());
 });
@@ -89,18 +89,26 @@ test('campaign host context is authoritative and homepage-only maps join their o
   assert.ok(site.maps.some(m=>m.blockId==='campaign-home'));assert.ok(!site.maps.some(m=>m.blockId==='main-home'));
 });
 
-test('versioned map configs preserve image-map scale, detail imagery and context-filtered feature links',async()=>{
-  const {engine,store}=fixture({body:fence(block('world',{details:['assets/detail.map-detail.json']}))+'\n\n'+fence({id:'legacy',image:'[[assets/world.png]]',bounds:[[10,20],[490,660]],scale:5,unit:'feet'}),
-    extraNotes:{'River.md':'---\nmapPath:\n  kind: river\n  points: [[1010,2020],[1200,2100]]\n---\nRiver','FutureRoad.md':'---\nborn: 1800\nmapPath:\n  kind: road\n  points: [[1010,2020],[1200,2100]]\n---\nFuture'}});
-  const detail={id:'assets/detail.map-detail.json',target:'assets/detail.map-detail.json',extension:'.json',mapDetail:{version:1,name:'Detail',image:'detail.png',worldBounds:{x:1010,y:2020,width:100,height:100},pixelSize:[100,100]}};
-  const image={id:'assets/detail.png',target:'assets/detail.png',extension:'.png',mapImageInfo:{format:'png',width:100,height:100}};
-  // Rebuild lookups after fixture-owned additions.
-  engine.store=new ContentStore([...store.entries,detail,image],[],store.settings);
-  const list=await catalogue(engine),world=list.maps.find(m=>m.blockId==='world'),legacy=list.maps.find(m=>m.blockId==='legacy');
-  assert.ok(world);assert.ok(legacy);
-  const w=(await catalogue(engine,'/api/maps?id='+world.id)).map.config;
-  assert.equal(w.detailLayers[0].image,'https://taelgar.org/assets/assets/detail.png');assert.equal(w.mapPaths.length,1);assert.match(w.mapPaths[0].href,/^https:\/\/taelgar.org\/page\/river/);
-  const l=(await catalogue(engine,'/api/maps?id='+legacy.id)).map;assert.equal(l.coordinates.frame,'leaflet');assert.deepEqual(l.config.measurement,{xScale:5,yScale:5,unit:'feet'});
+test('the catalogue only resolves v2 maps from mixed definitions',async()=>{
+  const {engine}=fixture({body:[
+    fence(block('world')),
+    fence({id:'legacy',image:'[[assets/world.png]]',bounds:[[10,20],[490,660]]}),
+    fence(block('retired-feature',{details:['assets/detail.map-detail.json']})),
+    fence('version: 2\nsource: ['),
+  ].join('\n\n')});
+  const list=await catalogue(engine);
+  assert.deepEqual(list.maps.map(map=>map.blockId),['world']);
+  assert.ok(list.warnings.some(w=>/Maps.md: Expected a version 2 map block/.test(w)));
+  assert.ok(list.warnings.some(w=>/Maps.md: Remove the retired details field/.test(w)));
+  assert.ok(list.warnings.some(w=>/Maps.md: Map YAML/.test(w)));
+});
+
+test('compiling a catalogue discovers a map preceded by an inline editorial comment',async()=>{
+  const {engine,store}=fixture({body:'%%editorial%%'+fence(block('world'))});
+  const sources=compileMapSources(store);
+  assert.deepEqual(sources.map(source=>source.id),['Maps.md']);
+  engine.loadMapSources=async()=>sources;
+  assert.deepEqual((await catalogue(engine)).maps.map(map=>map.blockId),['world']);
 });
 
 test('the catalogue excludes Leaflet fences from current and previously compiled map sources',async()=>{

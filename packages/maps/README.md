@@ -6,7 +6,7 @@ or encounter state. Website and Obsidian note sketches are private and temporary
 room hosts supply their own saved drawings and persistence adapter.
 
 From a pinned core checkout, run `npm ci` then `npm run maps:pack`. Install
-`.cache/packages/taelgar-maps-0.6.0.tgz` and retain its integrity-locked dependency.
+`.cache/packages/taelgar-maps-0.7.0.tgz` and retain its integrity-locked dependency.
 This builds a local archive; it does not publish to npm or GitHub. Bump the package
 version when its public API or behavior changes.
 
@@ -14,16 +14,17 @@ version when its public API or behavior changes.
 import {mountMap} from '@taelgar/maps';
 import '@taelgar/maps/styles.css';
 figure.dataset.map = JSON.stringify(definition.config);
-const dispose = mountMap(figure, {tools: {}}); // private, temporary tools
+const dispose = mountMap(figure); // private, temporary tools
 // Call dispose() before removing the figure.
 ```
 
 The figure contains `.map-canvas`, a `figcaption` and `.map-status`. Configurations
 come from core's map API or resolver. Leaflet 1.9.4 is a peer dependency; only the
 viewer requires browser globals. TypeScript declarations ship in the archive.
-The default call without `tools` retains the legacy caption controls for existing
-hosts, including the Obsidian map editor. `allowSketch: false`, `decorate`,
-`openRegionNote`, `baseImagePane` and the existing update hooks remain available.
+The viewer takes a version 2 map configuration and mounts the common tool strip.
+Pass `tools: {editable: false}` to hide sketch editing controls. Hosts can supply
+`decorate` for custom interactions, `openPlace` for place navigation, and
+`imageTiles` for a local PNG tile adapter.
 
 The common strip owns Pan, Sketch, Select, Eraser, Measure, Sketch Options,
 Layers, zoom/Fit and Fullscreen. The right-side Clear icon clears only the active
@@ -67,9 +68,8 @@ geometry uses Photoshop `[x,y]`: subtract the API's `coordinates.sourceOffset`
 before `coreToLatLng(point, config.bounds[1][0])`; add it back on reverse
 conversion. Use `parseSquareLocator(address)` and `squareCenter(cell)` for the center in native pixels. `latitudeAtY(y)` and `yAtLatitude(degrees)` convert numeric latitude in both directions. Global and atlas
 addresses identify the same 24-mile cells and optional 6-mile subdivisions.
-The `Layers` control switches between plain and atlas views. Legacy maps keep
-authored Leaflet coordinates. Measurements use resolved calibration independently
-of zoom and tile size.
+The `Layers` control switches between plain and atlas views. Measurements use
+the map's resolved calibration independently of zoom and tile size.
 
 The tool strip inherits the host palette, including website light/dark appearance
 and Obsidian theme colors, for text, surfaces, hover, selection and menus.

@@ -116,7 +116,7 @@ export function openCreatePhotoshopMap(feature){
         const result=await createMapFiles(this.app,{...exported,imagePath:this.image.value.trim(),manifestPath:this.manifest.value.trim(),notePath:this.note.value.trim()},
           {validateImage:bytes=>decodeMapPng(bytes,this.contentEl.ownerDocument),isOpen:()=>!this.closed && feature.active});
         new Notice('Created '+result.notePath);
-        if(!this.closed && feature.active){this.close();await feature.edit(result.notePath,{source:result.source,id:result.block.id});}
+        if(!this.closed && feature.active){this.close();await feature.editBlock(result.notePath,{source:result.source,id:result.block.id});}
       }catch(error){if(!this.closed)this.status.textContent=error.message;}
       finally{if(!this.closed)this.setBusy(false);}
     }
