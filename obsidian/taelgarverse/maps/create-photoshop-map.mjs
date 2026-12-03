@@ -1,8 +1,24 @@
 import {Modal,Notice} from 'obsidian';
+import path from 'node:path';
 import {PhotoshopJob} from './photoshop-runner.mjs';
 import {createMapFiles,decodeMapPng,mapFilePath} from './create-map-files.mjs';
+import {activeMapNote,requireNew,verifyMapDestination} from './map-destination.mjs';
+import {availableMapPath,mapDestinationFields} from './map-destination-ui.mjs';
+
+function preferredSource(value){
+  const source=typeof value==='string'?value.trim():'';
+  if(path.isAbsolute(source) && /\.ps[db]$/i.test(source))return {mode:'local',source};
+  try{
+    const url=new URL(source);
+    if(!/[\x00-\x20]/.test(source) && url.protocol==='https:' && ['dropbox.com','www.dropbox.com'].includes(url.hostname) &&
+      !url.port && !url.username && !url.password && /^\/(?:scl\/fi|s)\/[^/]+\/[^/]+$/.test(url.pathname) &&
+      /\.ps[db]$/i.test(decodeURIComponent(url.pathname)))return {mode:'dropbox',source};
+  }catch{/* An invalid preference leaves the source field blank. */}
+  return {mode:'local',source:''};
+}
 
 export function openCreatePhotoshopMap(feature){
+  const active=activeMapNote(feature.app);
   class PhotoshopModal extends Modal {
     constructor(){super(feature.app);this.closed=false;this.busy=false;this.job=null;this.layers=[];feature.creators.add(this);}
     onOpen(){
@@ -14,7 +30,10 @@ export function openCreatePhotoshopMap(feature){
       const button=(text,action)=>{const b=add('button',text);b.type='button';b.addEventListener('click',action);return b;};
       this.mode=field('Source','select');
       for(const [value,text] of [['local','Local Photoshop file'],['dropbox','Dropbox shared link']]){const option=doc.createElement('option');option.value=value;option.textContent=text;this.mode.append(option);}
-      this.source=field('Photoshop file path','text');this.source.placeholder='/absolute/path/world.psb';
+      const preferred=preferredSource(feature.plugin.settings.photoshopSource);
+      this.mode.value=preferred.mode;
+      this.source=field('Photoshop file path','text',preferred.source);
+      this.source.placeholder='/absolute/path/world.psb';
       this.dropboxHelp=add('p','Paste a public Dropbox shared-file link to a PSD/PSB. No token or Dropbox app setup is needed. The link must allow downloads without signing in or a password. Downloads are read only and cached locally.');
       const updateMode=()=>{
         const isDropbox=this.mode.value==='dropbox';
@@ -49,7 +68,7 @@ export function openCreatePhotoshopMap(feature){
       this.transparent=field('Transparent background','checkbox');
       this.image=field('New PNG path','text','assets/maps/New map.png');
       this.manifest=field('New manifest path','text','assets/maps/New map.map.json');
-      this.note=field('New map note path','text','Maps/New map.md');
+      this.destination=mapDestinationFields(this.app,root,active);
       this.status=add('pre','');this.status.className='map-photoshop-status';this.status.setAttribute('role','status');
       this.create=button('Export, create map and open editor',()=>void this.save());this.create.disabled=true;
       this.cancel=button('Cancel',()=>this.close());
@@ -88,8 +107,9 @@ export function openCreatePhotoshopMap(feature){
         let sourceName=this.source.value.trim();
         if(isDropbox){try{sourceName=decodeURIComponent(new URL(sourceName).pathname);}catch{sourceName='New map';}}
         const stem=sourceName.split(/[\\/]/).pop().replace(/\.ps[db]$/i,'').replace(/[:*?"<>|#\x00-\x1f\x7f]/g,'-').replace(/^\.+|[. ]+$/g,'').trim() || 'New map';
-        const available=(prefix,suffix)=>{let value=prefix+suffix;for(let i=2;this.app.vault.getAbstractFileByPath(value);i++)value=prefix+'-'+i+suffix;return value;};
-        this.image.value=available('assets/maps/'+stem,'.png');this.manifest.value=available(this.image.value.slice(0,-4),'.map.json');this.note.value=available('Maps/'+stem,'.md');
+        this.image.value=availableMapPath(this.app.vault,'assets/maps/'+stem,'.png');
+        this.manifest.value=availableMapPath(this.app.vault,this.image.value.slice(0,-4),'.map.json');
+        this.destination.setStem(stem);
         this.status.textContent='Layers loaded. Review selection and output paths, then export.';
       }catch(error){if(!this.closed)this.status.textContent=error.message;}
       finally{if(!this.closed)this.setBusy(false);}
@@ -98,10 +118,11 @@ export function openCreatePhotoshopMap(feature){
       if(this.busy || this.closed || !this.inventory)return;
       this.setBusy(true);this.status.textContent='Exporting selected layers…';
       try{
-        for(const [input,suffix] of [[this.image,'.png'],[this.manifest,'.map.json'],[this.note,'.md']]){
-          const output=mapFilePath(input.value.trim(),suffix);
-          if(this.app.vault.getAbstractFileByPath(output))throw new Error('Already exists: '+output+'; choose a new path.');
-        }
+        const destination=await this.destination.capture();
+        const imagePath=mapFilePath(this.image.value.trim(),'.png'),manifestPath=mapFilePath(this.manifest.value.trim(),'.map.json');
+        await verifyMapDestination(this.app,destination);
+        if(this.closed || !feature.active)return;
+        requireNew(this.app.vault,imagePath);requireNew(this.app.vault,manifestPath);
         const crop={};
         if(this.cropMode.value==='square'){
           if(!this.topLeft.value.trim())throw new Error('Enter the first square for the crop.');
@@ -113,15 +134,18 @@ export function openCreatePhotoshopMap(feature){
         const exported=await this.job.export({layers:this.layers.filter(row=>row.input.checked).map(row=>row.path),...crop,transparent:this.transparent.checked});
         if(this.closed || !feature.active)return;
         this.status.textContent='Checking PNG and creating map files…';
-        const result=await createMapFiles(this.app,{...exported,imagePath:this.image.value.trim(),manifestPath:this.manifest.value.trim(),notePath:this.note.value.trim()},
+        const result=await createMapFiles(this.app,{...exported,imagePath,manifestPath,destination},
           {validateImage:bytes=>decodeMapPng(bytes,this.contentEl.ownerDocument),isOpen:()=>!this.closed && feature.active});
-        new Notice('Created '+result.notePath);
+        new Notice(destination.kind==='existing'?'Added map to '+result.notePath:'Created '+result.notePath);
         if(!this.closed && feature.active){this.close();await feature.editBlock(result.notePath,{source:result.source,id:result.block.id});}
-      }catch(error){if(!this.closed)this.status.textContent=error.message;}
+      }catch(error){
+        if(!this.closed)this.status.textContent=error.message;
+        else if(error.retainedFiles?.length)new Notice(error.message,10000);
+      }
       finally{if(!this.closed)this.setBusy(false);}
     }
     onClose(){
-      this.closed=true;feature.creators.delete(this);
+      this.closed=true;this.destination?.close();feature.creators.delete(this);
       void this.job?.dispose().catch(()=>new Notice('Could not remove the temporary Photoshop export folder. It can be removed from the system temp directory.'));
       this.layers=[];this.inventory=null;this.contentEl.replaceChildren();
     }

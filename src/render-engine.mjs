@@ -173,7 +173,7 @@ export function document(result,contextOptions,navigation,releases) {
   const pageNav = toc || backlinks ? '<aside class="page-toc' + (toc ? '' : ' page-toc--backlinks-only') + '" aria-label="Page navigation">' +
     toc + backlinks + '</aside>' : '';
   const diagrams = result.html.includes('class="mermaid-diagram"') ? '<script type="module" src="/theme/diagrams.js"></script>' : '';
-  const maps = result.html.includes('class="leaflet-map"');
+  const maps = /<figure class="leaflet-map(?:\s|")/.test(result.html);
   const interactions = result.interactions?.length;
   const indexes = result.html.includes('class="taelgar-index');
   const campaignBlocks = result.html.includes('class="taelgar-campaign-view"');

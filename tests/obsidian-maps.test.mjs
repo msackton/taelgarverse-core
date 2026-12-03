@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import vm from 'node:vm';
+import {setTimeout as delay} from 'node:timers/promises';
 import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {buildObsidian} from '../scripts/build-obsidian.mjs';
@@ -18,7 +19,13 @@ const compiled=await build({absWorkingDir:ROOT,stdin:{contents:"export {default}
 
 function host(){
   let maps=0,removed=0,disconnected=0;
-  const notices=[],persistentNotices=new Set();
+  const notices=[],persistentNotices=new Set(),pickers=[],vaultEvents=new Map();
+  class FuzzySuggestModal {
+    setPlaceholder(value){this.placeholder=value;}
+    open(){pickers.push(this);}
+    close(){this.onClose();}
+    onClose(){}
+  }
   class Notice {
     constructor(message,timeout){notices.push(message);if(timeout===0)persistentNotices.add(this);}
     hide(){persistentNotices.delete(this);}
@@ -34,7 +41,7 @@ function host(){
     remove(){this.removed=true;}
     focus(){}
     querySelector(selector){return this.children.flatMap(item=>[item,...(item.children || [])]).find(item=>
-      selector==='figcaption'?item.tag==='figcaption':selector==='.map-canvas'?item.className==='map-canvas':item.className==='map-status');}
+      selector==='figcaption'?item.tag==='figcaption':selector==='a'?item.tag==='a':selector==='.map-canvas'?item.className==='map-canvas':item.className==='map-status');}
   }
   const doc={createTextNode(text){return {textContent:text};},createElement(tag){const element=new Element(doc);element.tag=tag;return element;}};
   class TFile {constructor(filePath){this.path=filePath;this.extension=filePath.split('.').at(-1);this.stat={mtime:1,size:4};}}
@@ -42,7 +49,7 @@ function host(){
     constructor(){this.children=[];this.cleanups=[];}
     addChild(child){this.children.push(child);child.onload?.();return child;}
     register(callback){this.cleanups.push(callback);}
-    registerEvent(){}
+    registerEvent(remove){if(typeof remove==='function')this.register(remove);}
     unload(){this.onunload?.();for(const child of [...this.children])child.unload();for(const cleanup of this.cleanups)cleanup();}
   }
   class Plugin extends Component {
@@ -56,20 +63,24 @@ function host(){
     registerMarkdownPostProcessor(){}
     registerMarkdownCodeBlockProcessor(language,processor){(this.processors ??= new Map()).set(language,processor);if(language==='taelgar-map'){this.language=language;this.processor=processor;}}
   }
-  class MarkdownRenderChild {constructor(container){this.containerEl=container;}unload(){this.onunload();}}
+  class MarkdownRenderChild {constructor(container){this.containerEl=container;}load(){return this.onload();}unload(){this.onunload();}}
   const handler=()=>({enabled:()=>true,disable(){},enable(){}});
   const layer=()=>({addTo(){return this;},remove(){}});
   const L={CRS:{Simple:{}},latLngBounds(points){return {pad(){return this;},getEast:()=>points[1][1],getWest:()=>points[0][1],getNorth:()=>points[1][0],getSouth:()=>points[0][0],getCenter:()=>({lat:50,lng:50})};},
     map(){maps++;return {invalidateSize(){},setMinZoom(){},setZoom(){},setView(){},fitBounds(){},on(){},off(){},remove(){removed++;},
       getPane(){},createPane:()=>doc.createElement('div'),getZoom:()=>0,getZoomScale:()=>1,
       doubleClickZoom:handler(),dragging:handler(),touchZoom:handler(),boxZoom:handler()};},
-    imageOverlay(){return {...layer(),on(){return this;},getElement:()=>doc.createElement('img')};},
+    imageOverlay(){
+      const once=new Map(),image=doc.createElement('img');
+      return {...layer(),on(){return this;},once(event,callback){once.set(event,callback);return this;},
+        setOpacity(){return this;},addTo(){queueMicrotask(()=>once.get('load')?.());return this;},getElement:()=>image};
+    },
     layerGroup:layer,canvas:layer,polyline:()=>({...layer(),setLatLngs(){},bringToFront(){}}),
     DomEvent:{disableClickPropagation(){}}};
   const cm=codeMirrorHost();
-  const module={exports:{}},context={__mapTools:[],__mapToolsDisposed:0,module,exports:module.exports,activeDocument:doc,Buffer,TextDecoder,TextEncoder,structuredClone,crypto:globalThis.crypto,console,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},
+  const module={exports:{}},context={__mapTools:[],__mapToolsDisposed:0,module,exports:module.exports,activeDocument:doc,Buffer,URL,TextDecoder,TextEncoder,structuredClone,crypto:globalThis.crypto,console,setTimeout,clearTimeout,setInterval:()=>0,clearInterval(){},
     ResizeObserver:class{observe(){}disconnect(){disconnected++;}},
-    require:name=>name==='obsidian'?{Plugin,Component,ItemView:class{},PluginSettingTab:class{},Setting:class{},Notice,MarkdownRenderChild,TFile}:name==='leaflet'?L:
+    require:name=>name==='obsidian'?{Plugin,Component,ItemView:class{},PluginSettingTab:class{},Setting:class{},Notice,MarkdownRenderChild,TFile,FuzzySuggestModal}:name==='leaflet'?L:
       name==='@codemirror/view'?cm.view:name==='@codemirror/state'?cm.state:name==='@codemirror/language'?{}:require(name)};
   vm.runInNewContext(compiled.outputFiles[0].text,context);
   const manifest=new TFile('assets/maps/core.map.json'),image=new TFile('assets/maps/core.png');
@@ -80,15 +91,22 @@ function host(){
       assert.equal(target,manifest.path);assert.equal(source,'Places/Map.md');return manifest;
     }},
     vault:{
+      on(event,callback){
+        if(!vaultEvents.has(event))vaultEvents.set(event,new Set());
+        const callbacks=vaultEvents.get(event);
+        callbacks.add(callback);
+        return ()=>callbacks.delete(callback);
+      },
       getAbstractFileByPath:target=>target===image.path?image:target===manifest.path?manifest:null,
       read:async()=>JSON.stringify({version:2,image:'core.png',sourceOffset:[0,0]}),
       readBinary:async()=>{
         if(!beginRead)return png.buffer;
         return new Promise(resolve=>{completeRead=resolve;beginRead();});
       },
-      getResourcePath:()=> 'app://local/assets/maps/core.png',
+      getResourcePath:file=>'app://local/'+file.path,
     }};
-  return {...module.exports,TFile,doc,app,notices,persistentNotices,get toolMounts(){return context.__mapTools;},get toolsDisposed(){return context.__mapToolsDisposed;},
+  return {...module.exports,TFile,doc,app,notices,persistentNotices,pickers,manifest,image,vaultEvents,
+    fireVault(event,file,oldPath){for(const callback of vaultEvents.get(event)??[])callback(file,oldPath);},get toolMounts(){return context.__mapTools;},get toolsDisposed(){return context.__mapToolsDisposed;},
     defer(){return new Promise(resolve=>{beginRead=resolve;});},release(){completeRead(png.buffer);},get counts(){return {maps,removed,disconnected};}};
 }
 const source='version: 2\nsource: assets/maps/core.map.json\n';
@@ -139,6 +157,73 @@ test('Taelgarverse keeps Images opt-in within the existing plugin and preserves 
     assert.equal(plugin.settings.sessionReviewEnabled,true);assert.equal(Object.hasOwn(plugin.settings,'photoshopExporter'),false);
     assert.deepEqual([...plugin.processors.keys()],['taelgar-map','taelgar-index','taelgar-date-review','taelgar-events','taelgar-interactions','taelgar-relationship','taelgar-roster','taelgar-session']);plugin.unload();
   }
+});
+
+test('Add map to current note reuses a chosen manifest and preserves the destination on cancellation or conflict',async()=>{
+  const h=host(),{app}=h,plugin=new h.default();plugin.app=app;
+  const note=new h.TFile('Gazetteer/Example.md'),world=new h.TFile('assets/maps/current-world-map.map.json');
+  const other=new h.TFile('assets/maps/alternate.map.json'),image=new h.TFile('assets/maps/core.png');
+  const files=new Map([other,note,image,world].map(file=>[file.path,file]));
+  const original='# Example\n\nSome text.\n';
+  let noteText=original,active=null,manifestText=JSON.stringify({version:2,image:'core.png',sourceOffset:[0,0]});
+  app.vault.getFiles=()=>[...files.values()];
+  app.vault.getAbstractFileByPath=id=>files.get(id);
+  app.vault.read=async file=>file===note?noteText:manifestText;
+  app.vault.process=async(file,transform)=>{assert.equal(file,note);noteText=transform(noteText);};
+  app.workspace.getActiveFile=()=>active;
+  await plugin.onload();
+  const command=plugin.commands.find(command=>command.id==='add-map-to-current-note');
+  const maps=plugin.children.find(child=>child.maps),opened=[];
+  maps.editBlock=async(path,selection)=>opened.push({path,...selection});
+  assert.equal(command.checkCallback(true),false);
+  active=note;
+  app.workspace.activeLeaf={view:{getViewType:()=>'markdown',file:note}};
+  async function choose(){
+    assert.equal(command.checkCallback(false),true);
+    await new Promise(resolve=>setImmediate(resolve));
+    const picker=h.pickers.at(-1);
+    assert.match(picker.placeholder,/Gazetteer\/Example\.md/);
+    return picker;
+  }
+  const first=await choose();
+  assert.deepEqual([...first.getItems()],[world,other]);
+  assert.match(first.getItemText(world),/Current world map/);
+  first.close();
+  assert.equal(noteText,original);
+  plugin.settings.worldMapManifest=other.path;
+  const second=await choose();
+  assert.deepEqual([...second.getItems()],[other,world]);
+  await second.onChooseItem(other);second.close();
+  assert.equal(opened.length,1,h.notices.at(-1));
+  assert.equal(opened[0].path,note.path);
+  assert.match(opened[0].id,/^map-/);
+  assert.ok(noteText.includes(opened[0].source));
+  assert.ok(noteText.startsWith(original));
+  assert.match(noteText,/source: "assets\/maps\/alternate\.map\.json"/);
+  const third=await choose();
+  noteText+='Concurrent edit.\n';
+  const edited=noteText;
+  await third.onChooseItem(world);third.close();
+  assert.match(h.notices.at(-1),/destination note changed/i);
+  assert.equal(noteText,edited);
+  manifestText='{}';
+  const fourth=await choose();
+  await fourth.onChooseItem(world);fourth.close();
+  assert.equal(noteText,edited);
+  manifestText=JSON.stringify({version:2,image:'core.png',sourceOffset:[0,0]});
+  const fifth=await choose();
+  files.set(world.path,new h.TFile(world.path));
+  await fifth.onChooseItem(world);fifth.close();
+  assert.match(h.notices.at(-1),/manifest is missing or was replaced/i);
+  assert.equal(noteText,edited);
+  assert.equal(files.size,4);
+  assert.equal(opened.length,1);
+  plugin.settings.worldMapManifest='missing.map.json';
+  const fallback=await choose();
+  assert.match(fallback.placeholder,/current world map unavailable/);
+  assert.equal(fallback.getItems()[0],other);
+  fallback.close();
+  plugin.unload();
 });
 
 test('Photoshop POI export downloads a complete fresh snapshot from a disposable vault',async t=>{
@@ -278,7 +363,7 @@ test('Obsidian renders version 2 maps and offers editing only for blocks with ID
     let child;
     const element=h.doc.createElement('div');
     plugin.processor(body,element,{sourcePath:'Places/Map.md',addChild(value){child=value;}});
-    await child.onload();
+    await child.load();
     return element;
   }
   const identified=await render(source+'id: existing-map\n');
@@ -295,6 +380,93 @@ test('Obsidian renders version 2 maps and offers editing only for blocks with ID
   plugin.unload();assert.equal(h.toolsDisposed,2);
   assert.deepEqual(h.counts,{maps:2,removed:2,disconnected:2});
   assert.equal(maps.maps.size,0);
+});
+
+test('reopening an authoring map gets a fresh resource URL even with no reading embeds',async t=>{
+  const h=host(),plugin=new h.default();plugin.app=h.app;await plugin.onload();t.after(()=>plugin.unload());
+  const load=async()=>(await h.loadObsidianBaseline(h.app,source,'Places/Map.md')).config.image;
+  const initial=await load();
+  assert.equal(await load(),initial,'unchanged host loads share a cached decode key');
+  h.fireVault('modify',h.image);
+  const changed=await load();
+  assert.notEqual(changed,initial,'an observed replacement revises the URL even when file stats match');
+  assert.equal(await load(),changed);
+  h.image.stat.mtime++;
+  assert.notEqual(await load(),changed,'file stats also distinguish unobserved revisions');
+  assert.equal(h.counts.maps,0);
+});
+
+test('open reading maps refresh only their source assets and preserve same-frame views',async t=>{
+  const h=host(),plugin=new h.default();plugin.app=h.app;await plugin.onload();t.after(()=>plugin.unload());
+  const manifest={version:2,image:'core.png',sourceOffset:[0,0]};
+  let manifestAvailable=true,newImage;
+  let reads=0;
+  const read=h.app.vault.read;
+  const lookup=h.app.vault.getAbstractFileByPath;
+  h.app.vault.read=async file=>{if(file!==h.manifest)return read(file);reads++;return JSON.stringify(manifest);};
+  h.app.vault.getAbstractFileByPath=path=>path===h.manifest.path&&!manifestAvailable?null:path===newImage?.path?newImage:lookup(path);
+  async function render(body=source){
+    const element=h.doc.createElement('div');
+    let child;plugin.processor(body,element,{sourcePath:'Places/Map.md',addChild(value){child=value;}});
+    await child.onload();
+    return {element,child};
+  }
+  const views=[await render(),await render(source+'id: second-map\n')];
+  const initialFigures=views.map(view=>view.element.children[0]);
+  const refreshed=()=>views.map(view=>new URL(JSON.parse(view.element.children[0].dataset.map).image));
+  const captionStatus=view=>view.element.children[0].querySelector('.map-status').textContent;
+  async function waitFor(predicate){
+    for(let attempt=0;attempt<40;attempt++){
+      if(predicate())return;
+      await delay(20);
+    }
+    assert.fail('Reading map did not settle after asset change');
+  }
+
+  h.fireVault('modify',new h.TFile('Places/Unrelated.md'));
+  await delay(160);
+  assert.equal(reads,2);
+  const initialUrls=refreshed().map(url=>url.href);
+  h.fireVault('delete',h.image);
+  h.fireVault('create',h.image);
+  await waitFor(()=>refreshed().every((url,index)=>url.href!==initialUrls[index]));
+  assert.equal(reads,4,'each view processes one settled replacement');
+  assert.equal(refreshed()[0].href,refreshed()[1].href,'open views share one versioned resource');
+  for(const [index,view] of views.entries()){
+    assert.equal(view.element.children[0],initialFigures[index]);
+    assert.equal(view.element.children[0].querySelector('figcaption').querySelector('a').href,refreshed()[index].href);
+  }
+  assert.deepEqual(h.counts,{maps:2,removed:0,disconnected:0});
+  assert.equal(h.toolsDisposed,0);
+
+  manifest.image='new.png';
+  h.fireVault('modify',h.manifest);
+  await waitFor(()=>views.every(view=>captionStatus(view)?.includes('Core image is missing')));
+  assert.deepEqual(views.map(view=>view.element.children[0]),initialFigures);
+  newImage=new h.TFile('assets/maps/new.png');
+  h.fireVault('create',newImage);
+  await waitFor(()=>refreshed().every(url=>url.pathname.endsWith('/new.png')));
+  assert.deepEqual(views.map(view=>captionStatus(view)),['','']);
+  assert.deepEqual(views.map(view=>view.element.children[0]),initialFigures);
+  assert.equal(h.toolsDisposed,0);
+
+  manifest.sourceOffset=[10,0];
+  h.fireVault('modify',h.manifest);
+  await waitFor(()=>h.counts.maps===4);
+  assert.deepEqual(h.counts,{maps:4,removed:2,disconnected:2},'a changed registration creates new map views');
+
+  manifestAvailable=false;
+  const missing=await render();
+  assert.match(missing.element.children[0].textContent,/Map manifest is missing/);
+  manifestAvailable=true;
+  h.fireVault('create',h.manifest);
+  await waitFor(()=>missing.element.children[0].dataset.mapReady==='true');
+  assert.equal(h.counts.maps,5);
+  for(const {child} of [...views,missing])child.onunload();
+  const readCount=reads;
+  h.fireVault('modify',newImage);
+  await delay(160);
+  assert.equal(reads,readCount,'closed views are removed from the asset watcher');
 });
 
 test('an Obsidian note closed while its image loads never mounts a stale map',async()=>{

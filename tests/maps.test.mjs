@@ -38,6 +38,8 @@ test('v2 maps resolve vault and relative sources, preserve viewport dimensions, 
     assert.equal(config.height,'700px');assert.equal(config.width,'900px');
     assert.deepEqual(config.measurement,{xScale:0.6,yScale:0.6,unit:'miles'});
     assert.equal($('.map-canvas[hidden][role="region"]').length,1);
+    assert.equal($('.leaflet-map').hasClass('map-auto-size'),false);
+    assert.equal($('.map-canvas').attr('style'),'--map-height:700px;--map-width:900px');
     assert.equal($('figcaption a').attr('href'),'/assets/assets/map-with-spaces.png');
     assert.deepEqual(result.warnings,[]);
   }
@@ -51,6 +53,16 @@ test('v2 maps resolve vault and relative sources, preserve viewport dimensions, 
     assert.equal($('script,img').length,0);
   }
   assert.throws(()=>parseMap(definition.replace('[[map with spaces.map.json]]','javascript:alert(1)'),store,author));
+});
+
+test('inline sizing follows the pane unless the map block supplies a height',()=>{
+  const {store,author}=fixture();
+  const responsive=(fields='')=>load(render('```taelgar-map\nversion: 2\nsource: "assets/map with spaces.map.json"\n'+fields+'```',store,author).html);
+  assert.equal(responsive()('.leaflet-map').hasClass('map-auto-size'),true);
+  const fixedWidth=responsive('width: 720px\n');
+  assert.equal(fixedWidth('.leaflet-map').hasClass('map-auto-height'),true);
+  assert.match(fixedWidth('.map-canvas').attr('style'),/--map-width:720px$/);
+  assert.equal(responsive('height: 500px\n')('.leaflet-map').attr('class'),'leaflet-map');
 });
 
 test('a prepared map source does not make an unclosed map fence render',()=>{

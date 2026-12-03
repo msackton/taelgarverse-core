@@ -1,5 +1,5 @@
 import {mountMap} from '../../../src/browser/map-view.mjs';
-import {baselineViewConfig} from '../../../src/map-block.mjs';
+import {baselineViewConfig,inlineMapSizeClass} from '../../../src/map-block.mjs';
 import {fullCrop,sourceExtent,validateMapDefinition} from '../../../src/map-core.mjs';
 import {validateMapNumberedMarkers} from '../../../src/map-presentation.mjs';
 import {mountBlockGestures} from './block-editor-gestures.mjs';
@@ -420,7 +420,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
       loadCropForm();loadMarkerForm();
       previewing=true;gestures?.cancel();editMap?.stopTools?.();edit.figure.hidden=true;
       liveFocus=liveMarker=undefined;
-      const next=previewConfig(),reader=mapFigure(doc,'map-block-editor-reader','Map reader preview');
+      const next=previewConfig(),reader=mapFigure(doc,'map-block-editor-reader'+inlineMapSizeClass(block),'Map reader preview');
       const original=element('a','','Open full source image');
       original.href=next.image;original.target='_blank';original.rel='noopener';reader.caption.append(original);
       reader.canvas.style.setProperty('--map-height',next.height);

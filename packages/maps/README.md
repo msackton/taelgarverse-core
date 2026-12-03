@@ -24,11 +24,16 @@ viewer requires browser globals. TypeScript declarations ship in the archive.
 The viewer takes a version 2 map configuration and mounts the common tool strip.
 Pass `tools: {editable: false}` to hide sketch editing controls. Hosts can supply
 `decorate` for custom interactions, `openPlace` for place navigation, and
-`imageTiles` for a local PNG tile adapter.
+`imageTiles` for a local PNG tile adapter. If only the image content changes,
+`await dispose.replaceImage(url)` loads the new URL in the current map with
+the same registration, camera and annotations. Use a new URL for each
+revision. The method returns false if the update was cancelled or the view
+uses a published tile pyramid. It rejects on an image load failure.
 
-The common strip owns Pan, Sketch, Select, Eraser, Measure, Sketch Options,
-Layers, zoom/Fit and Fullscreen. The right-side Clear icon clears only the active
-kind of annotation: local measurements in Measure, sketches in drawing modes.
+The common strip places Delete selected, Clear, Undo and Redo next to the
+editing modes. Zoom, Fit map, Layers, Fullscreen and the source-image link sit
+at the right. Clear removes local measurements in Measure mode or sketches in
+the drawing modes.
 Measure has a split button for Straight line and Trace, remembering the last
 choice in this browser. Straight line keeps two endpoints from each drag; Trace
 follows pointer bends and closes only when released within ten screen pixels

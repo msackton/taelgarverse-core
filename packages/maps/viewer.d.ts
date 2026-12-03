@@ -7,6 +7,7 @@ export type MapPresentation={focus?:MapFocus;numberedMarkers?:MapNumberedMarker[
 export type MapPlace={id:string;name:string;href?:string;point?:[number,number];symbol?:'square'|'open-square'|'diagonal-square'|'crossed-square'|'dot'|'triangle'|'gate';labelPoint?:[number,number];labelAngle?:number;labelAtPin?:boolean;importance:'world'|'continent'|'regional'|'realm'|'local'|'detail'};
 export type MapToolsOptions={mount?:HTMLElement;scope?:'local'|'shared';editable?:boolean;drawings?:SketchDrawing[];fullscreenTarget?:HTMLElement;pingEnabled?:boolean;onPing?:(point:MapPoint)=>void|Promise<void>;onCommand?:(command:SketchCommand)=>void|SketchReceipt|Promise<void|SketchReceipt>;onError?:(message:string)=>void};
 export type MapViewerHandle=(()=>void)&{
+  replaceImage(url:string):Promise<boolean>;
   stopTools():void;
   updateTools(value:Pick<MapToolsOptions,'drawings'|'editable'|'pingEnabled'>):void;
   showPing(point:MapPoint):void;

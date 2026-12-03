@@ -1,10 +1,14 @@
 import {ItemView} from 'obsidian';
 import {baselineViewConfig} from '../../../src/map-block.mjs';
-import {loadObsidianBaseline} from './manifest.mjs';
+import {loadObsidianBaseline,worldMapPath} from './manifest.mjs';
 import {mountPlacePlacement} from './place-placement.mjs';
 
 export const PLACE_PLACEMENT_VIEW='taelgar-place-placement';
-const defaultSource='assets/maps/taelgar-mapv4-clean.map.json';
+
+function restoreMapSource(feature,state){
+  if(state.source && feature.app.vault.getAbstractFileByPath(state.source))return state;
+  return {...state,source:worldMapPath(feature.plugin.settings),sourcePath:'',blockSource:null,camera:null};
+}
 
 export class PlacePlacementView extends ItemView {
   constructor(leaf,feature){
@@ -16,7 +20,7 @@ export class PlacePlacementView extends ItemView {
   getState(){return {...this.state};}
   onOpen(){this.closed=false;this.feature.placement=this;}
   async setState({revealPosition,...state}={},result){
-    this.state={...this.feature.placementState,...state};
+    this.state=restoreMapSource(this.feature,{...this.feature.placementState,...state});
     await this.render(revealPosition);
     await super.setState(state,result);
   }
@@ -36,7 +40,7 @@ export class PlacePlacementView extends ItemView {
     this.controller?.dispose();this.controller=null;
     this.contentEl.textContent='Loading place placement…';
     try{
-      const {source=defaultSource,sourcePath='',blockSource}=this.state;
+      const {source=worldMapPath(this.feature.plugin.settings),sourcePath='',blockSource}=this.state;
       const baseline=await loadObsidianBaseline(this.app,blockSource??JSON.stringify({version:2,source}),sourcePath);
       if(this.closed || request!==this.sequence || !this.feature.active)return;
       const {block,manifest}=baseline;
@@ -61,9 +65,8 @@ export async function openPlacePlacement(feature,{selection,path,revealPosition=
   const workspace=feature.app.workspace;
   let view=feature.placementOpening?await feature.placementOpening:feature.placement;
   if(!view){
-    const saved=feature.placementState;
-    const source=saved.source && feature.app.vault.getAbstractFileByPath(saved.source)?saved.source:defaultSource;
-    const state={...saved,...(source===saved.source?{}:{source,sourcePath:'',blockSource:null,camera:null}),
+    const saved=restoreMapSource(feature,feature.placementState);
+    const state={...saved,
       ...(selection?{...selection,...(selection.source===saved.source&&selection.blockSource===saved.blockSource?{}:{camera:null})}:{}),...(path?{path}:{})};
     const leaf=workspace.getLeaf('tab');
     const pending=feature.placementOpening=(async()=>{

@@ -37,6 +37,11 @@ export function mapFences(text) {
     return {...block,data,raw:text.slice(block.start,block.end)};
   });
 }
+// Layout for inline note maps. A room or authoring surface sizes its own map.
+export function inlineMapSizeClass({height,width}) {
+  if(height!=null)return '';
+  return width==null?' map-auto-size':' map-auto-height';
+}
 export function baselineViewConfig(block,manifest,image) {
   const validated=validateMapDefinition(block,manifest);
   const size=(value,fallback)=>{const match=/^(\d+(?:\.\d+)?)(px|%)?$/.exec(String(value??fallback));if(!match || +match[1]<=0 || +match[1]>2000)throw new Error('Invalid map size');return match[1]+(match[2]||'px');};

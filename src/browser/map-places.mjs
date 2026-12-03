@@ -1,6 +1,6 @@
 import RBush from 'rbush';
 import {coreToLatLng,inPixelCrop,mapMarkersInCrop} from '../map-core.mjs';
-import {DEFAULT_MAP_IMPORTANCE,FEATURE_DETAIL_MIN_PIXELS,MAP_IMPORTANCE,importanceVisible,mapImportance} from '../map-importance.mjs';
+import {DEFAULT_MAP_IMPORTANCE,FEATURE_DETAIL_MIN_PIXELS,MAP_IMPORTANCE,importanceLabelScale,importanceVisible,mapImportance} from '../map-importance.mjs';
 import symbols from '../map-symbols.json' with {type:'json'};
 import {layoutPlaceLabels} from './map-place-layout.mjs';
 import {mapNumberDiameter} from './map-number-markers.mjs';
@@ -8,6 +8,9 @@ import {mapNumberDiameter} from './map-number-markers.mjs';
 const priority=new Map(MAP_IMPORTANCE.map(({value},index)=>[value,index]));
 const iconScale=FEATURE_DETAIL_MIN_PIXELS/mapImportance(DEFAULT_MAP_IMPORTANCE).referencePixels;
 const continentScale=FEATURE_DETAIL_MIN_PIXELS/mapImportance('continent').referencePixels;
+const labelScales=new Map(MAP_IMPORTANCE.map(({value})=>[value,importanceLabelScale(value)]));
+const firstLabelScale=labelScales.get('world');
+const labelZoomRange=Math.log2(labelScales.get('detail')/firstLabelScale);
 const comparePlaces=({place:a},{place:b})=>priority.get(a.importance)-priority.get(b.importance) || (a.id<b.id?-1:a.id>b.id?1:0);
 const samePoint=(a,b)=>a?.[0]===b?.[0] && a?.[1]===b?.[1];
 const validPoint=point=>Array.isArray(point) && point.length===2 && point.every(Number.isFinite)?point:null;
@@ -35,6 +38,7 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
   const measure=doc.createElement('div');measure.className='map-place-measure';measure.setAttribute('aria-hidden','true');
   canvas.append(measure);
   let config,places=new Map(),namePane,pinPane,frame,layout,previewLabel,zooming=false;
+  let labelSizeAdjustment;
 
   function clearMarkers(){
     for(const rendered of [pins,names]){
@@ -123,6 +127,16 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     if(missing.size)measure.replaceChildren();
   }
 
+  function updateLabelSize(scale){
+    const progress=Math.max(0,Math.min(1,Math.log2(scale/firstLabelScale)/labelZoomRange));
+    // Half-pixel steps let nearby zooms reuse the same measured text sizes.
+    const adjustment=Math.round(8*progress)/2-2;
+    if(adjustment===labelSizeAdjustment)return;
+    labelSizeAdjustment=adjustment;
+    canvas.style.setProperty('--map-name-size-adjustment',adjustment+'px');
+    sizes.clear();
+  }
+
   // Pixel coordinates projected at one zoom have a fixed origin on the map.
   // Lay out the authored crop once, then use the viewport only to select DOM nodes.
   function buildLayout(zoom){
@@ -134,7 +148,7 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     const iconHeight=scale<continentScale?Math.max(5,9*scale/continentScale):
       Math.max(9,Math.min(18,18*Math.sqrt(scale/iconScale)));
     const tiers=new Set(MAP_IMPORTANCE.filter(({value})=>importanceVisible(value,scale)).map(({value})=>value));
-    const includeNames=showNames.checked && tiers.has('continent');
+    updateLabelSize(scale);
     const symbols=[],labels=[];
     for(const place of places.values()){
       if(!tiers.has(place.importance))continue;
@@ -144,7 +158,7 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
         symbols.push({place,latLng:place.pinLatLng,anchor,width:pinWidth,height:iconHeight,
           minX:anchor.x-pinWidth/2,minY:anchor.y-iconHeight/2,maxX:anchor.x+pinWidth/2,maxY:anchor.y+iconHeight/2});
       }
-      if(includeNames && place.nameLatLng)labels.push({place,latLng:place.nameLatLng,anchor:project(place.nameLatLng),
+      if(showNames.checked && place.nameLatLng && scale>=labelScales.get(place.importance))labels.push({place,latLng:place.nameLatLng,anchor:project(place.nameLatLng),
         angle:place.angle,atPin:place.labelAtPin,pinWidth,pinHeight:pinWidth?iconHeight:0});
     }
     labels.sort(comparePlaces);
@@ -230,6 +244,7 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     map.off('zoomstart',startZoom);map.off('zoomend',endZoom);map.off('move moveend resize',schedule);
     doc.fonts?.removeEventListener('loadingdone',fontChanged);
     clearMarkers();
+    if(labelSizeAdjustment!==undefined)canvas.style.removeProperty('--map-name-size-adjustment');
     controls.remove();measure.remove();namePane?.remove();pinPane?.remove();
   };
   dispose.setPreviewLabel=id=>{

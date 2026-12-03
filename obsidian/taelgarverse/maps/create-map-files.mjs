@@ -1,14 +1,9 @@
 import path from 'node:path';
-import {mapBlockId} from '../../../src/map-block.mjs';
 import {resolveMapSource} from '../../../src/map-core.mjs';
+import {ensureParent,mapFilePath,requireNew,verifyMapDestination,writeMapDestination} from './map-destination.mjs';
 
+export {mapFilePath} from './map-destination.mjs';
 export const MAX_MAP_PNG_BYTES=256*1024*1024;
-export function mapFilePath(value,suffix){
-  if(typeof value!=='string' || value.length>1024 || /[:*?"<>|#\\\x00-\x1f\x7f]/.test(value) ||
-    !value.split('/').every(p=>p && p===p.trim() && !p.startsWith('.') && !p.endsWith('.')) || !(suffix==='.map.json'?value.endsWith(suffix):value.toLowerCase().endsWith(suffix)))
-    throw new Error('Use a vault-relative '+suffix+' path without hidden folders, dot segments, or special filename characters.');
-  return value;
-}
 export function mapPngInfo(input){
   const bytes=input instanceof Uint8Array?input:new Uint8Array(input);
   if(bytes.byteLength>MAX_MAP_PNG_BYTES)throw new Error('Map PNG must be at most 256 MiB.');
@@ -35,23 +30,14 @@ export async function decodeMapPng(bytes,doc){
     return info;
   }finally{host.URL.revokeObjectURL(url);}
 }
-async function ensureParent(vault,filePath){
-  const parts=filePath.split('/').slice(0,-1);
-  for(let count=1;count<=parts.length;count++){
-    const folder=parts.slice(0,count).join('/');let item=vault.getAbstractFileByPath(folder);
-    if(!item){try{await vault.createFolder(folder);}catch(error){if(!vault.getAbstractFileByPath(folder))throw error;}item=vault.getAbstractFileByPath(folder);}
-    if(!Array.isArray(item?.children))throw new Error('A file occupies the folder path: '+folder);
-  }
-}
-function requireNew(vault,filePath){if(vault.getAbstractFileByPath(filePath))throw new Error('Already exists: '+filePath+'. Choose a different output path.');}
-
-// Create new files only. Keep named recovery files if a later write fails; never
-// roll back by deleting something that may already be open or edited by a user.
-export async function createMapFiles(app,{imagePath,imageBytes,manifestPath,notePath,sourceOffset=[0,0]},
-  {validateImage,isOpen=()=>true,newId=mapBlockId}={}){
+// Image and manifest outputs are always new. Keep named recovery files if
+// writing the destination note subsequently fails.
+export async function createMapFiles(app,{imagePath,imageBytes,manifestPath,notePath,destination={kind:'new',notePath},sourceOffset=[0,0]},
+  {validateImage,isOpen=()=>true,newId}={}){
   const vault=app.vault;
-  mapFilePath(imagePath,'.png');mapFilePath(manifestPath,'.map.json');mapFilePath(notePath,'.md');
-  requireNew(vault,manifestPath);requireNew(vault,notePath);
+  mapFilePath(imagePath,'.png');mapFilePath(manifestPath,'.map.json');
+  requireNew(vault,manifestPath);
+  await verifyMapDestination(app,destination);
   const imported=imageBytes!==undefined;
   if(imported)requireNew(vault,imagePath);
   const imageFile=imported?null:vault.getAbstractFileByPath(imagePath);
@@ -66,20 +52,33 @@ export async function createMapFiles(app,{imagePath,imageBytes,manifestPath,note
   if(relativeImage.startsWith('../'))throw new Error('Place the manifest beside the PNG or in one of its parent folders.');
   const manifest={version:2,image:relativeImage,sourceOffset};
   resolveMapSource(manifest,info);
-  const block={version:2,id:newId(),source:manifestPath};
-  const source='version: 2\nid: '+JSON.stringify(block.id)+'\nsource: '+JSON.stringify(manifestPath)+'\n';
-  const text='```taelgar-map\n'+source+'```\n',created=[];
-  if(!isOpen())throw new Error('Map creation cancelled before writing files.');
+  const created=[];
+  const ensureOpen=()=>{if(!isOpen())throw new Error('Map creation cancelled before writing files.');};
+  await verifyMapDestination(app,destination);
+  ensureOpen();
   if(!imported && (vault.getAbstractFileByPath(imagePath)!==imageFile || imageFile.stat?.mtime!==revision.mtime || imageFile.stat?.size!==revision.size))
     throw new Error('The source PNG changed while loading. Choose it again before creating the map.');
   // Check again after decoding: a second dialog may have created these names.
-  requireNew(vault,manifestPath);requireNew(vault,notePath);if(imported)requireNew(vault,imagePath);
+  requireNew(vault,manifestPath);if(imported)requireNew(vault,imagePath);
   try{
-    if(imported){await ensureParent(vault,imagePath);await vault.createBinary(imagePath,bytes instanceof Uint8Array?bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength):bytes);created.push(imagePath);}
-    await ensureParent(vault,manifestPath);await vault.create(manifestPath,JSON.stringify(manifest,null,2)+'\n');created.push(manifestPath);
-    await ensureParent(vault,notePath);const note=await vault.create(notePath,text);created.push(notePath);
-    return {note,block,source,manifest,imagePath,manifestPath,notePath,created};
+    if(imported){
+      await ensureParent(vault,imagePath);
+      ensureOpen();
+      requireNew(vault,imagePath);
+      await vault.createBinary(imagePath,bytes instanceof Uint8Array?bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength):bytes);
+      created.push(imagePath);
+    }
+    await ensureParent(vault,manifestPath);
+    ensureOpen();
+    requireNew(vault,manifestPath);
+    const manifestFile=await vault.create(manifestPath,JSON.stringify(manifest,null,2)+'\n');
+    created.push(manifestPath);
+    const result=await writeMapDestination(app,destination,manifestPath,{isOpen,newId,manifestFile});
+    return {...result,manifest,imagePath,manifestPath,created:[...created,...result.created]};
   }catch(error){
-    throw new Error(error.message+(created.length?' Files retained for recovery: '+created.join(', ')+'.':''));
+    if(!created.length)throw error;
+    const recovery=new Error(error.message+' Files retained for recovery: '+created.join(', ')+'.',{cause:error});
+    recovery.retainedFiles=created;
+    throw recovery;
   }
 }

@@ -17,7 +17,8 @@ function withSourceOffset(config) {
 
 export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude=false}={}) {
   const canvas = figure.querySelector('.map-canvas'), status = figure.querySelector('.map-status');
-  let map,observer,disposeTools,disposeBaseline,disposeDecoration,disposePlaces,disposeFocus,disposeNumbers;
+  const sourceLink=figure.querySelector('figcaption')?.querySelector('a');
+  let map,observer,disposeTools,disposeBaseline,disposeDecoration,disposePlaces,disposeFocus,disposeNumbers,cancelImageSwap;
   try {
     const parsed = JSON.parse(figure.dataset.map);
     if(parsed?.version!==2)throw new Error('The viewer requires a version 2 map.');
@@ -44,15 +45,24 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
       map.setMinZoom(minZoom);
     };
     sizeMap();
-    const fail = () => {status.textContent = 'Map imagery could not load. ';};
+    const imageryError='Map imagery could not load. ';
+    const fail = () => {status.textContent = imageryError;};
     let imageLayer,tileLayer;
-    if(!config.tile)tileLayer=imageTiles?.({L,canvas,config,bounds,getCrop:()=>config.crop});
-    const clipImage=()=>{
-      if(imageLayer)imageLayer.getElement().style.clipPath=cropInset(config.crop,{x:0,y:0,width:config.bounds[1][1],height:config.bounds[1][0]});
+    const localTiles=value=>imageTiles?.({L,canvas,config:value,bounds,getCrop:()=>config.crop});
+    if(!config.tile)tileLayer=localTiles(config);
+    const clipImage=(layer=imageLayer)=>{
+      if(layer)layer.getElement().style.clipPath=cropInset(config.crop,{x:0,y:0,width:config.bounds[1][1],height:config.bounds[1][0]});
     };
+    const originalImage=url=>L.imageOverlay(url,bounds,{pane:'tilePane'});
     const addImage=()=>{
-      imageLayer=L.imageOverlay(config.image,bounds,{pane:'tilePane'}).on('error',fail).addTo(map);
+      imageLayer=originalImage(config.image).on('error',fail).addTo(map);
     };
+    const fallbackFromLocalTiles=layer=>layer.once('tileerror',()=>{
+      if(layer!==tileLayer)return;
+      tileLayer=null;
+      layer.remove();
+      addImage();clipImage();
+    });
     if (config.tile) {
       const tile = config.tile;
       const Layer = L.TileLayer.extend({createTile(coords,done){
@@ -70,8 +80,7 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
         minNativeZoom:tile.minNativeZoom,maxNativeZoom:tile.maxNativeZoom,noWrap:true,bounds})
         .on('tileerror',fail).addTo(map);
     } else if(tileLayer){
-      tileLayer.once('tileerror',()=>{tileLayer.remove();tileLayer=null;addImage();clipImage();});
-      tileLayer.addTo(map);
+      fallbackFromLocalTiles(tileLayer).addTo(map);
     } else addImage();
     // Placement can restore a saved camera immediately after mounting. A
     // pending animated initial fit would reset it when the transition ends.
@@ -107,7 +116,7 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
     let disposed=false;
     const dispose=()=>{
       if(disposed)return;
-      disposed=true;observer.disconnect();
+      disposed=true;observer.disconnect();cancelImageSwap?.();
       disposeDecoration?.();disposeTools?.();disposeBaseline?.();disposePlaces?.();disposeFocus?.();disposeNumbers?.();
       // Leaflet 1.9's pan animator can retain callbacks after a source swap.
       // Stop dragging and detach those callbacks before removing its pane.
@@ -116,6 +125,55 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
     dispose.stopTools=()=>disposeTools?.stop?.();
     dispose.showPing=point=>{if(!disposed)disposeTools?.showPing?.(point);};
     dispose.updateTools=value=>{tools={...tools,...value};disposeTools?.update?.(value);};
+    // A local resource can change without changing the source frame. Keep the
+    // displayed layer in place until its replacement can actually draw.
+    dispose.replaceImage=url=>{
+      if(disposed || config.tile)return Promise.resolve(false);
+      cancelImageSwap?.();
+      if(url===config.image)return Promise.resolve(true);
+      return new Promise((resolve,reject)=>{
+        let staged;
+        const removeStaged=()=>{
+          const layer=staged;
+          staged=null;
+          layer?.remove();
+        };
+        const abort=error=>{
+          cancelImageSwap=null;
+          removeStaged();
+          if(error)reject(error);else resolve(false);
+        };
+        cancelImageSwap=()=>abort();
+        function load(useTiles){
+          try{
+            const tiled=useTiles?localTiles({...config,image:url}):null;
+            const layer=tiled??originalImage(url);
+            staged=layer;
+            layer.once('load',()=>{
+              if(staged!==layer)return;
+              staged=null;cancelImageSwap=null;
+              imageLayer?.remove();tileLayer?.remove();
+              imageLayer=tiled?null:layer;tileLayer=tiled?layer:null;
+              layer.setOpacity(1);
+              config={...config,image:url};
+              if(tiled)fallbackFromLocalTiles(tiled);
+              if(sourceLink)sourceLink.href=url;
+              if(status.textContent===imageryError)status.textContent='';
+              figure.dataset.map=JSON.stringify(config);
+              resolve(true);
+            });
+            layer.once(tiled?'tileerror':'error',()=>{
+              if(staged!==layer)return;
+              if(tiled){removeStaged();load(false);}
+              else abort(new Error(imageryError.trim()));
+            });
+            layer.setOpacity(0).addTo(map);
+            if(!tiled)clipImage(layer);
+          }catch(error){abort(error);}
+        }
+        load(true);
+      });
+    };
     // Keep the source and Leaflet map alive when applying a new presentation.
     // Rebuild controls around the crop and retain the current room drawings.
     dispose.update=next=>{
@@ -123,6 +181,7 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
       if(next.version!==2 || next.image!==config.image ||
         JSON.stringify(next.bounds)!==JSON.stringify(config.bounds) || JSON.stringify(next.tile)!==JSON.stringify(config.tile))
         throw new Error('An in-place map update must keep the same source.');
+      cancelImageSwap?.();
       const oldCrop=JSON.stringify(config.crop);
       tools={...tools,...disposeTools?.getState?.()};
       disposeBaseline?.();disposeTools?.();config=withSourceOffset(next);viewBounds=cameraBounds(config);
@@ -159,7 +218,7 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
     // Room subscriptions can still deliver updates before the host unmounts
     // a failed view. Keep the public handle usable throughout that lifetime.
     const inactive=()=>{};
-    return Object.assign(inactive,{stopTools:inactive,updateTools:inactive,showPing:inactive,
+    return Object.assign(inactive,{replaceImage:async()=>false,stopTools:inactive,updateTools:inactive,showPing:inactive,
       update:inactive,updatePlaces:inactive,updatePresentation:inactive,setPreviewLabel:inactive});
   }
 }

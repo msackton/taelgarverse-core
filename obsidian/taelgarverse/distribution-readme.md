@@ -171,13 +171,13 @@ frame and retains its normal campaign-history section.
 
 ## Maps
 
-Use **Create map from image** or **Create map from Photoshop file** to create the PNG-backed manifest and an editable map note. To use an existing manifest in another note, add a version 2 block.
+Run **Add map to current note**, press Enter for the current world map or choose a different manifest, then adjust the crop in the editor. **Create map from image** and **Create map from Photoshop file** also support existing notes or a new note under `Gazetteer/`. Set your preferred world manifest and Photoshop source in **Settings → Taelgarverse**. You can also write a version 2 block directly.
 
 ````markdown
 ```taelgar-map
 version: 2
 id: world-overview
-source: "[[assets/maps/world.map.json]]"
+source: "[[assets/maps/current-world-map.map.json]]"
 ```
 ````
 

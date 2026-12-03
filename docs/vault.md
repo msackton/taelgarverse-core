@@ -1210,15 +1210,9 @@ path and a separate plugin release. Historical comparisons use the
 See the [release rules](architecture.md#change-and-release-rules).
 
 
-The Obsidian **Create map from image** command creates a new `.map.json` and map
-note from a native-scale PNG, reusing a vault image or importing bytes from disk.
-Defaults are `assets/maps/` for imports and `Maps/` for notes; the chosen paths
-follow the normal publication rules. No content is published by creation. See
-[creating a map](map-editor.md#create-a-map-from-an-image) for alignment and limits.
+**Add map to current note** inserts a version 2 block that reuses a vault manifest. Taelgar's current world map uses `assets/maps/current-world-map.map.json` and the adjacent `current-world-map.png`. Each block carries its own crop. Replacing the full-canvas PNG updates the artwork for all of those crops.
 
+**Create map from image** takes a native-scale PNG from the vault or disk. **Create map from Photoshop file** exports local PSD/PSB artwork or a public Dropbox file with its native offset. Both commands add the resulting block to the open note by default and can target another note or create one under `Gazetteer/`. New PNG imports default to `assets/maps/`. See [map authoring](map-editor.md#add-a-map-to-an-existing-note).
 
-The desktop **Create map from Photoshop file** command also creates a PNG,
-version 2 manifest, and map note, using local PSD/PSB artwork or public Dropbox shared links through
-the bundled exporter and a configured Python environment. Export offsets are retained automatically.
 [Configure Python and use shared links](map-editor.md#create-a-map-from-photoshop)
 outside vault content; PSD sources and shared URLs are not published map assets.

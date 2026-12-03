@@ -2,30 +2,29 @@
 
 Choose **Edit this map** beneath an embed to change its crop, focus outline and numbered markers. Give each editable block a stable `id` unique within its note. **Place POI or label** opens the placement tab to edit place notes.
 
-Keep the PNG and its `.map.json` together in the vault. Quote wikilinks:
+## Add a map to an existing note
+
+Open the destination note and run **Taelgarverse: Add map to current note**. Press Enter to use the current world map, or search for another `.map.json` manifest. If the configured world manifest is missing, the picker says so and lists the available maps alphabetically. The command inserts a block with its own ID and opens **Edit this map**. Set the crop there. Each note can frame and annotate the same image independently.
+
+In an editing pane, a blank line at the cursor can receive the block. Otherwise the block goes at the end of the note body, before trailing metadata and lint blocks. Reading view uses the same end-of-body placement.
+
+**Settings → Taelgarverse → Current world map** selects the preferred manifest. Taelgar uses `assets/maps/current-world-map.map.json`, which points to `current-world-map.png` in the same folder. To update the artwork for every crop, replace that PNG with a full-canvas export at the same dimensions, scale, and origin. Open reading embeds refresh in place when the image is replaced. If a block editor or placement tab was already open, reopen it to load the new artwork. Publish the updated content when the website should receive it.
+
+For a hand-written block, use a vault path or a quoted wikilink:
 
 ````markdown
 ```taelgar-map
 version: 2
 id: world-overview
-source: "[[assets/maps/taelgar-core.map.json]]"
+source: "[[assets/maps/current-world-map.map.json]]"
 ```
 ````
 
 ## Create a map from an image
 
-Run **Taelgarverse: Create map from image** from the command palette. No existing
-map block or open note is required. Choose **Choose PNG from vault** or
-**Import PNG from computer**, review the new manifest and note paths, enter the
-world offset, then choose **Create map and open editor**.
+Use **Taelgarverse: Create map from image** when the PNG needs its first manifest. Choose a vault PNG or import one from your computer. The dialog defaults to the open Markdown note. You can choose another existing note or create a new one under `Gazetteer/`. With no Markdown note active, the dialog starts in new-note mode.
 
-The command creates a version 2 `.map.json` manifest and a new Markdown note
-containing a `taelgar-map` block with a unique ID, then opens **Edit this map** for that block.
-An existing vault PNG is reused without modification. A computer import copies
-its original bytes into the vault, defaulting to `assets/maps/`; new map notes
-default to `Maps/`. Suggested filenames avoid existing files. You can change the
-output paths, but the manifest must be beside the PNG or in a parent folder.
-Missing parent folders are created. Nothing is written until you click Create.
+Review the paths and world offset, then choose **Create map and open editor**. The command reuses a vault PNG or copies an imported PNG into `assets/maps/`. It creates the manifest beside the image by default and opens the new block for editing. You can also put the manifest in a parent folder of the image.
 
 Use an image at **native Taelgar world scale**: one image pixel equals one world
 pixel (0.6 miles). For a full original Photoshop canvas, set **World offset X/Y**
@@ -33,14 +32,7 @@ to `0, 0`. For a cropped export, use its original top-left Photoshop coordinates
 (the exporter calls this `sourceOffset`). The command does not infer registration
 or rescale an arbitrary map.
 
-Only static PNGs are supported, up to 256 MiB, 50000 pixels per side and 250 million
-pixels total. PNG contents are decoded before creation. Existing notes, images,
-and manifests are never overwritten; a collision asks for another path. If a
-later write fails, the error lists any files already created for recovery.
-Closing before validation finishes cancels creation. Once writing has begun, it
-finishes the new map files, but closing the dialog prevents opening an editor.
-The command also opens newly created manifests before Obsidian finishes indexing
-them. The map note remains available under the chosen path for future reopening.
+The importer decodes static PNGs up to 256 MiB, 50,000 pixels per side, and 250 million pixels total. New asset and note paths must be available. When adding a block to an existing note, a conflicting edit stops the insertion. If creation stops after an asset has been written, the message names the retained files.
 
 ## Create a map from Photoshop
 
@@ -73,15 +65,17 @@ the executable and working directory to forward-slash paths before launching.
 This shares the session review hub's Python fix. An explicit environment path is
 recommended when the exporter dependencies are installed in a virtual environment.
 
+You can save a frequently used PSD/PSB path or public Dropbox file link under **Settings → Taelgarverse → Default Photoshop source**. The dialog offers that source on opening. Choosing a different file in the dialog applies to that export.
+
 Choose **Local Photoshop file** and paste its absolute PSD/PSB path, or choose
 **Dropbox shared link** and paste a public file link. Pasting an HTTPS URL also
 switches to Dropbox mode automatically. Click **Load Photoshop layers**.
 Review individual layer checkboxes. The dialog initially selects supported,
 saved-visible layers and leaves the Obsidian POI group unchecked.
 Choose an **Export area** and a white or transparent background, and
-review the new PNG, manifest, and note paths.
+review the new PNG and manifest paths. Choose an existing note or a new note under `Gazetteer/`.
 **Export, create map and open editor** exports the selected layers, copies the
-PNG into the vault, creates the manifest/note, and opens the map editor.
+PNG into the vault, creates its manifest, and opens the inserted map block for editing.
 
 **Full canvas** is the default. Choose **Square endpoints** to enter inclusive
 [grid or atlas addresses](#map-addresses) at the same resolution. A first square
@@ -98,10 +92,7 @@ Changing the source requires loading its layers again. A file changed since
 inspection is rejected before export; a Dropbox export uses the downloaded
 revision inspected by the dialog.
 
-Cancel or close terminates the Python process and removes its private temporary
-export folder. Closing during final vault writes lets those writes finish, but
-does not open an editor. Existing vault files are never overwritten; partial
-vault creation reports retained files for recovery, just like image import.
+Cancel or close terminates the Python job and removes its temporary export folder. If an asset was already written to the vault, the notice identifies it for recovery.
 
 ### Dropbox shared links and cache
 
@@ -246,13 +237,13 @@ locations:
 
 Use a quoted square such as `"192.144"` for an approximate position. Both global and atlas addresses accept a finer `/rc` suffix. Use `label: {at: "192.144", angle: -25}` for an independent sloping name. In **Separate name position**, drag **Name angle** to preview it in place before saving. Positive degrees tilt clockwise, negative degrees tilt counterclockwise, and zero gives a horizontal name. Omit `symbol` or `label` to hide that component.
 
-Importance runs from **World → Continent → Regional → Realm → Local → Detail** and defaults to **Local**. The world overview shows only world pins. World names and continent features first appear at continent scale. Each closer zoom admits its own tier and keeps higher-priority features eligible. The lettering keeps its position relative to the terrain when you pan. At the window edge, part of a name can scroll out of view.
+Importance runs from **World → Continent → Regional → Realm → Local → Detail** and defaults to **Local**. The world overview shows only world pins. Each closer tier adds its own pins and the previous tier’s names. Detail names appear at zoom 2, one step after detail pins. Names with a separate position or no pin use the same zoom threshold as other names of their importance. Lettering stays fixed relative to the terrain when you pan, and part of a name can scroll past the window edge.
 
 Obsidian and the website read automatic symbols from `assets/maps/poi-symbols.yaml`. Settlement symbols default to squares from world through regional importance and dots from realm through detail. Other POIs default to triangles. Existing four-tier files supply their world rule for continent and their local rule for realm. A named symbol such as `gate` overrides the default. The authored importance determines the shape throughout zooming.
 
 The **Points of interest** and **Place names (beta)** layers can be toggled separately. When Obsidian has a viewing date, embedded maps show places available by that date. The placement tab shows places from every date. Names yield to higher-priority labels when there is insufficient space. The shared viewer measures labels in the displayed font. To change the typeface, replace the font files and license under `public/fonts/map-labels/`, update the font declarations and label style in `public/maps.css`, and rebuild the viewer and plugin. Check a crowded crop at several zooms after a change.
 
-The same stylesheet sets label size by the place’s authored importance, from 19 CSS pixels for world names down to 14 for detail names in one-pixel steps. The size stays constant while zooming. A pale outline behind the lettering keeps dark terrain lines from showing through the edges of the letters.
+The stylesheet sets base label sizes from 19 CSS pixels for world names to 14 for detail names. Zooming adjusts those sizes by up to two pixels in either direction. The viewer remeasures labels when their size changes to keep them from overlapping. A pale outline helps the lettering stand out against dark terrain lines.
 
 The basemap still contains any lettering or symbols baked into its Photoshop export. When a group of names or pins is ready in the vault, hide the matching artwork for that export. Keep the other Photoshop layers until the corresponding notes are ready.
 

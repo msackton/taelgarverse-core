@@ -40,10 +40,14 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
   const measureChoices=new Map();for(const [value,label] of [['line','Straight line'],['trace','Trace']]){const node=button(label,()=>pickMeasureMode(value),{container:measureMenu});node.setAttribute('role','menuitemradio');node.tabIndex=-1;measureChoices.set(value,node);}
   measureSplit.addEventListener('keydown',measureMenuKey);
   const context=doc.createElement('span');context.className='map-tool-context';root.append(context);
+  context.setAttribute('role','group');context.setAttribute('aria-label','Annotation actions');
   const selectedCount=doc.createElement('span');selectedCount.className='map-tool-selection';selectedCount.setAttribute('aria-live','polite');context.append(selectedCount);
   const remove=button('Delete selected',()=>emit({type:'removeDrawings',ids:selection}),{container:context});
+  const clear=button('Clear annotations',()=>{if(tool==='measure')measurement.clear();else if(['sketch','select','erase'].includes(tool))clearSketches();},{icon:'clear',container:context,small:true});
+  const undo=button('Undo',()=>historyAction(true),{icon:'undo',container:context,small:true});
+  const redo=button('Redo',()=>historyAction(false),{icon:'redo',container:context,small:true});
 
-  const menu=(label)=>{const details=doc.createElement('details');details.className='map-tools-menu';const summary=doc.createElement('summary');summary.textContent=label;summary.append(chevron());summary.setAttribute('aria-label',label);const panel=doc.createElement('div');panel.className='map-tool-popover';details.append(summary,panel);root.append(details);return {details,panel,summary};};
+  const menu=(label,container=root)=>{const details=doc.createElement('details');details.className='map-tools-menu';const summary=doc.createElement('summary');summary.textContent=label;summary.append(chevron());summary.setAttribute('aria-label',label);const panel=doc.createElement('div');panel.className='map-tool-popover';details.append(summary,panel);container.append(details);return {details,panel,summary};};
   const settings=menu('Options'),sketchPanel=doc.createElement('div');settings.panel.append(sketchPanel);
   const field=(label,input,parent=sketchPanel)=>{const node=doc.createElement('label');node.textContent=label;node.append(input);parent.append(node);return node;};
   const trace=doc.createElement('input');trace.type='checkbox';trace.checked=true;trace.setAttribute('aria-label','Trace path');field('Trace path',trace);trace.addEventListener('change',()=>{finishDraft();tracing=trace.checked;cancel();syncMode();});
@@ -53,20 +57,15 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
   const help=doc.createElement('p');help.className='map-tool-help';sketchPanel.append(help);
 
   const measurement=addMeasurement(L,map,canvas,figure,config.measurement,bounds,{strokeMode:measureMode,onHistoryChange:controls,onActiveChange:active=>{if(!active&&tool==='measure'){tool='pan';syncMode();}}});
+  if(scope==='shared'){
+    const label=doc.createElement('span');label.className='map-tool-scope';label.textContent='Shared';
+    label.title='Drawings save and are shared with this room';root.append(label);
+  }
   const viewport=doc.createElement('span');viewport.className='map-tool-viewport';root.append(viewport);
+  viewport.setAttribute('role','group');viewport.setAttribute('aria-label','Map view');
   button('Zoom out',()=>map.zoomOut(),{container:viewport}).textContent='−';button('Zoom in',()=>map.zoomIn(),{container:viewport}).textContent='+';
   button('Fit map',()=>map.fitBounds(bounds),{icon:'fit',container:viewport,small:true});
-  const layers=menu('Layers'),movedLayers=[...figure.querySelectorAll('.map-grid-controls,.map-place-controls')];for(const controls of movedLayers)layers.panel.append(controls);layers.details.hidden=!movedLayers.length;
-  const caption=figure.querySelector('figcaption'),sourceImage=caption.querySelector('a');
-  let restoreSourceImage=()=>{};
-  if(sourceImage){
-    const attributes=Object.fromEntries(['class','title','aria-label'].map(name=>[name,sourceImage.getAttribute(name)])),children=[...sourceImage.childNodes];
-    sourceImage.classList.add('map-tool-button','map-tool-icon');sourceImage.title='Open source image';sourceImage.setAttribute('aria-label','Open source image');
-    const text=doc.createElement('span');text.textContent='Open source image';sourceImage.replaceChildren(svg('source'),text);root.append(sourceImage);
-    restoreSourceImage=()=>{for(const [name,value] of Object.entries(attributes))if(value===null)sourceImage.removeAttribute(name);else sourceImage.setAttribute(name,value);sourceImage.replaceChildren(...children);caption.append(sourceImage);};
-  }
-  const undo=button('Undo',()=>historyAction(true),{icon:'undo',small:true}),redo=button('Redo',()=>historyAction(false),{icon:'redo',small:true});
-  const clear=button('Clear annotations',()=>{if(tool==='measure')measurement.clear();else if(['sketch','select','erase'].includes(tool))clearSketches();},{icon:'clear',small:true});
+  const layers=menu('Layers',viewport),movedLayers=[...figure.querySelectorAll('.map-grid-controls,.map-place-controls')];for(const controls of movedLayers)layers.panel.append(controls);layers.details.hidden=!movedLayers.length;
   const fullscreenTarget=options.fullscreenTarget??figure;let fullscreenView=null,fullscreenActive=false,fullscreenFrame;
   const afterFullscreenLayout=action=>{if(fullscreenFrame!==undefined)win.cancelAnimationFrame(fullscreenFrame);fullscreenFrame=win.requestAnimationFrame(()=>{fullscreenFrame=win.requestAnimationFrame(()=>{fullscreenFrame=undefined;if(disposed)return;map.invalidateSize({pan:false});action();});});};
   const camera=()=>({center:map.getCenter(),zoom:map.getZoom(),snap:map.options.zoomSnap});
@@ -81,9 +80,16 @@ export function addMapTools(L,map,canvas,figure,config,bounds,options={}){
     if(!doc.fullscreenElement)fullscreenView=camera();
     const operation=doc.fullscreenElement?doc.exitFullscreen():fullscreenTarget.requestFullscreen?.();
     operation?.catch(error=>{fullscreenView=null;options.onError?.(error.message);});
-  },{icon:'fullscreen',small:true});
+  },{icon:'fullscreen',container:viewport,small:true});
   doc.addEventListener('fullscreenchange',fullscreenChanged);fullscreenChanged();
-  const label=doc.createElement('span');label.className='map-tool-scope';label.textContent=scope==='shared'?'Shared':'Temporary';label.title=scope==='shared'?'Drawings save and are shared with this room':'Sketches are private and temporary';root.append(label);
+  const caption=figure.querySelector('figcaption'),sourceImage=caption.querySelector('a');
+  let restoreSourceImage=()=>{};
+  if(sourceImage){
+    const attributes=Object.fromEntries(['class','title','aria-label'].map(name=>[name,sourceImage.getAttribute(name)])),children=[...sourceImage.childNodes];
+    sourceImage.classList.add('map-tool-button','map-tool-icon');sourceImage.title='Open source image';sourceImage.setAttribute('aria-label','Open source image');
+    const text=doc.createElement('span');text.textContent='Open source image';sourceImage.replaceChildren(svg('source'),text);viewport.append(sourceImage);
+    restoreSourceImage=()=>{for(const [name,value] of Object.entries(attributes))if(value===null)sourceImage.removeAttribute(name);else sourceImage.setAttribute(name,value);sourceImage.replaceChildren(...children);caption.append(sourceImage);};
+  }
   function controls(){
     const clearingSketches=['sketch','select','erase'].includes(tool),clearLabel=tool==='measure'?'Clear measurements':clearingSketches?scope==='shared'?'Clear shared drawings':'Clear sketches':'Clear annotations';
     clear.disabled=tool!=='measure'&&!clearingSketches;clear.title=clear.disabled?'Choose Sketch or Measure to clear its annotations':clearLabel;clear.setAttribute('aria-label',clearLabel);clear.querySelector('span').textContent=clearLabel;

@@ -365,10 +365,9 @@ everyday laptop command.
 
 ## Measure maps
 
-To start without an existing map, run **Taelgarverse: Create map from image**.
-Choose a static PNG in the vault or import one from your computer, set its original
-world offset, and create a new map note and manifest. The editor opens immediately.
-Use native world-scale imagery. See [creating a map](../../docs/map-editor.md#create-a-map-from-an-image).
+From a Markdown note, run **Taelgarverse: Add map to current note**. Press Enter for the configured current world map or choose an existing manifest, then set this note’s crop in the editor. Update the shared PNG at its original scale and origin to refresh every map that uses it.
+
+For new artwork, **Create map from image** accepts a vault PNG or a file from your computer. Both the PNG and Photoshop commands can add their block to an existing note or create one under `Gazetteer/`. See [authoring maps](../../docs/map-editor.md#add-a-map-to-an-existing-note).
 
 On a version 2 map, **Place POI or label** opens the dedicated placement tab. You can also run the command from an existing place note. Filter a folder by type and placement status, click to place, then **Save & Next**. The note’s `Metadata:map:v2` block holds its native pin or square, optional symbol and optional name anchor. See [the placement workflow](../../docs/map-editor.md#place-poi-or-label).
 
@@ -403,8 +402,7 @@ image controls and inline styling and close open viewers; map functionality is i
 
 
 **Create map from Photoshop file** uses the exporter bundled in the plugin and
-loads local PSD/PSB files or public Dropbox shared-file links. Set only the local
-Python executable and install its dependencies. The exporter is always bundled;
+loads local PSD/PSB files or public Dropbox shared-file links. Set the local Python executable and install its dependencies. **Default Photoshop source** can prefill either source type. The exporter is always bundled;
 previously saved script overrides are ignored. No separate checkout, Dropbox
 token, or API app is required.
 See [Photoshop setup](../../docs/map-editor.md#create-a-map-from-photoshop).

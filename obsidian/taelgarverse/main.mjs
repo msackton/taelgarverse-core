@@ -3,6 +3,7 @@ import {ObsidianSnapshotService} from './services/snapshots.mjs';
 import {ObsidianEventService} from './services/events.mjs';
 import {ObsidianDateService} from './services/dates.mjs';
 import {installNoteQueryAPI} from './services/note-queries.mjs';
+import {DEFAULT_WORLD_MAP} from './maps/manifest.mjs';
 import {MapsFeature} from './features/maps.mjs';
 import {ImagesFeature} from './features/images.mjs';
 import {HeadersFeature} from './features/headers.mjs';
@@ -21,6 +22,8 @@ class TaelgarverseSettings extends PluginSettingTab {
     this.plugin.relationships?.renderSettings(this.containerEl);
     this.plugin.calendar?.renderSettings(this.containerEl,()=>this.display());
     for(const [key,name,description,placeholder] of [
+      ['worldMapManifest','Current world map','Vault path to the .map.json manifest offered first when adding a map to a note. Place POI or label also uses this map by default.',DEFAULT_WORLD_MAP],
+      ['photoshopSource','Default Photoshop source','Optional local PSD/PSB path or public Dropbox file link to save in plugin settings and offer when creating a map from Photoshop.','/path/to/world.psb'],
       ['photoshopPython','Map exporter: Python executable','Python 3.11 environment with psd-tools, Pillow, numpy and attrs installed. Use an executable name or absolute path, without shell arguments. Windows resolves a native .exe before launching.','python3'],
     ])new Setting(this.containerEl).setName(name).setDesc(description).addText(text=>text.setPlaceholder(placeholder).setValue(this.plugin.settings[key] || '').onChange(async value=>{
       this.plugin.settings[key]=value.trim();await this.plugin.saveData(this.plugin.settings);

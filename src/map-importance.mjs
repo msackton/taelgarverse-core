@@ -19,3 +19,10 @@ export function importanceVisible(value,scale){
   const tier=mapImportance(value);
   return tier.referencePixels===null || tier.referencePixels*scale>=FEATURE_DETAIL_MIN_PIXELS-1e-9;
 }
+
+// Labels enter with the next tier's pins. Detail has one more step at
+// Leaflet zoom 2, after its pins first appear at 1.75 in the shared viewer.
+export function importanceLabelScale(value){
+  const next=MAP_IMPORTANCE[MAP_IMPORTANCE.indexOf(mapImportance(value))+1];
+  return next?FEATURE_DETAIL_MIN_PIXELS/next.referencePixels:4;
+}

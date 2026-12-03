@@ -11,7 +11,7 @@ const bundle=await build({absWorkingDir:ROOT,entryPoints:['src/browser/map-view.
 const config={version:2,image:'map.png',sourceOffset:[0,0],bounds:[[0,0],[1000,1000]],crop:{x:200,y:100,width:200,height:200},
   minZoom:-5,maxZoom:3,fitBounds:true,measurement:null};
 function setup(value=config){
-  const {document}=parseHTML('<figure><div class="map-canvas"></div><figcaption><span class="map-status"></span></figcaption></figure>');
+  const {document}=parseHTML('<figure><div class="map-canvas"></div><figcaption><span class="map-status"></span><a href="map.png">Source</a></figcaption></figure>');
   const figure=document.querySelector('figure'),canvas=figure.querySelector('.map-canvas');figure.dataset.map=JSON.stringify(value);
   Object.assign(canvas,{clientWidth:640,clientHeight:400});
   const maps=[],images=[],baselines=[],tools=[],errors=[];let observer;
@@ -22,7 +22,13 @@ function setup(value=config){
       createPane:()=>document.createElement('div'),remove(){this.removed=true;}};
     maps.push(map);return map;
   },imageOverlay:(url,bounds)=>{
-    const image={url,bounds,element:document.createElement('img'),on(){return this;},off(){},remove(){this.removed=true;},addTo(){return this;},getElement(){return this.element;}};
+    const events=new Map();
+    const image={url,bounds,element:document.createElement('img'),on(){return this;},off(){},remove(){this.removed=true;},
+      once(event,callback){events.set(event,callback);return this;},
+      fire(event){const callback=events.get(event);events.delete(event);callback?.();},
+      setOpacity(opacity){this.opacity=opacity;return this;},
+      addTo(){return this;},getElement(){return this.element;}};
+
     images.push(image);return image;
   }};
   const presentation=list=>(...args)=>{const item={args,disposed:false};list.push(item);return ()=>{item.disposed=true;};};
@@ -45,6 +51,35 @@ test('cropped views fit the rectangle and limit zoom-out; geometry updates retai
   h.dispose();assert.equal(map.removed,true);assert.equal(h.observer.disconnected,true);assert.ok(h.baselines.every(b=>b.disposed));
 });
 
+test('local imagery swaps only after the latest replacement loads and keeps the current view and tools',async()=>{
+  const h=setup(),original=h.images[0],bounds=h.maps[0].fitted;
+  const first=h.dispose.replaceImage('map-first.png');
+  const broken=h.dispose.replaceImage('map-broken.png');
+  assert.equal(await first,false);
+  assert.equal(h.images[1].removed,true);
+  h.images[1].fire('load');
+  h.images[2].fire('error');
+  await assert.rejects(broken,/Map imagery could not load/);
+  assert.equal(original.removed,undefined);
+  assert.equal(h.figure.querySelector('a').href,'map.png');
+
+  const good=h.dispose.replaceImage('map-fresh.png');
+  const next=h.images[3];
+  assert.equal(next.opacity,0);
+  next.fire('load');
+  assert.equal(await good,true);
+  assert.equal(next.opacity,1);
+  assert.equal(original.removed,true);
+  assert.equal(h.figure.querySelector('a').href,'map-fresh.png');
+  assert.equal(JSON.parse(h.figure.dataset.map).image,'map-fresh.png');
+  assert.equal(h.maps[0].fitted,bounds);
+  assert.equal(h.tools.length,1);
+
+  const pending=h.dispose.replaceImage('map-pending.png');
+  h.dispose();
+  assert.equal(await pending,false);
+  assert.equal(h.images[4].removed,true);
+});
 test('cached square-grid views recover the native offset and mount the common tools',()=>{
   const sourceOffset=[8000,9000],value=baselineViewConfig({version:2,source:'map.map.json'},
     {version:2,image:'map.png',width:1000,height:1000,sourceOffset},'map.png');

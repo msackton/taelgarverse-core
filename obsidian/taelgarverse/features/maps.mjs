@@ -1,9 +1,11 @@
+import {addMapToCurrentNote} from '../maps/add-map.mjs';
+import {activeMapNote} from '../maps/map-destination.mjs';
 import {openCreatePhotoshopMap} from '../maps/create-photoshop-map.mjs';
 import {openCreateMap} from '../maps/create-map.mjs';
 import {Component,MarkdownRenderChild,Notice} from 'obsidian';
 import {mountMap} from '../../../src/browser/map-view.mjs';
-import {parseMapBlock} from '../../../src/map-block.mjs';
-import {loadObsidianBaseline} from '../maps/manifest.mjs';
+import {parseMapBlock,inlineMapSizeClass} from '../../../src/map-block.mjs';
+import {loadObsidianBaseline,reviseLoadedMapImage} from '../maps/manifest.mjs';
 import {localImageTiles} from '../maps/local-image-tiles.mjs';
 import {MAP_BLOCK_VIEW,MapBlockView,openMapBlockEditor} from '../maps/block-view.mjs';
 import {PLACE_PLACEMENT_VIEW,PlacePlacementView,openPlacePlacement} from '../maps/place-view.mjs';
@@ -13,38 +15,103 @@ import {watchReadingPlaces} from '../maps/place-visibility.mjs';
 import {collectWorldPois,downloadWorldPois,WORLD_POI_FILENAME} from '../maps/photoshop-pois.mjs';
 
 class MapChild extends MarkdownRenderChild {
-  constructor(plugin,source,container,context){super(container);this.plugin=plugin;this.source=source;this.context=context;this.disposed=false;plugin.maps.add(this);}
-  async onload(){
-    const sequence=this.sequence=(this.sequence??0)+1;
-    this.stopPlaces?.();this.stopPlaces=null;this.dispose?.();this.dispose=null;
-    const element=this.containerEl,doc=element.ownerDocument;
-    element.classList.add('taelgar-map-tools');
+  constructor(plugin,source,container,context){
+    super(container);
+    this.plugin=plugin;this.source=source;this.context=context;
+    this.disposed=false;this.sequence=0;this.dependencies=new Set();
+    plugin.maps.add(this);
+  }
+
+  onload(){
+    clearTimeout(this.refreshTimer);
+    this.containerEl.classList.add('taelgar-map-tools');
+    this.dependencies.clear();this.unresolvedManifest=null;
+    return this.renderMap(++this.sequence,false);
+  }
+
+  watchesAsset(path){
+    return this.dependencies.has(path) || this.unresolvedManifest===path.split('/').at(-1);
+  }
+
+  scheduleAssetRefresh(){
+    const sequence=++this.sequence;
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer=setTimeout(()=>void this.renderMap(sequence,true),120);
+  }
+
+  async renderMap(sequence,assetRefresh){
+    const current=()=>!this.disposed && this.sequence===sequence;
+    const dependencies=new Set();
     try{
-      const {block,config,manifestPath}=await loadObsidianBaseline(this.plugin.app,this.source,this.context.sourcePath);
-      if(this.disposed || this.sequence!==sequence)return;
-      const figure=doc.createElement('figure');figure.className='leaflet-map';figure.dataset.map=JSON.stringify(config);
-      const canvas=doc.createElement('div');canvas.className='map-canvas';canvas.hidden=true;
-      canvas.tabIndex=0;canvas.setAttribute('role','region');canvas.setAttribute('aria-label','Interactive Taelgar map');
-      canvas.style.setProperty('--map-height',config.height);canvas.style.setProperty('--map-width',config.width);
-      const caption=doc.createElement('figcaption'),status=doc.createElement('span');status.className='map-status';status.setAttribute('role','status');
-      const original=doc.createElement('a');original.href=config.image;original.textContent='Open full source image';original.target='_blank';original.rel='noopener';
-      caption.append(status,original);figure.append(canvas,caption);element.replaceChildren(figure);
-      const openNote=note=>this.plugin.app.workspace.openLinkText(note,this.context.sourcePath,false);
-      this.dispose=mountMap(figure,{latitude:true,imageTiles:localImageTiles,openPlace:openNote});
-      void this.plugin.placeNotes.ready();
-      this.stopPlaces=watchReadingPlaces(this.plugin,this.context.sourcePath,places=>this.dispose?.updatePlaces?.(places));
-      if(block.id){
-        const presentation=doc.createElement('button');presentation.type='button';presentation.textContent='Edit this map';caption.append(presentation);
-        presentation.addEventListener('click',()=>void this.plugin.editBlock(this.context.sourcePath,{id:block.id,source:this.source}));
+      const baseline=await loadObsidianBaseline(this.plugin.app,this.source,this.context.sourcePath,{
+        onDependency:(path,{basename=false}={})=>{
+          if(!current())return;
+          if(basename){this.unresolvedManifest=path;return;}
+          dependencies.add(path);
+          // Watch a newly referenced PNG even if it has yet to be written.
+          this.dependencies.add(path);
+        },
+      });
+      if(!current())return;
+      this.dependencies=dependencies;this.unresolvedManifest=null;
+      const {config,manifestPath}=baseline;
+      const registration=JSON.stringify([config.bounds,config.crop,config.sourceOffset]);
+      if(assetRefresh && this.figure?.dataset.mapReady==='true' && this.registration===registration){
+        const replaced=await this.dispose.replaceImage(config.image);
+        if(!current() || !replaced)return;
+        this.manifestPath=manifestPath;
+        if(this.status.textContent?.startsWith('Map refresh failed: '))this.status.textContent='';
+      }else{
+        this.mount(baseline,registration);
       }
-      const place=doc.createElement('button');place.type='button';place.textContent='Place POI or label';caption.append(place);
-      place.addEventListener('click',()=>void this.plugin.place({selection:{source:manifestPath,sourcePath:this.context.sourcePath,blockSource:this.source}}));
     }catch(error){
-      if(this.disposed || this.sequence!==sequence)return;
-      const message=doc.createElement('p');message.className='map-error';message.textContent='Map unavailable: '+error.message;element.replaceChildren(message);
+      if(!current())return;
+      if(assetRefresh && this.figure?.dataset.mapReady==='true'){
+        this.status.textContent='Map refresh failed: '+error.message;
+        return;
+      }
+      this.unmount();
+      const {containerEl:element}=this;
+      const message=element.ownerDocument.createElement('p');
+      message.className='map-error';message.textContent='Map unavailable: '+error.message;element.replaceChildren(message);
     }
   }
-  onunload(){this.disposed=true;this.stopPlaces?.();this.dispose?.();this.plugin.maps.delete(this);}
+
+  mount({block,config,manifestPath},registration){
+    this.unmount();
+    const element=this.containerEl,doc=element.ownerDocument;
+    const figure=doc.createElement('figure');figure.className='leaflet-map'+inlineMapSizeClass(block);figure.dataset.map=JSON.stringify(config);
+    const canvas=doc.createElement('div');canvas.className='map-canvas';canvas.hidden=true;
+    canvas.tabIndex=0;canvas.setAttribute('role','region');canvas.setAttribute('aria-label','Interactive Taelgar map');
+    canvas.style.setProperty('--map-height',config.height);canvas.style.setProperty('--map-width',config.width);
+    const caption=doc.createElement('figcaption'),status=doc.createElement('span');status.className='map-status';status.setAttribute('role','status');
+    const original=doc.createElement('a');original.href=config.image;original.textContent='Open full source image';original.target='_blank';original.rel='noopener';
+    caption.append(status,original);figure.append(canvas,caption);element.replaceChildren(figure);
+    Object.assign(this,{figure,status,registration,manifestPath});
+    const openNote=note=>this.plugin.app.workspace.openLinkText(note,this.context.sourcePath,false);
+    this.dispose=mountMap(figure,{latitude:true,imageTiles:localImageTiles,openPlace:openNote});
+    void this.plugin.placeNotes.ready();
+    this.stopPlaces=watchReadingPlaces(this.plugin,this.context.sourcePath,places=>this.dispose?.updatePlaces?.(places));
+    if(block.id){
+      const presentation=doc.createElement('button');presentation.type='button';presentation.textContent='Edit this map';caption.append(presentation);
+      presentation.addEventListener('click',()=>void this.plugin.editBlock(this.context.sourcePath,{id:block.id,source:this.source}));
+    }
+    const place=doc.createElement('button');place.type='button';place.textContent='Place POI or label';caption.append(place);
+    place.addEventListener('click',()=>void this.plugin.place({selection:{source:this.manifestPath,sourcePath:this.context.sourcePath,blockSource:this.source}}));
+  }
+
+  unmount(){
+    this.stopPlaces?.();this.stopPlaces=null;
+    this.dispose?.();this.dispose=null;
+    this.figure=null;
+  }
+
+  onunload(){
+    this.disposed=true;
+    clearTimeout(this.refreshTimer);
+    this.unmount();
+    this.plugin.maps.delete(this);
+  }
 }
 
 export class MapsFeature extends Component {
@@ -52,11 +119,21 @@ export class MapsFeature extends Component {
   onload(){
     this.active=true;
     this.maps=new Set();
+    if(this.app.vault.on){
+      const changed=(file,oldPath)=>this.refreshMapAssets(file.path,oldPath);
+      for(const event of ['modify','create','delete','rename'])this.registerEvent(this.app.vault.on(event,changed));
+    }
     this.blockEditors=new Set();
     this.openingBlocks=new Map();
     this.creators=new Set();
     this.placeNotes=new PlaceNoteIndex(this.app);
     this.placementState=this.plugin.settings?.placePlacement??{};
+    this.plugin.addCommand({id:'add-map-to-current-note',name:'Add map to current note',checkCallback:checking=>{
+      const active=this.active && activeMapNote(this.app);
+      if(!active?.file)return false;
+      if(!checking)void addMapToCurrentNote(this,active);
+      return true;
+    }});
     this.plugin.addCommand({id:'create-map-from-image',name:'Create map from image',callback:()=>{if(this.active)openCreateMap(this);}});
     this.plugin.addCommand({id:'create-map-from-photoshop',name:'Create map from Photoshop file',callback:()=>{if(this.active)openCreatePhotoshopMap(this);}});
     this.plugin.addCommand({id:'export-world-pois-for-photoshop',name:'Export world POIs for Photoshop',callback:()=>this.exportPhotoshopPois()});
@@ -104,6 +181,11 @@ export class MapsFeature extends Component {
     if(!this.placementSave)return;
     clearTimeout(this.placementSave);this.placementSave=null;
     void this.plugin.saveData(this.plugin.settings).catch(error=>console.warn('Could not save place placement preferences',error));
+  }
+  refreshMapAssets(path,oldPath){
+    const paths=oldPath && oldPath!==path?[path,oldPath]:[path];
+    for(const path of paths)reviseLoadedMapImage(this.app.vault,path);
+    for(const child of this.maps)if(paths.some(path=>child.watchesAsset(path)))child.scheduleAssetRefresh();
   }
   refreshMap(path,id,source){
     for(const child of this.maps){

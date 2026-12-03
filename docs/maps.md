@@ -8,12 +8,12 @@ change a route's measured distance.
 
 The shared website and Obsidian viewer hides Leaflet's default attribution badge.
 
-Website and Obsidian note maps share a compact header with **Pan**, **Sketch**,
-**Select**, **Eraser** and **Measure**, plus zoom, Fit map, available Layers and
-Fullscreen. **Open source image** is the header’s external-link icon; it opens
-the original image in a new tab. The character manager mounts this same strip in its room header.
-Options appear only for Sketch and open over the map. Eraser and Measure have
-no Options menu.
+Website and Obsidian note maps share a header with **Pan**, **Sketch**,
+**Select**, **Eraser** and **Measure**. Delete selected, Clear, Undo and Redo sit
+beside those tools. The group at the right contains zoom, Fit map, Layers,
+Fullscreen and the external-link icon for the original image. Sketch Options
+open over the map. The character manager uses the same controls in its room
+header.
 
 The split **Measure: Line ▾** button toggles measuring on or off. Its chevron
 opens just **Straight line** and **Trace**, with the current choice checked.
@@ -55,16 +55,17 @@ dragging, retaining disconnected fragments. Its brush grows with pointer speed
 from 10 to 42 screen pixels independently of zoom. Filled shapes erase as whole
 objects. Selection and brush previews stay local.
 
-Fullscreen fills the window below the toolbar, overriding the embedded map height.
-Leaving fullscreen restores the authored dimensions.
+Inline note maps use a 4:3 frame sized to the pane, with a viewport limit on
+large displays. Authors can set a map’s width or height in the block.
+Fullscreen fills the window below the toolbar. The map returns to its inline
+size when you leave fullscreen.
 
 Undo/redo history stays in the current browser and resets when the map unloads.
 It retains up to 50 changes; sketch history also has a bounded geometry budget.
 
-The **Temporary** label on website and Obsidian maps means sketches disappear
-when the map unloads. Clearing sketches does not clear measurements. Shared room
-hosts instead supply saved drawings and persist sketch commands; their label is
-**Shared**. Room access and persistence belong to the character manager.
+Website and Obsidian sketches disappear when the map unloads.
+Maps labeled **Shared** use drawings saved by the character manager, which owns
+room access and persists sketch commands.
 
 Trace samples preserve bends rather than measuring only the chord between the
 start and end. Each trace is one Undo action. Separate traces do not gain a

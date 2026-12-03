@@ -21,7 +21,7 @@ const bundle=await build({absWorkingDir:ROOT,stdin:{contents:`
 
 const markdown=(type,body='',additional='')=>`---\ntags: [place]\ntypeOf: ${type}\n${additional}---\n\nProse.\n\n${body}`;
 const mapRecord=(version,body)=>`%%^Metadata:map:v${version}%%\nlocations:\n${body}\n%%^End%%\n`;
-const mapSource='assets/maps/taelgar-mapv4-clean.map.json';
+const mapSource='assets/maps/current-world-map.map.json';
 const poiDefaults='assets/maps/poi-symbols.yaml';
 const plain=value=>JSON.parse(JSON.stringify(value));
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
@@ -94,8 +94,8 @@ function fixture(){
     async setState(){}
   }
   const module={exports:{}};
-  const obsidian={ItemView,TFile,Component:class{},MarkdownRenderChild:class{},Notice:class{constructor(message){notices.push(message);}}};
-  vm.runInNewContext(bundle.outputFiles[0].text,{module,exports:module.exports,console,require:name=>name==='obsidian'?obsidian:name==='map-renderer'?{mountMap}:require(name)});
+  const obsidian={ItemView,TFile,Component:class{registerEvent(){}},MarkdownRenderChild:class{},Notice:class{constructor(message){notices.push(message);}}};
+  vm.runInNewContext(bundle.outputFiles[0].text,{module,exports:module.exports,console,URL,setTimeout,clearTimeout,require:name=>name==='obsidian'?obsidian:name==='map-renderer'?{mountMap}:require(name)});
   const api=module.exports;
   const feature=new api.MapsFeature({app,registerView:(id,create)=>views.set(id,create),
     addCommand:command=>commands.set(command.id,command),registerMarkdownCodeBlockProcessor(){}});
@@ -119,6 +119,24 @@ function change(h,view,label,value,event='change'){
 const button=(view,name)=>[...view.contentEl.querySelectorAll('button')].find(el=>el.textContent===name);
 const selected=view=>view.contentEl.querySelector('.map-placement-edit strong').textContent;
 const queue=view=>[...field(view,'Place').options].filter(option=>option.value && !option.textContent.includes('Selected outside filters')).map(option=>option.textContent);
+
+test('restoring a placement tab with a missing map uses the configured world map',async()=>{
+  const h=fixture();
+  const path='assets/maps/another.map.json',original=h.files.get(mapSource);
+  h.files.set(path,{file:new original.file.constructor(path),text:original.text});
+  h.feature.plugin.settings={worldMapManifest:path};
+  h.feature.plugin.saveData=async()=>{};
+  const missing='assets/maps/retired.map.json';
+  const obsolete={source:missing,sourcePath:'A.md',blockSource:JSON.stringify({version:2,source:missing}),camera:{zoom:1}};
+  h.feature.placementState=obsolete;
+  const view=await h.launch({});
+  assert.equal(view.getState().source,path);
+  await view.setState(obsolete,{});
+  assert.ok(view.controller);
+  assert.equal(view.getState().source,path);
+  assert.equal(view.getState().blockSource,null);
+  view.onClose();
+});
 
 test('the placement queue scopes recursively, filters aliases and type, and separates location and label status',async()=>{
   const h=fixture();

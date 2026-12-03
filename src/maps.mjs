@@ -2,7 +2,7 @@ import path from 'node:path';
 import {parseNote,availableInContext} from './content-store.mjs';
 import {escapeHtml,pageUrl} from './common.mjs';
 import {validateManifest,resolveMapSource} from './map-core.mjs';
-import {baselineViewConfig,findMapManifest,parseMapBlock} from './map-block.mjs';
+import {baselineViewConfig,findMapManifest,inlineMapSizeClass,parseMapBlock} from './map-block.mjs';
 import {scanFencedCodeBlocks} from './markdown-fences.mjs';
 import {publicationFences} from './publication-markdown.mjs';
 import {placeInCrop} from './map-place.mjs';
@@ -49,9 +49,10 @@ export function resolveMap(data,env) {
 export function renderMap(source,env,{closed=true}={}) {
   try {
     if(!closed)throw new Error('Unclosed taelgar-map fence');
-    const {entry,config}=resolveMap(parseMapBlock(source),env);
+    const block=parseMapBlock(source);
+    const {entry,config}=resolveMap(block,env);
     const label='Map: '+path.posix.basename(entry.id,path.posix.extname(entry.id)).replace(/[-_]/g,' ');
-    return '<figure class="leaflet-map" data-map="'+escapeHtml(JSON.stringify(config))+'">'+
+    return '<figure class="leaflet-map'+inlineMapSizeClass(block)+'" data-map="'+escapeHtml(JSON.stringify(config))+'">'+
       '<div class="map-canvas" hidden role="region" aria-label="'+escapeHtml(label)+'" style="--map-height:'+config.height+';--map-width:'+config.width+'"></div>'+
       '<figcaption><span class="map-status" role="status">Interactive map requires JavaScript. </span>'+
       '<a href="'+escapeHtml(config.image)+'" target="_blank" rel="noopener">Open full source image</a></figcaption></figure>\n';

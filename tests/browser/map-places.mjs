@@ -113,8 +113,10 @@ try{
   assert.equal(await pin(read,'07-pin-only').count(),1);assert.equal(await label(read,'07-pin-only').count(),0);
   const overview=await snapshot(read);
   assert.ok(overview.some(place=>place.id==='00-world'));assert.ok(!overview.some(place=>place.id==='00-competing'));
-  assert.ok(overview.filter(place=>place.id.startsWith('crowded-')).length<48);
-  assert.ok(overview.filter(place=>place.id.startsWith('crowded-')).length>=4);noCollisions(overview);
+  const overviewCrowd=overview.filter(place=>place.id.startsWith('crowded-'));
+  assert.ok(overviewCrowd.length>=2 && overviewCrowd.length<12,'only some of the world labels fit');
+  assert.ok(overviewCrowd.every(({id})=>Number(id.slice('crowded-'.length))%4===0),'regional names wait for realm zoom');
+  noCollisions(overview);
   const stable=await read.evaluate((figure,places)=>{
     const pin=figure.querySelector('.map-place-pin[data-place-id="02-gate"]');
     const label=figure.querySelector('.map-place-name[data-place-id="01-center"]');
@@ -254,6 +256,52 @@ try{
   assert.deepEqual(levels.map(s=>[s.count,s.angle]),[...[1,1,1].map(n=>[n,null]),...[2,3,4,5,6].map(n=>[n,'rotate(-25deg)'])]);
   assert.deepEqual(levels.slice(0,4).map(s=>s.artHeight),[5,5,7.5,9],'World art scales back up to its Continent size');
   assert.ok(levels.every(s=>s.targetHeight>=22),'small symbols retain their full click targets');
+  const tierVisibility=await empty.evaluate(async figure=>{
+    const {map,dispose}=window.mapViews.empty,center=[500,800],nativeCenter=[6007,6033];
+    const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const pinned=()=>!!figure.querySelector('.leaflet-pane .map-place-pin');
+    const named=()=>!!figure.querySelector('.leaflet-pane .map-place-name');
+    map.setMaxZoom(2);
+    const states=[];
+    for(const [importance,pinZoom,nameZoom] of [
+      ['world',-3,-2.5],['continent',-2.5,-1],['regional',-1,-.25],
+      ['realm',-.25,.5],['local',.5,1.75],['detail',1.75,2],
+    ]){
+      dispose.updatePlaces([{id:importance,name:importance,importance,symbol:'square',point:nativeCenter,
+        labelPoint:nativeCenter,labelAtPin:true}]);
+      map.setView(center,pinZoom,{animate:false});await tick();
+      const pinState=[pinned(),named()];
+      map.setView(center,nameZoom,{animate:false});await tick();
+      states.push([importance,pinState,[pinned(),named()]]);
+    }
+    dispose.updatePlaces([{id:'standalone',name:'Mosswood',importance:'detail',labelPoint:nativeCenter}]);
+    map.setView(center,1.75,{animate:false});await tick();
+    const standaloneHidden=!named();
+    map.setView(center,2,{animate:false});await tick();
+    const standaloneVisible=named() && !pinned();
+    return {states,standaloneHidden,standaloneVisible};
+  });
+  assert.deepEqual(tierVisibility,{states:['world','continent','regional','realm','local','detail'].map(tier=>
+    [tier,[true,false],[true,true]]),standaloneHidden:true,standaloneVisible:true});
+
+  const responsiveNames=await empty.evaluate(async figure=>{
+    const {map,dispose}=window.mapViews.empty,center=[500,800];
+    const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    const text=()=>figure.querySelector('.leaflet-pane .map-place-name[data-place-id="size-check"]');
+    dispose.updatePlaces([{id:'size-check',name:'Silverbough',importance:'world',labelPoint:[6007,6033]}]);
+    map.setView(center,-2.5,{animate:false});await tick();
+    const label=text(),overview=getComputedStyle(label).fontSize;
+    const original=Element.prototype.getBoundingClientRect,measurements=[];
+    Element.prototype.getBoundingClientRect=function(...args){
+      if(this.closest('.map-place-measure'))measurements.push(getComputedStyle(this).fontSize);
+      return original.apply(this,args);
+    };
+    try{
+      map.setView(center,2,{animate:false});await tick();
+      return {overview,close:getComputedStyle(text()).fontSize,measurements,retained:label===text()};
+    }finally{Element.prototype.getBoundingClientRect=original;dispose.updatePlaces([]);}
+  });
+  assert.deepEqual(responsiveNames,{overview:'17px',close:'21px',measurements:['21px'],retained:true});
   assert.equal(await empty.getByLabel('Place names (beta)').isVisible(),true);
   await page.evaluate(()=>window.mapViews.editor.dispose());assert.equal(await label(editor,'hidden-new').count(),0);
   const raster=await page.evaluate(()=>window.checkLocalImageTiles());

@@ -88,7 +88,7 @@
 .map-block-editor-map .map-canvas { width: 100%; height: auto; flex: 1; min-height: 220px; }
 /* Author gestures and history are controlled by the editor. Retain the
    shared viewer's camera, layer menu and fullscreen controls here. */
-.map-block-editor-map .map-tools > :not(.map-tool-viewport, details:has(> summary[aria-label="Layers"]), [aria-label="Fullscreen"]),
+.map-block-editor-map .map-tools > :not(.map-tool-viewport),
 .map-block-editor-map .map-widget-title { display: none; }
 .map-block-editor-map .map-tool-viewport { border: 0; margin: 0; padding: 0; }
 .map-block-editor-reader { margin: 0; }
