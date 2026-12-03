@@ -7,6 +7,7 @@ import {build} from 'esbuild';
 import {ROOT} from '../src/config.mjs';
 import {baselineViewConfig} from '../src/map-block.mjs';
 import {createMapEditorDOM} from './helpers/map-editor-dom.mjs';
+import {mountBlockGestures} from '../obsidian/taelgarverse/maps/block-editor-gestures.mjs';
 import {dragCrop,finishFocusStroke,nearestFocusEdge,prepareFocusPull,
   previewFocusStroke,pullFocusOutline} from '../obsidian/taelgarverse/maps/block-editor-geometry.mjs';
 
@@ -56,37 +57,65 @@ const artifact=await build({absWorkingDir:ROOT,entryPoints:['obsidian/taelgarver
 const require=createRequire(import.meta.url);
 const plain=value=>JSON.parse(JSON.stringify(value));
 
-function host(){
+function gestureMap(){
+  const layers=new Set();
+  const layer=(_points,options)=>({options,setBounds(){},setLatLng(){},setLatLngs(points){this.points=points;}});
+  return {
+    layers,
+    L:{svg:()=>({remove(){}}),rectangle:layer,circleMarker:layer,polyline:layer,layerGroup:()=>({
+      addTo(){return this;},hasLayer:item=>layers.has(item),addLayer:item=>layers.add(item),
+      removeLayer:item=>layers.delete(item),remove:()=>layers.clear()
+    })},
+    map:{createPane:()=>({style:{}}),getZoom:()=>0,mouseEventToContainerPoint:event=>event,
+      containerPointToLatLng:({clientX,clientY})=>({lat:manifest.height-clientY,lng:clientX})}
+  };
+}
+
+function host({initialBlock=initial,realGestures=false}={}){
   const dom=createMapEditorDOM(),root=dom.document.createElement('main');
   const module={exports:{}},views=[],saves=[];
+  const {L,map,layers}=gestureMap();
+  let authorCanvas;
   let gestures,conflict=true,canceled=false;
   const deps={
     'test-renderer':{mountMap(figure,options){
       const view={config:JSON.parse(figure.dataset.map),figure};
       views.push(view);
-      options.decorate?.({canvas:figure.querySelector('.map-canvas')});
-      const dispose=()=>{view.disposed=true;};
+      const canvas=figure.querySelector('.map-canvas');
+      if(!authorCanvas)authorCanvas=canvas;
+      const cleanup=options.decorate?.({L,map,canvas});
+      const dispose=()=>{cleanup?.();view.disposed=true;};
       dispose.update=config=>{view.config=config;};
       dispose.updatePresentation=config=>{view.config={...view.config,...config};};
       return dispose;
     }},
-    'test-gestures':{mountBlockGestures(options){gestures=options;return {redraw(){},cancel(){},fitCrop(){},dispose(){}};}},
+    'test-gestures':{mountBlockGestures(options){
+      gestures=options;
+      return realGestures?mountBlockGestures(options):{redraw(){},cancel(){},fitCrop(){},dispose(){}};
+    }},
     'test-paths':{},
   };
   vm.runInNewContext(artifact.outputFiles[0].text,{module,exports:module.exports,console,
     require:name=>deps[name]??require(name)});
-  const config=baselineViewConfig(initial,manifest,'app://core.png');
-  const control=module.exports.mountMapBlockEditor(root,{block:initial,manifest,config,onSave:async patch=>{
+  const config=baselineViewConfig(initialBlock,manifest,'app://core.png');
+  const control=module.exports.mountMapBlockEditor(root,{block:initialBlock,manifest,config,onSave:async patch=>{
     saves.push(patch);
     if(conflict)throw new Error('Selected map changed. Your draft is retained.');
-    return {block:{...initial,...patch,id:'map-test'}};
+    return {block:{...initialBlock,...patch,id:'map-test'}};
   },onCancel:()=>{canceled=true;}});
   const button=text=>[...root.querySelectorAll('button')].find(item=>item.textContent===text);
   const click=text=>button(text).click();
   const label=text=>[...root.querySelectorAll('label')].find(item=>item.textContent===text).querySelector('input');
   const status=()=>root.querySelector('.map-block-editor-status').textContent;
   const flip=()=>{conflict=false;};
-  return {control,views,saves,gestures,button,click,label,status,flip,root,dom,get canceled(){return canceled;}};
+  const pointer=(type,[x,y],pointerType='mouse')=>{
+    const event=new dom.window.Event(type,{bubbles:true,cancelable:true});
+    Object.assign(event,{pointerId:1,button:0,pointerType,clientX:x-manifest.sourceOffset[0],clientY:y-manifest.sourceOffset[1]});
+    authorCanvas.dispatchEvent(event);
+    return event;
+  };
+  return {control,views,saves,gestures,button,click,label,status,flip,root,dom,layers,pointer,
+    get canceled(){return canceled;}};
 }
 
 test('the draft retains native geometry when reframed, supports undo, and previews the actual crop',()=>{
@@ -151,5 +180,86 @@ test('focus can be cleared or replaced and an Undo restores the last whole edit'
   h.click('Undo');
   assert.deepEqual(plain(h.views[0].config.focus),focus);
   assert.equal(h.control.isDirty(),false);
+  h.control.dispose();
+});
+
+test('Delete point shows contour anchors, handles a tap, and groups each deletion into one Undo',()=>{
+  const h=host({realGestures:true});
+  h.click('Focus');
+  const anchors=()=>[...h.layers].find(layer=>layer.options.className==='map-block-focus-points');
+  assert.equal(anchors(),undefined);
+  h.click('Delete point');
+  assert.equal(h.button('Delete point').getAttribute('aria-pressed'),'true');
+  assert.equal(anchors().points.length,4);
+  assert.equal(h.pointer('pointerdown',[5500,5505]).defaultPrevented,false,'edges between anchors still pan');
+  h.pointer('pointerdown',outline[0]);
+  h.pointer('pointerup',[5250,5505]);
+  assert.equal(h.control.isDirty(),false,'dragging an anchor does not delete it');
+  h.pointer('pointerdown',outline[0],'touch');
+  h.pointer('pointerup',[5210,5505],'touch');
+  const triangle={...focus,outline:outline.slice(1)};
+  assert.deepEqual(plain(h.views[0].config.focus),triangle);
+  assert.equal(anchors().points.length,3);
+  h.pointer('pointerdown',outline[1]);
+  h.pointer('pointerup',outline[1]);
+  assert.match(h.status(),/at least three points/);
+  assert.deepEqual(plain(h.views[0].config.focus),triangle);
+  h.click('Preview');
+  assert.deepEqual(plain(h.views[1].config.focus),triangle);
+  h.click('Undo');
+  assert.deepEqual(plain(h.views[1].config.focus),focus);
+  h.click('Back to editing');
+  assert.equal(h.control.isDirty(),false);
+  assert.equal(anchors().points.length,4);
+  h.click('Redraw');
+  assert.equal(anchors(),undefined);
+  assert.equal(h.button('Delete point').getAttribute('aria-pressed'),'false');
+  h.control.dispose();
+});
+
+test('Delete point rejects a new crossing and keeps the previous contour',()=>{
+  const concave={...focus,outline:[[0,0],[20,0],[20,20],[12,20],[12,4],[8,4],[8,20],[0,20],[0,14],[6,12],[0,10]]
+    .map(([x,y])=>[5300+x*20,5570+y*20])};
+  const h=host({initialBlock:{...initial,focus:concave},realGestures:true});
+  h.click('Focus');
+  h.click('Delete point');
+  h.pointer('pointerdown',concave.outline[6]);
+  h.pointer('pointerup',concave.outline[6]);
+  assert.match(h.status(),/must not cross or touch itself/);
+  assert.deepEqual(plain(h.views[0].config.focus),concave);
+  assert.equal(h.control.isDirty(),false);
+  assert.equal(h.button('Undo').disabled,true);
+  h.control.dispose();
+});
+
+test('fade input and readout use whole percentages and feather edits preserve authored fractional fade',async()=>{
+  const fractional={...focus,outsideFade:62.6};
+  const h=host({initialBlock:{...initial,focus:fractional}});
+  h.click('Focus');
+  const range=h.root.querySelector('input[type="range"]');
+  const readout=h.root.querySelector('.map-block-editor-fade-value');
+  const input=(node,type,value)=>{
+    node.value=value;
+    node.dispatchEvent(new h.dom.window.Event(type));
+  };
+  assert.equal(range.step,'1');
+  assert.equal(range.value,'63');
+  assert.equal(readout.textContent,'63%');
+  assert.equal(h.views[0].config.focus.outsideFade,62.6);
+  input(h.label('Feather (px)'),'change','35');
+  h.flip();
+  h.click('Save');await setImmediate();
+  assert.deepEqual(plain(h.saves[0]),{focus:{...fractional,featherPx:35}});
+  input(range,'input','48.9');
+  assert.equal(h.views[0].config.focus.outsideFade,49);
+  assert.equal(readout.textContent,'49%');
+  assert.equal(h.control.isDirty(),false);
+  input(range,'change','48.9');
+  assert.equal(h.control.isDirty(),true);
+  assert.equal(range.value,'49');
+  assert.equal(h.views[0].config.focus.outsideFade,49);
+  h.click('Undo');
+  assert.equal(h.views[0].config.focus.outsideFade,62.6);
+  assert.equal(readout.textContent,'63%');
   h.control.dispose();
 });

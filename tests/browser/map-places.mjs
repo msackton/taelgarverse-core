@@ -297,6 +297,37 @@ try{
   assert.deepEqual(await key.evaluate(list=>[getComputedStyle(list).display,getComputedStyle(list).paddingInlineStart,
     new Set([...list.children].map(item=>item.offsetTop)).size]),['flex','0px',1],'the article theme keeps short key entries on one row');
   assert.equal(await key.getByText('<b>Shore</b>',{exact:true}).count(),1,'key text displays literally');
+  const keyBadges=await presentationMap.evaluate((figure,config)=>{
+    const {dispose}=window.mapViews.presentation;
+    const numbers=[1,42,274,Number.MAX_SAFE_INTEGER];
+    dispose.updatePresentation({...config,numberedMarkers:numbers.map((number,index)=>({
+      ...config.numberedMarkers[index],number,text:'A key entry with a long label that wraps on a narrow map',
+    }))});
+    const list=figure.querySelector('.map-number-key');
+    try{
+      return [760,180].map(width=>{
+        list.style.width=width+'px';
+        return [...list.children].map(item=>{
+          const [badge,label]=item.children;
+          const range=document.createRange();
+          range.selectNodeContents(badge);
+          const circle=badge.getBoundingClientRect(),text=range.getBoundingClientRect();
+          return {number:badge.textContent,width:circle.width,height:circle.height,
+            fits:text.left>circle.left && text.right<circle.right && range.getClientRects().length===1,
+            centered:Math.abs(text.left+text.width/2-circle.left-circle.width/2)<1
+              && Math.abs(text.top+text.height/2-circle.top-circle.height/2)<1,
+            wrapped:label.getBoundingClientRect().height>parseFloat(getComputedStyle(label).lineHeight)*1.5,
+            rowFits:item.getBoundingClientRect().right<=list.getBoundingClientRect().right};
+        });
+      });
+    }finally{dispose.updatePresentation(config);list.style.width='';}
+  },presentation);
+  const [wideBadges,narrowBadges]=keyBadges;
+  assert.deepEqual(narrowBadges.map(badge=>badge.number),['1','42','274',String(Number.MAX_SAFE_INTEGER)]);
+  for(const [index,badge] of narrowBadges.entries()){
+    assert.ok(badge.width===badge.height && badge.width===wideBadges[index].width && badge.fits && badge.centered && badge.wrapped && badge.rowFits,
+      `the key keeps a centered circular badge beside a wrapping label: ${JSON.stringify(badge)}`);
+  }
   assert.equal(await number(6).count(),1,'a marker may have no key entry');
   assert.equal(await number(14).count(),0,'a marker at the crop’s far edge is excluded');
   const overlap=number(6), linkedPin=pin(presentationMap,'02-gate');
@@ -347,15 +378,16 @@ try{
     const {map,dispose}=window.mapViews.presentation;
     const tick=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const layer=()=>figure.querySelector('.map-focus-layer');
-    const readAlpha=(x,y)=>{
+    const readPixel=(x,y)=>{
       const display=layer(),rect=display.getBoundingClientRect();
       const canvas=figure.querySelector('.map-canvas'),canvasRect=canvas.getBoundingClientRect();
       const point=map.latLngToContainerPoint([1000-y,x]);
       const px=Math.floor((point.x+canvasRect.left+canvas.clientLeft-rect.left)*display.width/rect.width);
       const py=Math.floor((point.y+canvasRect.top+canvas.clientTop-rect.top)*display.height/rect.height);
-      return display.getContext('2d').getImageData(px,py,1,1).data[3];
+      return [...display.getContext('2d').getImageData(px,py,1,1).data];
     };
     await tick();
+    const readAlpha=(x,y)=>readPixel(x,y)[3];
     const samples=[readAlpha(520,480),readAlpha(450,480),readAlpha(380,480),readAlpha(470,220)];
     const opacity=layer().style.opacity;
     const badge=figure.querySelector('.map-number-marker[data-number="4"]');
@@ -365,6 +397,8 @@ try{
     await tick();
     const sharpSamples=[readAlpha(520,480),readAlpha(498,480)];
     const sharpOpacity=layer().style.opacity;
+    const exterior=readPixel(480,480);
+    const background=getComputedStyle(figure.querySelector('.map-canvas')).backgroundColor;
     dispose.updatePresentation({...config,focus:{...sharp,outsideFade:0}});
     await tick();
     const noFocus=layer()===null;
@@ -381,13 +415,13 @@ try{
     const bounded=mask.width*mask.height<=2_600_000;
     const sameKey=key===figure.querySelector('.map-number-key') && keyHTML===key.innerHTML;
     const sameWidth=badgeWidth===badge.getBoundingClientRect().width;
-    return {samples,opacity,sharpSamples,sharpOpacity,noFocus,rasterUpdates,bounded,sameKey,sameWidth};
+    return {samples,opacity,sharpSamples,sharpOpacity,exterior,background,noFocus,rasterUpdates,bounded,sameKey,sameWidth};
   },presentation);
   assert.equal(fade.samples[0],0,'focus interior is clear');
   assert.ok(Math.abs(fade.samples[1]-128)<=5,`straight edge feathers by native distance: ${JSON.stringify(fade)}`);
   assert.equal(fade.samples[2],255,'beyond the feather has full authored fade');
   assert.ok(Math.abs(fade.samples[3]-108)<=5,`corners feather by radial distance: ${JSON.stringify(fade)}`);
-  assert.deepEqual({...fade,samples:undefined},{samples:undefined,opacity:'0.7',sharpSamples:[0,255],sharpOpacity:'1',
+  assert.deepEqual({...fade,samples:undefined},{samples:undefined,opacity:'0.7',sharpSamples:[0,255],sharpOpacity:'1',exterior:[141,140,132,255],background:'rgb(141, 140, 132)',
     noFocus:true,rasterUpdates:0,bounded:true,sameKey:true,sameWidth:true});
   await presentationMap.evaluate((figure,config)=>{
     const view=window.mapViews.presentation;

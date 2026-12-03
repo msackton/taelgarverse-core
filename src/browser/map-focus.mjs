@@ -1,8 +1,9 @@
 import {cropBounds,latLngToCore} from '../map-core.mjs';
 import {outlineArea} from '../map-presentation.mjs';
 
-const neutral = '#e7e4dc';
-const neutralRgb = [231, 228, 220];
+// Exterior gray sampled from the Sembara and northern Green Sea regional maps.
+const neutralRgb = [141, 140, 132];
+const neutral = 'rgb(' + neutralRgb.join(', ') + ')';
 const intersects = (a, b) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 const contains = (outer, inner) => outer.x <= inner.x && outer.y <= inner.y &&
   outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
@@ -116,6 +117,8 @@ function drawFrame(ctx, frame, geometry, feather) {
 
 export function addMapFocus(L, map, canvas) {
   const doc = canvas.ownerDocument, win = doc.defaultView;
+  const originalBackground = canvas.style.backgroundColor;
+  canvas.style.backgroundColor = neutral;
   let config, geometry, outline, rendered, request, layer, pane, raster, ctx;
 
   function release() {
@@ -176,6 +179,7 @@ export function addMapFocus(L, map, canvas) {
     map.off('move moveend zoomend resize', schedule);
     if (request !== undefined) win.cancelAnimationFrame(request);
     release();
+    canvas.style.backgroundColor = originalBackground;
   };
   dispose.update = next => {
     const previous = config;

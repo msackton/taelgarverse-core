@@ -92,9 +92,12 @@ html figure.leaflet-map > ul.map-number-key {
   list-style:none; font:14px/1.35 system-ui,sans-serif;
 }
 html figure.leaflet-map > ul.map-number-key > li {
-  display:flex; align-items:baseline; gap:.35rem; margin:0; padding:0; min-width:0; overflow-wrap:anywhere;
+  display:flex; align-items:flex-start; gap:.35rem; margin:0; padding:0; min-width:0; overflow-wrap:anywhere;
 }
-.map-number-key-number { min-width:1.25em; padding:.14em .23em; font-size:.8em; }
+.map-number-key-number {
+  flex:none; inline-size:max-content; min-inline-size:1.7em; aspect-ratio:1;
+  padding-inline:.28em; font-size:.8em; white-space:nowrap;
+}
 
 /* Shared tool strip follows the host's website, Obsidian or room palette. */
 .map-with-tools,.map-widget-header,.map-tools,.map-grid-readout {

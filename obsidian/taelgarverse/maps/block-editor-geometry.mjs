@@ -75,6 +75,20 @@ export function nearestFocusEdge(outline,point,tolerance){
   return nearest;
 }
 
+export function nearestFocusPoint(outline,point,tolerance){
+  let nearest=null;
+  for(const [index,anchor] of outline.entries()){
+    const gap=distance(anchor,point);
+    if(gap<=tolerance && (!nearest || gap<nearest.distance))nearest={index,distance:gap};
+  }
+  return nearest;
+}
+
+export function deleteFocusPoint(focus,index){
+  if(focus.outline.length<=3)throw new Error('A focus outline needs at least three points.');
+  return validateMapFocus({...focus,outline:focus.outline.filter((_,i)=>i!==index)});
+}
+
 // Add samples through the affected part of a contour, including the exact grab
 // point. Even a sparsely authored straight edge can be bent at its midpoint.
 export function prepareFocusPull(outline,grab,radius){

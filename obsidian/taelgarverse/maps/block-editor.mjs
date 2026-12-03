@@ -10,6 +10,7 @@ const fields=['crop','focus','numberedMarkers','showKey'];
 const cropFields=['x','y','width','height'];
 const capture=block=>Object.fromEntries(fields.map(key=>[key,block[key]]));
 const markers=block=>block.numberedMarkers??[];
+const wholePercent=value=>Math.round(value??0);
 const same=(a,b)=>a===b || Boolean(a && b && typeof a==='object' && typeof b==='object' &&
   Array.isArray(a)===Array.isArray(b) && Object.keys(a).length===Object.keys(b).length &&
   Object.keys(a).every(key=>Object.hasOwn(b,key) && same(a[key],b[key])));
@@ -35,7 +36,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
     y:Math.min(extent.y+extent.height-.01,Math.round(y*100)/100)});
   const savedBlock=()=>({...block,...draft});
   let saved=capture(block),draft=saved;
-  let mode='crop',drawCrop=false,panCrop=false,drawFocus=false,placing=false,selected;
+  let mode='crop',drawCrop=false,panCrop=false,drawFocus=false,deletingFocusPoint=false,placing=false,selected;
   let busy=false,gesturing=false,disposed=false,previewing=false,preview,gestures,editMap;
   let liveFocus,liveMarker,shownFocus,shownMarkers;
   let places=watchPlaces?[]:placeIndex?.features()??[];
@@ -121,26 +122,35 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   const focusHelp=element('p');focus.append(focusHelp);
   const focusButtons=element('div','map-block-editor-row');focus.append(focusButtons);
   const focusDrawButton=button(focusButtons,'Draw focus',()=>{
-    drawFocus=!drawFocus;notice('');sync();
+    drawFocus=!drawFocus;deletingFocusPoint=false;notice('');sync();
+  });
+  const deleteFocusPoint=button(focusButtons,'Delete point',()=>{
+    deletingFocusPoint=!deletingFocusPoint;drawFocus=false;notice('');sync();
   });
   const clearFocus=button(focusButtons,'Clear focus',()=>{
-    drawFocus=false;change('focus',undefined);
+    drawFocus=deletingFocusPoint=false;change('focus',undefined);
   });
   const feather=input(focus,'Feather (px)','number',{min:'0',max:'100000',step:'any'});
-  const fade=input(focus,'Outside fade','range',{min:'0',max:'100',step:'any'});
+  const fade=input(focus,'Outside fade','range',{min:'0',max:'100',step:'1'});
   const percent=element('output','map-block-editor-fade-value');fade.parentElement.append(percent);
   for(const [node,key,max] of [[feather,'featherPx',100000],[fade,'outsideFade',100]]){
-    const value=()=>node.value!=='' && Number.isFinite(Number(node.value)) && Number(node.value)>=0 && Number(node.value)<=max;
+    const value=()=>{
+      const amount=Number(node.value);
+      if(node.value==='' || !Number.isFinite(amount) || amount<0 || amount>max)return;
+      return node===fade?wholePercent(amount):amount;
+    };
     node.addEventListener('input',()=>{
-      if(!draft.focus || !value())return;
-      liveFocus={...draft.focus,[key]:Number(node.value)};
-      percent.textContent=liveFocus.outsideFade+'%';
+      const amount=value();
+      if(!draft.focus || amount===undefined)return;
+      liveFocus={...draft.focus,[key]:amount};
+      percent.textContent=wholePercent(liveFocus.outsideFade)+'%';
       showPresentation();
     });
     node.addEventListener('change',()=>{
       if(!draft.focus)return;
       liveFocus=undefined;
-      if(value())change('focus',{...draft.focus,[key]:Number(node.value)});
+      const amount=value();
+      if(amount!==undefined)change('focus',{...draft.focus,[key]:amount});
       else{notice('Enter a '+(key==='featherPx'?'feather width from 0 to 100,000 pixels.':'fade from 0 to 100%.'));sync();}
     });
   }
@@ -220,7 +230,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   function setMode(next){
     gestures?.cancel();
     if(previewing)togglePreview();
-    mode=next;drawCrop=panCrop=drawFocus=placing=false;
+    mode=next;drawCrop=panCrop=drawFocus=deletingFocusPoint=placing=false;
     loadMarkerForm();notice('');sync();
   }
   function syncNotation(){
@@ -300,13 +310,17 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
         :'Full source · '+extent.width+' × '+extent.height+' px';
     focusDrawButton.setAttribute('aria-pressed',String(drawFocus));
     focusDrawButton.textContent=drawFocus?'Cancel lasso':draft.focus?'Redraw':'Draw focus';
+    if(!draft.focus)deletingFocusPoint=false;
+    deleteFocusPoint.disabled=!draft.focus;
+    deleteFocusPoint.setAttribute('aria-pressed',String(deletingFocusPoint));
     focusHelp.textContent=drawFocus?'Press and drag around the area to keep clear. Release to close the outline.'
-      :draft.focus?'Drag any stretch of the outline to bend it.':'Draw an outline around the area to keep clear.';
+      :deletingFocusPoint?'Click or tap a point to remove it.'
+        :draft.focus?'Drag any stretch of the outline to bend it.':'Draw an outline around the area to keep clear.';
     clearFocus.disabled=!draft.focus;
     feather.parentElement.hidden=fade.parentElement.hidden=!draft.focus;
     if(!liveFocus){
       feather.value=String(draft.focus?.featherPx??0);
-      fade.value=String(draft.focus?.outsideFade??0);
+      fade.value=String(wholePercent(draft.focus?.outsideFade));
       percent.textContent=fade.value+'%';
     }
     addNumber.setAttribute('aria-pressed',String(placing));
@@ -387,7 +401,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   editMap=mountMap(edit.figure,{...mapOptions,tools:{editable:false},decorate:context=>{
     const paths=attachPaths(context,edit.figure);
     gestures=mountBlockGestures({...context,extent,state:()=>({mode,crop:frame,focus:draft.focus,
-      markers:markers(draft),drawCrop,panCrop,drawFocus,placing,busy}),
+      markers:markers(draft),drawCrop,panCrop,drawFocus,deletingFocusPoint,placing,busy}),
       onCrop:setCrop,
       onFocus:value=>{drawFocus=false;change('focus',value);},
       onMove:moveMarker,onPlace:placeMarker,onSelect:selectMarker,onNotice:notice,
@@ -422,8 +436,8 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
       event.preventDefault();event.stopPropagation();undo();
     }
     if(event.key==='Escape'){
-      if(gestures?.cancel() || drawFocus || drawCrop || panCrop || placing){
-        drawFocus=drawCrop=panCrop=placing=false;
+      if(gestures?.cancel() || drawFocus || deletingFocusPoint || drawCrop || panCrop || placing){
+        drawFocus=deletingFocusPoint=drawCrop=panCrop=placing=false;
         event.preventDefault();event.stopPropagation();sync();
       }
     }

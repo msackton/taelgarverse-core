@@ -1,7 +1,7 @@
 import {coreToLatLng,inCrop,latLngToCore} from '../../../src/map-core.mjs';
 import {MAX_FOCUS_POINTS,validateMapFocus} from '../../../src/map-presentation.mjs';
-import {clampToExtent,cropHandles,cropHit,dragCrop,finishFocusStroke,
-  nearestFocusEdge,prepareFocusPull,previewFocusStroke,pullFocusOutline} from './block-editor-geometry.mjs';
+import {clampToExtent,cropHandles,cropHit,deleteFocusPoint,dragCrop,finishFocusStroke,
+  nearestFocusEdge,nearestFocusPoint,prepareFocusPull,previewFocusStroke,pullFocusOutline} from './block-editor-geometry.mjs';
 
 const defaultFocus={featherPx:80,outsideFade:70};
 const cursorForEdge={nw:'nwse-resize',se:'nwse-resize',ne:'nesw-resize',sw:'nesw-resize',
@@ -19,8 +19,9 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
   const cropLine=L.rectangle([[0,0],[0,0]],{...guideStyle,className:'map-block-crop-frame'});
   const handles=Array.from({length:8},()=>L.circleMarker([0,0],{...guideStyle,radius:4,fill:true,className:'map-block-crop-handle'}));
   const focusLine=L.polyline([],{...guideStyle,className:'map-block-focus-line'});
+  const focusPoints=L.polyline([],{...guideStyle,weight:8,lineCap:'round',className:'map-block-focus-points'});
   const group=L.layerGroup().addTo(map);
-  let active,frame,exceeded,suppressClick=false,wasDragging=false;
+  let active,frame,exceeded,pointOutline,suppressClick=false,wasDragging=false;
 
   const native=event=>{
     const {lat,lng}=map.containerPointToLatLng(map.mouseEventToContainerPoint(event));
@@ -38,7 +39,7 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
   const bounds=rect=>[latLng([rect.x,rect.y]),latLng([rect.x+rect.width,rect.y+rect.height])];
 
   function redraw(){
-    const {mode,crop,focus,drawCrop,drawFocus,placing}=state();
+    const {mode,crop,focus,drawCrop,drawFocus,deletingFocusPoint,placing}=state();
     const shownCrop=active?.crop??crop;
     const outline=active?.outline??focus?.outline??[];
     const closed=active?.kind!=='lasso';
@@ -56,6 +57,16 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
       focusLine.setLatLngs(points);
     }
     renderLayer(focusLine,focusVisible);
+    const pointsVisible=focusVisible && deletingFocusPoint;
+    if(pointsVisible && outline!==pointOutline){
+      // Round-capped, zero-length segments show each anchor in a single SVG path.
+      focusPoints.setLatLngs(outline.map(anchor=>{
+        const point=latLng(anchor);
+        return [point,point];
+      }));
+      pointOutline=outline;
+    }
+    renderLayer(focusPoints,pointsVisible);
     canvas.classList.toggle('map-block-pointer-tool',drawCrop || drawFocus || placing || !!active);
   }
 
@@ -70,9 +81,14 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
   }
 
   function target(point,model){
-    const {mode,crop,focus,drawCrop,drawFocus,placing,markers,panCrop}=model;
+    const {mode,crop,focus,drawCrop,drawFocus,deletingFocusPoint,placing,markers,panCrop}=model;
     if(mode==='crop' && !panCrop)return drawCrop?'draw':cropHit(crop,point,10*units());
-    if(mode==='focus')return drawFocus?'lasso':focus && nearestFocusEdge(focus.outline,point,11*units());
+    if(mode==='focus'){
+      if(drawFocus)return 'lasso';
+      if(!focus)return;
+      return deletingFocusPoint?nearestFocusPoint(focus.outline,point,12*units())
+        :nearestFocusEdge(focus.outline,point,11*units());
+    }
     if(mode==='numbers')return placing?'place':markerAt(markers,point);
   }
 
@@ -90,6 +106,8 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
     }else if(hit==='lasso'){
       active.kind='lasso';active.outline=[clampToExtent(point,extent)];active.sample=active.screen;
       active.style=focus??defaultFocus;
+    }else if(model.deletingFocusPoint){
+      active.kind='deleteFocusPoint';active.style=focus;active.index=hit.index;
     }else if(model.mode==='focus'){
       active.kind='pull';active.style=focus;active.pull=prepareFocusPull(focus.outline,hit,96*scale);
     }else if(hit==='place'){
@@ -107,7 +125,7 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
 
   function sample(event,final=false){
     const point=native(event),pixel=screen(event);
-    if(!active.moved && close(pixel,active.screen,2))return;
+    if(!active.moved && close(pixel,active.screen,active.kind==='deleteFocusPoint'?6:2))return;
     active.moved=true;
     if(active.kind==='crop'){
       active.crop=dragCrop(active.edge,active.baseCrop,active.start,point,extent);
@@ -142,14 +160,15 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
   function move(event){
     if(!active){
       if(event.pointerType==='touch' || isControl(event))return;
-      const hit=target(native(event),state());
-      canvas.style.cursor=typeof hit==='string'?(cursorForEdge[hit]??'crosshair'):hit?'grab':'';
+      const model=state(),hit=target(native(event),model);
+      canvas.style.cursor=typeof hit==='string'?(cursorForEdge[hit]??'crosshair')
+        :hit?(model.deletingFocusPoint?'pointer':'grab'):'';
       return;
     }
     if(event.pointerId!==active.pointerId)return;
     event.preventDefault();
     sample(event);
-    frame??=win.requestAnimationFrame(live);
+    if(active.kind!=='deleteFocusPoint')frame??=win.requestAnimationFrame(live);
   }
 
   function end(){
@@ -169,7 +188,7 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
     sample(event,true);
     const finished=end();
     suppressClick=true;
-    const {kind,moved,outline,crop,marker,markerPoint,style,scale,baseCrop,delta,pull}=finished;
+    const {kind,moved,outline,crop,marker,markerPoint,style,scale,baseCrop,delta,pull,index}=finished;
     try{
       if(kind==='crop' && moved){
         if(!crop?.width || !crop?.height)throw new Error('Draw a crop with both width and height.');
@@ -180,6 +199,7 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
         onFocus(finishFocusStroke(outline,style,1.5*scale));
       }
       if(kind==='pull' && moved)onFocus(validateMapFocus({...style,outline:pullFocusOutline(pull,delta)}));
+      if(kind==='deleteFocusPoint' && !moved)onFocus(deleteFocusPoint(style,index));
       if(kind==='place' && !moved && inCrop(native(event),extent))onPlace(native(event));
       if(kind==='marker'){
         if(moved && markerPoint)onMove(marker.number,markerPoint);

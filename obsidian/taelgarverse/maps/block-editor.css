@@ -96,6 +96,7 @@
 .map-block-editor-map .map-block-focus-line { stroke: #087482; stroke-width: 2.5px; filter: drop-shadow(0 0 1px white); }
 .map-block-editor-map .map-block-crop-frame { stroke-dasharray: 8 4; }
 .map-block-editor-map .map-block-crop-handle { fill: white; fill-opacity: 1; stroke: #086674; }
+.map-block-editor-map .map-block-focus-points { stroke: white; stroke-opacity: 1; filter: drop-shadow(0 0 1px #086674); }
 .map-block-editor-map .map-block-pointer-tool { cursor: crosshair; touch-action: none; }
 
 @container (max-width: 620px) {
