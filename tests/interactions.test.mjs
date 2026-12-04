@@ -34,6 +34,19 @@ function parseSessionRecap(text,key='recap'){return parseRecap(text,key,{campaig
 function sample(extra={}){const store=storeFor({'Person.md':person,'Another.md':'---\ntags: [person]\n---\n# Another',...extra});const index=compileInteractionIndex(store,registry,buildBacklinkIndex(store),[parseSessionRecap(recap,'recap')]);return {store,index};}
 const eventsFor=(store,index,ctx=context())=>campaignInteractions(index,store,store.resolve('Person'),ctx,registry)[0]?.events || [];
 
+test('an empty descriptive title falls back to Title and leaves the next header field intact',()=>{
+  for (const newline of ['\n', '\r\n']) {
+    for (const padding of ['', ' \t']) {
+      const source = ['## Session Header', '- Title: Old Ferry', '- Desc Title:' + padding,
+        '- Tagline: Crossing at dawn', '- DR Date: 1720-01-01'].join(newline);
+      const session = parseSessionRecap(source);
+      assert.equal(session.title, 'Old Ferry');
+      assert.equal(session.tagline, 'Crossing at dawn');
+      assert.equal(session.date, '1720-01-01');
+    }
+  }
+});
+
 test('Cast met membership alone creates one session encounter; beats are never inputs',()=>{
   const {store,index}=sample(),events=eventsFor(store,index);
   assert.equal(index.version,2);assert.equal(events.length,1);
