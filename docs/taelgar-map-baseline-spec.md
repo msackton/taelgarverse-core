@@ -39,7 +39,7 @@ The 14,400 × 14,400 grid has 24-mile squares (40 pixels), 6-mile subdivisions
 for the fine cell. Whole native pixel indices identify points and can be copied
 as `x,y`. Grid edges belong to the cell on the right or below the edge.
 
-Rendering subtracts `sourceOffset`. Changing the export extent preserves world
+Native exports use `sourceOffset`. Regional PNGs may instead supply `registrationPoints` to fit scale, rotation and translation in both directions. Changing the export extent preserves world
 positions. Display coverage is the intersection of the note crop and available
 image. A disjoint crop fails. JS and Python share the geometry and square crop
 fixtures. A bare atlas box label is ambiguous as an endpoint. Select its full

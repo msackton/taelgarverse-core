@@ -351,3 +351,22 @@ test('the note picker identifies duplicate titles by full path and preserves man
   assert.equal(eastern.data,'# Eastern Town');
   assert.deepEqual(mapFences(western.data).map(fence=>fence.data.source),[h.options.manifestPath]);
 });
+
+test('image creation saves landmark pairs and validates them before writing',async()=>{
+  const h=setup();
+  h.put(h.options.imagePath,png);
+  const ui=dialogs(h),modal=ui.openCreateMap(ui.feature);
+  modal.choose({path:h.options.imagePath,name:'world.png'});
+  modal.usePoints.checked=true;
+  modal.usePoints.dispatchEvent(new modal.contentEl.ownerDocument.defaultView.Event('change'));
+  assert.equal(modal.pointFields.hidden,false);
+  await modal.save();
+  assert.deepEqual(h.writes,[]);
+  const points=[{image:[1,2],world:[6000,5000]},{image:[12,18],world:[6010,5020]}];
+  points.forEach(({image,world},i)=>{
+    modal.points[i].image.value=image.join(', ');
+    modal.points[i].world.value=world.join(', ');
+  });
+  await modal.save();
+  assert.deepEqual(JSON.parse(h.files.get(h.options.manifestPath).data),{version:2,image:'world.png',registrationPoints:points});
+});

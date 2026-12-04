@@ -59,7 +59,7 @@ export async function mapCatalogue(engine,{context,origin,revision=null,siteHost
         resolved.push({id:mapId,blockId,title:typeof data.title==='string'?data.title:author.title||author.name||author.id,
           page:{id:author.id,title:author.title||author.name||'Home',url:author.home?new URL('/',origin).href:new URL(pageUrl(author.slug,context.date,context),origin).href},
           sourceRevision,preview:new URL(config.image,origin).href,
-          coordinates:{frame:'photoshop-pixels',sourceOffset:manifest.sourceOffset,unit:config.measurement.unit},
+          coordinates:{frame:'photoshop-pixels',...(manifest.registrationPoints?{registrationPoints:manifest.registrationPoints}:{sourceOffset:manifest.sourceOffset}),unit:config.measurement.unit},
           config:absoluteConfig(config,origin)});
       }catch(error){warnings.push('Map unavailable in '+author.id+': '+error.message);}
     }

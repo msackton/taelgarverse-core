@@ -4,6 +4,8 @@ import {validateMapFocus,validateMapNumberedMarkers} from './map-presentation.mj
 import geometry from './map-geometry.json' with {type:'json'};
 import {SQUARE_GRID,squareRangeBounds} from './map-square-grid.mjs';
 
+import {fitMapRegistration,imageToWorld,worldToImage,rectCorners,pointBounds,clipPolygon} from './map-registration.mjs';
+
 const {milesPerPixel,latitude}=geometry;
 const {equatorY,pixelsPerDegree}=latitude;
 export const MAP_SCALE=Object.freeze({milesPerPixel});
@@ -27,14 +29,22 @@ export function mapSourceOffset(config) {
   return nativeOrigin.map((coordinate, axis) => coordinate - localOrigin[axis]);
 }
 
-export const sourceExtent=({sourceOffset:[x,y],width,height})=>({x,y,width,height});
+export function sourceExtent(manifest) {
+  const {width,height,registrationPoints}=manifest;
+  if (!registrationPoints) return {x:manifest.sourceOffset[0],y:manifest.sourceOffset[1],width,height};
+  const frame={registration:fitMapRegistration(registrationPoints)};
+  return pointBounds(rectCorners(fullCrop(manifest)).map(p=>imageToWorld(frame,p)));
+}
 export const inCrop=([x,y],crop)=>x>=crop.x && y>=crop.y && x<=crop.x+crop.width && y<=crop.y+crop.height;
 export const inPixelCrop=([x,y],crop)=>x>=crop.x && y>=crop.y && x<crop.x+crop.width && y<crop.y+crop.height;
 
 // Presentation geometry stays native until a viewer projects it.
 export function mapMarkersInCrop(config) {
-  const [offsetX,offsetY]=mapSourceOffset(config);
-  return (config.numberedMarkers??[]).filter(({at})=>inPixelCrop([at.x-offsetX,at.y-offsetY],config.crop));
+  return (config.numberedMarkers??[]).filter(({at})=>worldPointInMap(config,[at.x,at.y]));
+}
+
+export function worldPointInMap(config,point) {
+  return (!config.worldCrop || inPixelCrop(point,config.worldCrop)) && inPixelCrop(worldToImage(config,point),config.crop);
 }
 
 // The Photoshop graticule is linear in native Y, increasing to the north.
@@ -58,7 +68,10 @@ export function latitudeLines(crop,sourceY,detail){
 export function validateManifest(value) {
   require(record(value) && value.version===2,'Expected a version 2 map manifest; re-export older drafts');
   require(localPath(value.image) && /\.png$/i.test(value.image),'Manifest image must be a local relative PNG path');
-  require(pair(value.sourceOffset) && value.sourceOffset.every(v=>Number.isSafeInteger(v) && v>=0 && v<=100000),
+  if (value.registrationPoints!==undefined) {
+    require(value.sourceOffset===undefined,'Use either registrationPoints or sourceOffset');
+    fitMapRegistration(value.registrationPoints);
+  } else require(pair(value.sourceOffset) && value.sourceOffset.every(v=>Number.isSafeInteger(v) && v>=0 && v<=100000),
     'sourceOffset must contain two nonnegative integer Photoshop pixel coordinates');
   require(value.layers===undefined,'Remove the retired layers field from the map manifest');
   return value;
@@ -69,7 +82,9 @@ export function resolveMapSource(manifest,{width,height}={}) {
   validateManifest(manifest);
   require([width,height].every(v=>Number.isInteger(v) && v>0 && v<=50000) && width*height<=250_000_000,
     'Invalid or missing decoded PNG dimensions');
-  require(manifest.sourceOffset[0]+width<=100000 && manifest.sourceOffset[1]+height<=100000,'Image exceeds supported Photoshop coordinates');
+  if (manifest.registrationPoints) {
+    require(manifest.registrationPoints.every(({image:[u,v]})=>u<=width && v<=height),'Registration point outside the source image');
+  } else require(manifest.sourceOffset[0]+width<=100000 && manifest.sourceOffset[1]+height<=100000,'Image exceeds supported Photoshop coordinates');
   return {...manifest,width,height};
 }
 
@@ -110,13 +125,27 @@ export function validateMapDefinition(data,manifest) {
   const left=Math.max(requested.x,extent.x),top=Math.max(requested.y,extent.y);
   const right=Math.min(requested.x+requested.width,extent.x+extent.width),bottom=Math.min(requested.y+requested.height,extent.y+extent.height);
   require(right>left && bottom>top,'Crop does not intersect the exported image');
-  const sourceOffset=[...manifest.sourceOffset];
-  return {sourceOffset,
+  let crop={x:left-extent.x,y:top-extent.y,width:right-left,height:bottom-top};
+  const registration=manifest.registrationPoints && fitMapRegistration(manifest.registrationPoints);
+  const sourceOffset=registration?[registration.x,registration.y]:[...manifest.sourceOffset];
+  let worldCrop;
+  if(registration){
+    crop=fullCrop(manifest);
+    if(data.crop!==undefined){
+      worldCrop=requested;
+      const polygon=clipPolygon(rectCorners(requested).map(p=>worldToImage({registration},p)),crop);
+      require(polygon.length>=3,'Crop does not intersect the registered image');
+      crop={...pointBounds(polygon),polygon};
+      require(crop.width>0 && crop.height>0,'Crop does not intersect the registered image');
+    }
+  }
+  const pixelMiles=milesPerPixel*(registration?.scale??1);
+  return {sourceOffset,...(registration?{registration}:{}),...(worldCrop?{worldCrop}:{}),
     ...(focus===undefined?{}:{focus}),...(numberedMarkers===undefined?{}:{numberedMarkers}),
     ...(data.showKey===undefined?{}:{showKey:data.showKey}),
-    crop:{x:left-extent.x,y:top-extent.y,width:right-left,height:bottom-top},
+    crop,
     grid:{squareOrigin:SQUARE_GRID.origin.map((value,index)=>value-sourceOffset[index]),view:data.grid?.view??'grid',
       visible:data.grid?.visible??false,showCoordinates:data.grid?.showCoordinates??true},
     bounds:[[0,0],[manifest.height,manifest.width]],
-    measurement:{unit:'miles',xScale:milesPerPixel,yScale:milesPerPixel}};
+    measurement:{unit:'miles',xScale:pixelMiles,yScale:pixelMiles}};
 }

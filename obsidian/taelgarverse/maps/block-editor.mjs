@@ -1,6 +1,6 @@
 import {mountMap} from '../../../src/browser/map-view.mjs';
 import {baselineViewConfig,inlineMapSizeClass} from '../../../src/map-block.mjs';
-import {fullCrop,sourceExtent,validateMapDefinition} from '../../../src/map-core.mjs';
+import {fullCrop,sourceExtent,validateMapDefinition,resolveCrop} from '../../../src/map-core.mjs';
 import {validateMapNumberedMarkers} from '../../../src/map-presentation.mjs';
 import {mountBlockGestures} from './block-editor-gestures.mjs';
 import {localImageTiles} from './local-image-tiles.mjs';
@@ -29,7 +29,7 @@ function mapFigure(doc,className,label){
 
 export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,placeIndex,watchPlaces,onSave,onCancel}){
   const doc=root.ownerDocument;
-  const extent=sourceExtent(manifest),offset=manifest.sourceOffset,history=[];
+  const extent=sourceExtent(manifest),offset=config.sourceOffset,history=[];
   // The east and south image edges are outside the last painted pixels.
   const position=([x,y])=>({x:Math.min(extent.x+extent.width-.01,Math.round(x*100)/100),
     y:Math.min(extent.y+extent.height-.01,Math.round(y*100)/100)});
@@ -207,6 +207,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   }
   function effectiveCrop(){
     const {crop}=validateMapDefinition({version:2,source:block.source,crop:draft.crop},manifest);
+    if(config.registration)return draft.crop?resolveCrop(draft.crop):extent;
     return {...crop,x:crop.x+offset[0],y:crop.y+offset[1]};
   }
   let frame=effectiveCrop();
@@ -457,7 +458,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
     }
   }
 
-  const author={...config,fitBounds:true,width:'100%',height:'100%',crop:fullCrop(manifest),places,focus:undefined,showKey:undefined};
+  const author={...config,fitBounds:true,width:'100%',height:'100%',crop:fullCrop(manifest),worldCrop:undefined,places,focus:undefined,showKey:undefined};
   shownFocus=author.focus;shownMarkers=author.numberedMarkers;
   edit.figure.dataset.map=JSON.stringify(author);
   editMap=mountMap(edit.figure,{...mapOptions,tools:{editable:false},decorate:context=>{

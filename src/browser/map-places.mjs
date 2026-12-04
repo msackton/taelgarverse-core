@@ -1,5 +1,6 @@
+import {worldToImage} from '../map-registration.mjs';
 import RBush from 'rbush';
-import {coreToLatLng,inPixelCrop,mapMarkersInCrop} from '../map-core.mjs';
+import {coreToLatLng,worldPointInMap,mapMarkersInCrop} from '../map-core.mjs';
 import {DEFAULT_MAP_IMPORTANCE,FEATURE_DETAIL_MIN_PIXELS,MAP_IMPORTANCE,importanceLabelScale,importanceVisible,mapImportance} from '../map-importance.mjs';
 import symbols from '../map-symbols.json' with {type:'json'};
 import {layoutPlaceLabels} from './map-place-layout.mjs';
@@ -128,7 +129,7 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
   }
 
   function updateLabelSize(){
-    const scale=map.getZoomScale(map.getZoom(),0);
+    const scale=map.getZoomScale(map.getZoom(),0)/(config.registration?.scale??1);
     const progress=Math.max(0,Math.min(1,Math.log2(scale/firstLabelScale)/labelZoomRange));
     // Use small steps so nearby zooms can reuse the same measured text sizes.
     const steppedProgress=Math.round(16*progress)/16;
@@ -141,7 +142,7 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
   // Pixel coordinates projected at one zoom have a fixed origin on the map.
   // Lay out the authored crop once, then use the viewport only to select DOM nodes.
   function buildLayout(zoom){
-    const scale=map.getZoomScale(zoom,0),{x,y,width,height}=config.crop,imageHeight=config.bounds[1][0];
+    const scale=map.getZoomScale(zoom,0)/(config.registration?.scale??1),{x,y,width,height}=config.crop,imageHeight=config.bounds[1][0];
     const project=latLng=>map.project(latLng,zoom).round();
     const nw=project(coreToLatLng([x,y],imageHeight)),se=project(coreToLatLng([x+width,y+height],imageHeight));
     const bounds={minX:nw.x,minY:nw.y,maxX:se.x,maxY:se.y};
@@ -163,10 +164,9 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
     }
     labels.sort(comparePlaces);
     measureNames(labels);
-    const [offsetX,offsetY]=config.sourceOffset;
     const numberObstacles=mapMarkersInCrop(config).map(({number,at})=>{
       const diameter=mapNumberDiameter(number);
-      return {anchor:project(coreToLatLng([at.x-offsetX,at.y-offsetY],imageHeight)),width:diameter,height:diameter};
+      return {anchor:project(coreToLatLng(worldToImage(config,[at.x,at.y]),imageHeight)),width:diameter,height:diameter};
     });
     const placed=layoutPlaceLabels(labels.map(item=>({...item,...sizes.get(item.place.id)})),[...symbols,...numberObstacles],bounds);
     return {zoom,pins:showPins.checked,names:showNames.checked,symbols:new RBush().load(symbols),labels:new RBush().load(placed)};
@@ -189,19 +189,18 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
   }
   function fontChanged(){sizes.clear();layout=null;schedule();}
   function update(next){
-    const frameChanged=!config || !samePoint(config.sourceOffset,next.sourceOffset) || !samePoint(config.bounds[1],next.bounds[1]) ||
-      cropFields.some(field=>config.crop[field]!==next.crop[field]);
+    const frameChanged=!config || JSON.stringify(config.registration)!==JSON.stringify(next.registration) || !samePoint(config.sourceOffset,next.sourceOffset) || !samePoint(config.bounds[1],next.bounds[1]) ||
+      cropFields.some(field=>config.crop[field]!==next.crop[field] || config.worldCrop?.[field]!==next.worldCrop?.[field]);
     const previousMarkers=config?.numberedMarkers??[], nextMarkers=next.numberedMarkers??[];
     const obstaclesChanged=previousMarkers.length!==nextMarkers.length || previousMarkers.some(({number,at},index)=>{
       const next=nextMarkers[index];
       return number!==next.number || at.x!==next.at.x || at.y!==next.at.y;
     });
     config=next;
-    const {crop,bounds,sourceOffset}=config;
+    const {bounds}=config;
     const toLatLng=point=>{
       if(!point)return;
-      const local=[point[0]-sourceOffset[0],point[1]-sourceOffset[1]];
-      if(inPixelCrop(local,crop))return coreToLatLng(local,bounds[1][0]);
+      if(worldPointInMap(config,point))return coreToLatLng(worldToImage(config,point),bounds[1][0]);
     };
     const updated=new Map();
     let changed=frameChanged || obstaclesChanged;
@@ -239,8 +238,8 @@ export function addMapPlaces(L,map,canvas,figure,initial,openPlace){
   const endZoom=()=>{zooming=false;updateLabelSize();schedule();};
   map.on('zoomstart',startZoom);map.on('zoomend',endZoom);map.on('move moveend resize',schedule);
   doc.fonts?.addEventListener('loadingdone',fontChanged);
-  updateLabelSize();
   update(initial);
+  updateLabelSize();
   const dispose=()=>{
     if(frame!==undefined)win.cancelAnimationFrame(frame);
     map.off('zoomstart',startZoom);map.off('zoomend',endZoom);map.off('move moveend resize',schedule);

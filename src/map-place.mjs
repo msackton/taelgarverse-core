@@ -2,7 +2,7 @@ import {parse} from 'yaml';
 import {DEFAULT_MAP_IMPORTANCE, MAP_IMPORTANCE} from './map-importance.mjs';
 import {mapSymbol} from './map-symbols.mjs';
 import {parseSquareLocator, squareCenter} from './map-square-grid.mjs';
-import {inPixelCrop} from './map-core.mjs';
+import {worldPointInMap} from './map-core.mjs';
 
 export const POI_SYMBOLS_PATH = 'assets/maps/poi-symbols.yaml';
 const tiers = MAP_IMPORTANCE.map(tier => tier.value);
@@ -63,8 +63,8 @@ export function placeForMap({id, name, typeOf}, entry, defaults) {
     labelAtPin: Boolean(symbol && entry.label === true)};
 }
 
-export function placeInCrop(place, {crop, sourceOffset}) {
-  const inside = point => point && inPixelCrop([point[0] - sourceOffset[0], point[1] - sourceOffset[1]], crop);
+export function placeInCrop(place, config) {
+  const inside = point => point && worldPointInMap(config,point);
   const icon = inside(place.point), label = inside(place.labelPoint);
   if (!icon && !label) return null;
   const {point, symbol, labelPoint, labelAngle, ...identity} = place;

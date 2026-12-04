@@ -26,11 +26,11 @@ Use **Taelgarverse: Create map from image** when the PNG needs its first manifes
 
 Review the paths and world offset, then choose **Create map and open editor**. The command reuses a vault PNG or copies an imported PNG into `assets/maps/`. It creates the manifest beside the image by default and opens the new block for editing. You can also put the manifest in a parent folder of the image.
 
-Use an image at **native Taelgar world scale**: one image pixel equals one world
-pixel (0.6 miles). For a full original Photoshop canvas, set **World offset X/Y**
-to `0, 0`. For a cropped export, use its original top-left Photoshop coordinates
-(the exporter calls this `sourceOffset`). The command does not infer registration
-or rescale an arbitrary map.
+For a native-scale Photoshop export, enter the top-left world pixel as **World offset X/Y**. A full canvas starts at `0, 0`.
+
+For a regional drawing, select **Use landmark registration**. Choose two widely separated features visible on both maps. Enter each feature's image and world X,Y, counting right and down from the top left. Two pairs fix the scale, rotation and position. Additional pairs give an equally weighted least-squares fit. An unused landmark gives an independent check on accuracy. The artwork stays upright at its original resolution. Clicking it returns world coordinates, and distances use the fitted world scale.
+
+The manifest stores the pairs in `registrationPoints`. Each entry has an `image` pair, a `world` pair, and an optional landmark `name`. A registered image can be recalibrated by editing these pairs in its manifest.
 
 The importer decodes static PNGs up to 256 MiB, 50,000 pixels per side, and 250 million pixels total. New asset and note paths must be available. When adding a block to an existing note, a conflicting edit stops the insertion. If creation stops after an asset has been written, the message names the retained files.
 

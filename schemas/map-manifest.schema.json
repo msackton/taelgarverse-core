@@ -6,8 +6,7 @@
   "additionalProperties": false,
   "required": [
     "version",
-    "image",
-    "sourceOffset"
+    "image"
   ],
   "properties": {
     "version": {
@@ -28,6 +27,56 @@
         "minimum": 0,
         "maximum": 100000
       }
+    },
+    "registrationPoints": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Image-to-world landmark pairs. Fit a uniform scale, rotation and translation.",
+      "items": {
+        "type": "object",
+        "required": [
+          "image",
+          "world"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "image": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          },
+          "world": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100000
+            }
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      }
     }
-  }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "sourceOffset"
+      ]
+    },
+    {
+      "required": [
+        "registrationPoints"
+      ]
+    }
+  ]
 }

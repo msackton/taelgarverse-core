@@ -1,5 +1,7 @@
 import {coreToLatLng,mapMarkersInCrop} from '../map-core.mjs';
 
+import {worldToImage} from '../map-registration.mjs';
+
 export const mapNumberDiameter = number => Math.max(26, 10 + String(number).length * 8);
 
 export function addMapNumberMarkers(L, map, canvas, figure) {
@@ -13,11 +15,11 @@ export function addMapNumberMarkers(L, map, canvas, figure) {
       pane.style.zIndex = '630';
       pane.style.pointerEvents = 'none';
     }
-    const [offsetX, offsetY] = config.sourceOffset, height = config.bounds[1][0];
+    const height = config.bounds[1][0];
     const wanted = new Set();
     for (const {number, at} of markers) {
       wanted.add(number);
-      const point = coreToLatLng([at.x - offsetX, at.y - offsetY], height);
+      const point = coreToLatLng(worldToImage(config,[at.x,at.y]), height);
       const existing = rendered.get(number);
       if (existing) {
         if (existing.point[0] !== point[0] || existing.point[1] !== point[1]) {

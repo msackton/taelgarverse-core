@@ -2,7 +2,8 @@ import {localImageTiles} from './local-image-tiles.mjs';
 import {mountMap} from '../../../src/browser/map-view.mjs';
 import {captureMapRecord,patchWorldLocation} from '../../../src/map-locator-record.mjs';
 import {resolvePoiSymbol} from '../../../src/map-place.mjs';
-import {coreToLatLng,cropBounds,inPixelCrop,mapSourceOffset} from '../../../src/map-core.mjs';
+import {worldToImage,rectCorners} from '../../../src/map-registration.mjs';
+import {coreToLatLng,cropBounds,worldPointInMap} from '../../../src/map-core.mjs';
 import {MAP_IMPORTANCE} from '../../../src/map-importance.mjs';
 import {MAP_SYMBOLS,mapSymbol} from '../../../src/map-symbols.mjs';
 import symbols from '../../../src/map-symbols.json' with {type:'json'};
@@ -125,9 +126,9 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
   let disposed=false,busy=false,loading=false,conflicted=false,sequence=0,guard,draft,initialDraft,map,L,draftLayer;
   let savedOrder,filterRevision=0;
   let matches=[],queueKey,facetKey,folderKey,typeKey,draftKey;
-  const offset=mapSourceOffset(config),height=config.bounds[1][0];
-  const toLocal=point=>point.map((part,axis)=>part-offset[axis]);
-  const localPoint=point=>inPixelCrop(toLocal(point),config.crop);
+  const height=config.bounds[1][0];
+  const toLocal=point=>worldToImage(config,point);
+  const localPoint=point=>worldPointInMap(config,point);
   const toLatLng=point=>coreToLatLng(toLocal(point),height);
   const showStatus=message=>{status.textContent=message;};
   const persist=()=>onState({...prefs});
@@ -190,7 +191,10 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     const color=end && !active?'#795231':'#087aa6';
     if(target.cell){
       const {x,y,width,height}=target.cell;
-      L.rectangle([toLatLng([x,y+height]),toLatLng([x+width,y])],{color,dashArray:'4 3',weight:2,fillOpacity:.13,interactive:false}).addTo(draftLayer);
+      const style={color,dashArray:'4 3',weight:2,fillOpacity:.13,interactive:false};
+      const layer=config.registration?L.polygon(rectCorners(target.cell).map(toLatLng),style):
+        L.rectangle([toLatLng([x,y+height]),toLatLng([x+width,y])],style);
+      layer.addTo(draftLayer);
     }
     if(!localPoint(target.point))return;
     const marker=create('div','map-placement-preview');

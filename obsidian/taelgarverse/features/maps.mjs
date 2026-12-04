@@ -55,7 +55,7 @@ class MapChild extends MarkdownRenderChild {
       if(!current())return;
       this.dependencies=dependencies;this.unresolvedManifest=null;
       const {config,manifestPath}=baseline;
-      const registration=JSON.stringify([config.bounds,config.crop,config.sourceOffset]);
+      const registration=JSON.stringify([config.bounds,config.crop,config.sourceOffset,config.registration]);
       if(assetRefresh && this.figure?.dataset.mapReady==='true' && this.registration===registration){
         const replaced=await this.dispose.replaceImage(config.image);
         if(!current() || !replaced)return;

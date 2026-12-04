@@ -1018,7 +1018,7 @@ and the selected context.
 
 ## Interactive maps
 
-A `taelgar-map` fence uses `version: 2` and a `source` pointing to a publishable `.map.json` manifest. Keep the PNG beside the manifest or specify its relative path in `image`. The manifest’s `sourceOffset` positions the export on the original Photoshop canvas at 0.6 miles per pixel. A v1 image/bounds fence needs conversion before it can render or pass publication preparation.
+A `taelgar-map` fence uses `version: 2` and a `source` pointing to a publishable `.map.json` manifest. Keep the PNG beside the manifest or specify its relative path in `image`. A native export uses `sourceOffset` for its world position. Regional artwork can use `registrationPoints` with two or more corresponding image and world points. Both use the same saved world coordinates. A v1 image/bounds fence needs conversion before it can render or pass publication preparation.
 
 The website and Obsidian share navigation, temporary sketches, distance and area measurement, and the square grid. Large PNGs can use generated tiles. Each block can have its own crop, focus outline, numbered markers and key. In Obsidian, give the block an `id` unique within the note to enable **Edit this map**. See [map authoring](map-editor.md) and [map delivery](maps.md#delivery-and-maintenance).
 

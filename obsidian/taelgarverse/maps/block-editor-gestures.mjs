@@ -1,3 +1,4 @@
+import {imageToWorld,worldToImage,rectCorners} from '../../../src/map-registration.mjs';
 import {coreToLatLng,inCrop,latLngToCore} from '../../../src/map-core.mjs';
 import {MAX_FOCUS_POINTS,validateMapFocus} from '../../../src/map-presentation.mjs';
 import {clampToExtent,cropHandles,cropHit,deleteFocusPoint,dragCrop,finishFocusStroke,
@@ -10,13 +11,16 @@ const diff=(a,b)=>[a[0]-b[0],a[1]-b[1]];
 const close=([x,y],[a,b],radius)=>Math.hypot(x-a,y-b)<=radius;
 const cropKeys=['x','y','width','height'];
 
-export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onMove,onPlace,onSelect,onNotice,onGesture,onLive}){
+export function mountBlockGestures({L,map,canvas,config,extent,state,onCrop,onFocus,onMove,onPlace,onSelect,onNotice,onGesture,onLive}){
   const win=canvas.ownerDocument.defaultView;
   const pane='mapBlockEditorGuides';
   map.createPane(pane).style.zIndex='690';
   const renderer=L.svg({pane});
   const guideStyle={renderer,interactive:false,weight:2,fill:false,smoothFactor:0};
-  const cropLine=L.rectangle([[0,0],[0,0]],{...guideStyle,className:'map-block-crop-frame'});
+  const registered=!!config?.registration;
+  const frameConfig=config??{sourceOffset:[extent.x,extent.y]};
+  const imageHeight=config?.bounds[1][0]??extent.height;
+  const cropLine=registered?L.polyline([],{...guideStyle,className:'map-block-crop-frame'}):L.rectangle([[0,0],[0,0]],{...guideStyle,className:'map-block-crop-frame'});
   const handles=Array.from({length:8},()=>L.circleMarker([0,0],{...guideStyle,radius:4,fill:true,className:'map-block-crop-handle'}));
   const focusLine=L.polyline([],{...guideStyle,className:'map-block-focus-line'});
   const focusPoints=L.polyline([],{...guideStyle,weight:8,lineCap:'round',className:'map-block-focus-points'});
@@ -25,18 +29,17 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
 
   const native=event=>{
     const {lat,lng}=map.containerPointToLatLng(map.mouseEventToContainerPoint(event));
-    const [x,y]=latLngToCore([lat,lng],extent.height);
-    return [x+extent.x,y+extent.y];
+    return imageToWorld(frameConfig,latLngToCore([lat,lng],imageHeight));
   };
-  const latLng=([x,y])=>coreToLatLng([x-extent.x,y-extent.y],extent.height);
-  const units=()=>2**-map.getZoom();
+  const latLng=p=>coreToLatLng(worldToImage(frameConfig,p),imageHeight);
+  const units=()=>(config?.registration?.scale??1)*2**-map.getZoom();
   const screen=({clientX,clientY})=>[clientX,clientY];
   const isControl=event=>event.target.closest?.('.leaflet-control,.map-grid-readout');
   const renderLayer=(layer,enabled)=>{
     if(enabled && !group.hasLayer(layer))group.addLayer(layer);
     if(!enabled && group.hasLayer(layer))group.removeLayer(layer);
   };
-  const bounds=rect=>[latLng([rect.x,rect.y]),latLng([rect.x+rect.width,rect.y+rect.height])];
+  const bounds=rect=>registered?rectCorners(rect).map(latLng):[latLng([rect.x,rect.y]),latLng([rect.x+rect.width,rect.y+rect.height])];
 
   function redraw(){
     const {mode,crop,focus,drawCrop,drawFocus,deletingFocusPoint,placing}=state();
@@ -46,7 +49,8 @@ export function mountBlockGestures({L,map,canvas,extent,state,onCrop,onFocus,onM
     const frameVisible=mode==='crop' && shownCrop;
     const focusVisible=mode==='focus' && outline.length;
     if(frameVisible){
-      cropLine.setBounds(bounds(shownCrop));
+      const corners=bounds(shownCrop);
+      if(registered)cropLine.setLatLngs([...corners,corners[0]]);else cropLine.setBounds(corners);
       cropHandles(shownCrop).forEach(([,point],i)=>handles[i].setLatLng(latLng(point)));
     }
     renderLayer(cropLine,frameVisible);

@@ -69,9 +69,7 @@ Servers must validate input and permissions before applying commands. Drawings
 use fractional source-local pixels; stroke widths use screen pixels.
 
 `@taelgar/maps/coordinates` retains coordinate and measurement helpers. Version 2
-geometry uses Photoshop `[x,y]`: subtract the API's `coordinates.sourceOffset`
-before `coreToLatLng(point, config.bounds[1][0])`; add it back on reverse
-conversion. Use `parseSquareLocator(address)` and `squareCenter(cell)` for the center in native pixels. `latitudeAtY(y)` and `yAtLatitude(degrees)` convert numeric latitude in both directions. Global and atlas
+geometry uses Photoshop `[x,y]`. Convert a world point with `worldToImage(config, point)` before calling `coreToLatLng`. Convert a local image point back with `imageToWorld(config, point)`. These functions support native exports and maps registered to two or more landmarks. Use `parseSquareLocator(address)` and `squareCenter(cell)` for the center in native pixels. `latitudeAtY(y)` and `yAtLatitude(degrees)` convert numeric latitude in both directions. Global and atlas
 addresses identify the same 24-mile cells and optional 6-mile subdivisions.
 The `Layers` control switches between plain and atlas views. Measurements use
 the map's resolved calibration independently of zoom and tile size.

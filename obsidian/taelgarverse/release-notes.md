@@ -1,5 +1,4 @@
-Taelgarverse 5.1.3
+Taelgarverse 5.1.4
 
-- Place either end of a road or the source or outlet of a waterway in **Place POI or label**. Both known ends are highlighted, and you can save each end as an exact point or a square.
-- Keep endpoint feature names and position the route's map label independently.
-- Choose **Show → Missing endpoint positions** to find roads and waterways that still need one or both ends surveyed.
+- In **Create map from image**, choose **Use landmark registration** to align a regional map with the world. Enter two widely separated landmarks on both maps, or add more landmarks to fit them together.
+- Keep the regional artwork upright at full resolution while placing world pins, reading grid coordinates, and measuring distances at the fitted scale.

@@ -1,4 +1,5 @@
-import {inPixelCrop,latLngToCore,mapSourceOffset} from '../../../src/map-core.mjs';
+import {imageToWorld} from '../../../src/map-registration.mjs';
+import {worldPointInMap,latLngToCore,mapSourceOffset} from '../../../src/map-core.mjs';
 import {parseSquareLocator,pointToSquare,SQUARE_GRID,snapMapPoint,squareCenter} from '../../../src/map-square-grid.mjs';
 import {DEFAULT_MAP_IMPORTANCE} from '../../../src/map-importance.mjs';
 import {worldRouteEndpoints} from '../../../src/map-locator-record.mjs';
@@ -48,17 +49,17 @@ export function placeDraftChanges(draft){
 }
 
 export function mapClickLocator(latlng,config,precision){
-  const offset=mapSourceOffset(config);
+  const frame={...config,sourceOffset:mapSourceOffset(config)};
   const local=latLngToCore([latlng.lat,latlng.lng],config.bounds[1][0]);
-  if(!inPixelCrop(local,config.crop))throw new Error('Choose a visible point inside this map.');
-  const native=local.map((part,axis)=>part+offset[axis]);
+  const native=imageToWorld(frame,local);
+  if(!worldPointInMap(frame,native))throw new Error('Choose a visible point inside this map.');
   if(precision!=='exact'){
     const square=pointToSquare(SQUARE_GRID.origin,native,precision);
     if(!square)throw new Error('Choose a square inside the Taelgar canvas.');
     return square.global;
   }
   const pixel=snapMapPoint(native);
-  if(!pixel || !inPixelCrop(pixel.map((part,axis)=>part-offset[axis]),config.crop))
+  if(!pixel || !worldPointInMap(frame,pixel))
     throw new Error('Choose a pixel inside the visible Taelgar canvas.');
   return {x:pixel[0],y:pixel[1]};
 }

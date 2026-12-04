@@ -32,7 +32,7 @@ export async function decodeMapPng(bytes,doc){
 }
 // Image and manifest outputs are always new. Keep named recovery files if
 // writing the destination note subsequently fails.
-export async function createMapFiles(app,{imagePath,imageBytes,manifestPath,notePath,destination={kind:'new',notePath},sourceOffset=[0,0]},
+export async function createMapFiles(app,{imagePath,imageBytes,manifestPath,notePath,destination={kind:'new',notePath},sourceOffset,registrationPoints},
   {validateImage,isOpen=()=>true,newId}={}){
   const vault=app.vault;
   mapFilePath(imagePath,'.png');mapFilePath(manifestPath,'.map.json');
@@ -50,7 +50,9 @@ export async function createMapFiles(app,{imagePath,imageBytes,manifestPath,note
   await validateImage(bytes);
   const relativeImage=path.posix.relative(path.posix.dirname(manifestPath),imagePath);
   if(relativeImage.startsWith('../'))throw new Error('Place the manifest beside the PNG or in one of its parent folders.');
-  const manifest={version:2,image:relativeImage,sourceOffset};
+  const manifest={version:2,image:relativeImage};
+  if(registrationPoints!==undefined)manifest.registrationPoints=registrationPoints;
+  if(sourceOffset!==undefined || registrationPoints===undefined)manifest.sourceOffset=sourceOffset??[0,0];
   resolveMapSource(manifest,info);
   const created=[];
   const ensureOpen=()=>{if(!isOpen())throw new Error('Map creation cancelled before writing files.');};

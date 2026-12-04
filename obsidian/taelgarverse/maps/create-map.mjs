@@ -12,7 +12,7 @@ export function openCreateMap(feature){
     onOpen(){
       const root=this.contentEl,doc=root.ownerDocument;root.classList.add('map-create-dialog');
       const title=doc.createElement('h2');title.textContent='Create map from image';
-      const help=doc.createElement('p');help.textContent='Choose a static PNG exported at the original Taelgar world scale: 1 image pixel = 1 world pixel (0.6 miles).';root.append(title,help);
+      const help=doc.createElement('p');help.textContent='Choose a static PNG. Regional artwork can be registered to landmarks on the world map.';root.append(title,help);
       const button=(text,fn)=>{const b=doc.createElement('button');b.type='button';b.textContent=text;b.addEventListener('click',fn);root.append(b);return b;};
       const field=(name,type,value)=>{const label=doc.createElement('label');label.textContent=name;const input=doc.createElement('input');input.type=type;input.value=value;input.setAttribute('aria-label',name);label.append(input);root.append(label);return input;};
       this.pick=button('Choose PNG from vault',()=>{
@@ -34,6 +34,29 @@ export function openCreateMap(feature){
       const alignment=doc.createElement('p');alignment.textContent='World offset locates the PNG’s top-left on the original Photoshop canvas. Use 0, 0 for the full canvas; enter the original X/Y for a cropped export. Keep the exported image at native scale.';root.append(alignment);
       this.x=field('World offset X','number','0');this.y=field('World offset Y','number','0');
       for(const input of [this.x,this.y]){input.min='0';input.max='100000';input.step='1';}
+      this.usePoints=field('Use landmark registration','checkbox','');
+      this.usePoints.parentElement.classList.add('map-create-checkbox');
+      this.pointFields=doc.createElement('fieldset');root.append(this.pointFields);this.pointFields.hidden=true;
+      const legend=doc.createElement('legend');legend.textContent='Registration points';this.pointFields.append(legend);
+      const instructions=doc.createElement('p');instructions.textContent='For each landmark, enter X,Y on the image and on the world canvas, measured from the top left.';this.pointFields.append(instructions);
+      const rows=doc.createElement('div');this.pointFields.append(rows);this.points=[];
+      const updateRows=()=>{for(const row of this.points)row.remove.disabled=this.points.length<=2;};
+      const addRow=()=>{
+        const row=doc.createElement('div'),entry={};row.className='map-registration-row';rows.append(row);
+        for(const [key,text] of [['image','Image X,Y'],['world','World X,Y']]){
+          const label=doc.createElement('label'),input=doc.createElement('input');
+          label.textContent=text;input.type='text';input.placeholder='0, 0';label.append(input);row.append(label);entry[key]=input;
+        }
+        entry.remove=doc.createElement('button');entry.remove.type='button';entry.remove.textContent='Remove point';row.append(entry.remove);
+        entry.remove.addEventListener('click',()=>{row.remove();this.points.splice(this.points.indexOf(entry),1);updateRows();});
+        this.points.push(entry);updateRows();
+      };
+      addRow();addRow();
+      const add=doc.createElement('button');add.type='button';add.textContent='Add registration point';add.addEventListener('click',addRow);this.pointFields.append(add);
+      this.usePoints.addEventListener('change',()=>{
+        const enabled=this.usePoints.checked;
+        this.pointFields.hidden=!enabled;alignment.hidden=enabled;this.x.parentElement.hidden=enabled;this.y.parentElement.hidden=enabled;
+      });
       this.status=doc.createElement('p');this.status.setAttribute('role','status');root.append(this.status);
       this.create=button('Create map and open editor',()=>void this.save());this.create.disabled=true;
       button('Cancel',()=>this.close());
@@ -51,13 +74,21 @@ export function openCreateMap(feature){
     }
     async save(){
       if(this.busy || this.closed || !this.selected)return;
-      this.busy=true;const inputs=[this.pick,this.upload,this.image,this.manifest,...this.destination.fields,this.x,this.y,this.create];for(const input of inputs)input.disabled=true;
+      this.busy=true;const inputs=[this.pick,this.upload,this.image,this.manifest,...this.destination.fields,this.x,this.y,this.usePoints,this.pointFields,this.create];for(const input of inputs)input.disabled=true;
       try{
-        if(!this.x.value.trim() || !this.y.value.trim())throw new Error('Enter both world offset coordinates.');
+        if(!this.usePoints.checked && (!this.x.value.trim() || !this.y.value.trim()))throw new Error('Enter both world offset coordinates.');
         const selected=this.selected,doc=this.contentEl.ownerDocument;
         const destination=await this.destination.capture();
         if(this.closed || !feature.active)return;
-        const options={imagePath:selected.path??this.image.value.trim(),manifestPath:this.manifest.value.trim(),destination,sourceOffset:[Number(this.x.value),Number(this.y.value)]};
+        const options={imagePath:selected.path??this.image.value.trim(),manifestPath:this.manifest.value.trim(),destination};
+        if(this.usePoints.checked){
+          const pair=input=>{
+            const parts=input.value.split(',').map(s=>s.trim());
+            if(parts.length!==2 || parts.some(s=>!s || !Number.isFinite(Number(s))))throw new Error('Enter each registration coordinate as X,Y.');
+            return parts.map(Number);
+          };
+          options.registrationPoints=this.points.map(row=>({image:pair(row.image),world:pair(row.world)}));
+        }else options.sourceOffset=[Number(this.x.value),Number(this.y.value)];
         if(selected.file){if(selected.file.size>MAX_MAP_PNG_BYTES)throw new Error('Map PNG must be at most 256 MiB.');options.imageBytes=await selected.file.arrayBuffer();}
         if(this.closed || !feature.active)return;
         this.status.textContent='Checking PNG and creating the map…';

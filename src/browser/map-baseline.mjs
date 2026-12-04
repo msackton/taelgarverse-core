@@ -1,4 +1,5 @@
 import {coreToLatLng,latLngToCore,inPixelCrop,mapSourceOffset,formatMapLatitude,latitudeLines} from '../map-core.mjs';
+import {imageToWorld,worldToImage,rectCorners,pointBounds,clipSegment} from '../map-registration.mjs';
 import {SQUARE_GRID,pointToSquare,squareGridLines,snapMapPoint,formatMapPoint} from '../map-square-grid.mjs';
 
 export const SQUARE_DETAIL_MIN_PIXELS=18;
@@ -28,9 +29,16 @@ function cellOutline({x,y,width,height},crop){
 export function addMapBaseline(L,map,canvas,figure,config,{latitude=false}={}){
   const height=config.bounds[1][0],crop=config.crop,grid=config.grid??{},doc=canvas.ownerDocument;
   const nativeOrigin=SQUARE_GRID.origin;
-  const sourceOffset=mapSourceOffset(config);
-  const origin=nativeOrigin.map((value,index)=>value-sourceOffset[index]);
-  const latLngs=lines=>lines.map(line=>line.map(point=>coreToLatLng(point,height)));
+  const frameConfig={...config,sourceOffset:mapSourceOffset(config)};
+  const nativeRect=rect=>pointBounds(rectCorners(rect).map(p=>imageToWorld(frameConfig,p)));
+  const worldExtent=config.worldCrop??nativeRect(crop);
+  const inWorldCrop=p=>!config.worldCrop || inPixelCrop(p,config.worldCrop);
+  const latLngs=lines=>lines.flatMap(line=>{
+    const withinWorld=clipSegment(line,worldExtent);
+    if(!withinWorld)return [];
+    const segment=clipSegment(withinWorld.map(p=>worldToImage(frameConfig,p)),crop);
+    return segment?[segment.map(p=>coreToLatLng(p,height))]:[];
+  });
   const group=L.layerGroup().addTo(map);
   const gridPaneName='taelgar-grid-lines-'+nextGridPane++;
   const gridPane=map.createPane(gridPaneName,map.getPane('overlayPane'));
@@ -52,7 +60,6 @@ export function addMapBaseline(L,map,canvas,figure,config,{latitude=false}={}){
   label.append(doc.createTextNode('Coordinate grid'),layer);
   controls.append(label);
   let latitudeLayer,majorLatitude,minorLatitude;
-  const sourceY=sourceOffset[1];
   if(latitude){
     const latitudeLabel=doc.createElement('label');
     latitudeLayer=doc.createElement('select');
@@ -93,14 +100,14 @@ export function addMapBaseline(L,map,canvas,figure,config,{latitude=false}={}){
   const latitudeOn=()=>latitude && latitudeLayer.value!=='off';
   const latitudeReadable=()=>latitude && grid.showCoordinates!==false && (latitudeOn() || layer.value!=='off');
   const canSelectPoint=()=>coordinatesVisible() || latitudeReadable();
-  const pixelScale=()=>map.getZoomScale(map.getZoom(),0);
+  const pixelScale=()=>map.getZoomScale(map.getZoom(),0)/(config.registration?.scale??1);
 
-  function showSelection(cell=point && coordinatesVisible()?pointToSquare(origin,point,level):null){
+  function showSelection(cell=point && coordinatesVisible()?pointToSquare(nativeOrigin,point,level):null){
     const canSelect=coordinatesVisible();
     const nextAddress=cell?(layer.value==='atlas'?cell.atlas:cell.global):'';
-    const pixel=cell && pixelsReadable && pointPrecise?snapMapPoint(point.map((value,index)=>value+sourceOffset[index])):null;
-    const nextNative=pixel && inPixelCrop(pixel.map((value,index)=>value-sourceOffset[index]),crop)?formatMapPoint(pixel):'';
-    const nextLatitude=point && latitudeReadable()?formatMapLatitude(point[1]+sourceY):'';
+    const pixel=cell && pixelsReadable && pointPrecise?snapMapPoint(point):null;
+    const nextNative=pixel && inWorldCrop(pixel) && inPixelCrop(worldToImage(frameConfig,pixel),crop)?formatMapPoint(pixel):'';
+    const nextLatitude=point && latitudeReadable()?formatMapLatitude(point[1]):'';
 
     readout.hidden=grid.showCoordinates===false || (level==='off' && !latitudeReadable());
     state.hidden=clear.hidden=!selected;
@@ -130,9 +137,9 @@ export function addMapBaseline(L,map,canvas,figure,config,{latitude=false}={}){
     const key=cell?level+':'+cell.x+','+cell.y:null;
     if(selectionKey===key)return;
     selectionKey=key;
-    selection.setLatLngs(cell?latLngs(cellOutline(cell,crop)):[]);
-    const parent=cell && level==='fine'?pointToSquare(origin,point,'grid'):null;
-    parentHighlight.setLatLngs(parent?latLngs(cellOutline(parent,crop)):[]);
+    selection.setLatLngs(cell?latLngs(cellOutline(cell,worldExtent)):[]);
+    const parent=cell && level==='fine'?pointToSquare(nativeOrigin,point,'grid'):null;
+    parentHighlight.setLatLngs(parent?latLngs(cellOutline(parent,worldExtent)):[]);
   }
 
   function resetSelection(){
@@ -163,7 +170,8 @@ export function addMapBaseline(L,map,canvas,figure,config,{latitude=false}={}){
     if(viewKey===lastView)return;
     lastView=viewKey;
     const rect={x,y,width:right-x,height:bottom-y};
-    const lines=detail=>latLngs(squareGridLines(origin,rect,detail));
+    const visible=nativeRect(rect);
+    const lines=detail=>latLngs(squareGridLines(nativeOrigin,visible,detail));
     fineLines.setLatLngs(level==='fine'?lines('fine'):[]);
     gridLines.setLatLngs(level==='fine' || level==='grid'?lines('grid'):[]);
     atlasLines.setLatLngs(view==='atlas'?lines('atlas'):[]);
@@ -171,9 +179,10 @@ export function addMapBaseline(L,map,canvas,figure,config,{latitude=false}={}){
 
   function select(latlng,commit=false){
     if(!canSelectPoint() || busy() || moving || (selected && !commit))return;
-    const position=latLngToCore([latlng.lat,latlng.lng],height);
-    const inside=inPixelCrop(position,crop);
-    const cell=inside && coordinatesVisible()?pointToSquare(origin,position,level):null;
+    const local=latLngToCore([latlng.lat,latlng.lng],height);
+    const position=imageToWorld(frameConfig,local);
+    const inside=inPixelCrop(local,crop) && inWorldCrop(position);
+    const cell=inside && coordinatesVisible()?pointToSquare(nativeOrigin,position,level):null;
     if(!inside || (!cell && !latitudeReadable())){if(!selected)resetSelection();return;}
     point=position;selected=commit;pointPrecise=pixelScale()>=1;
     if(commit)status.textContent='';
@@ -200,8 +209,8 @@ export function addMapBaseline(L,map,canvas,figure,config,{latitude=false}={}){
     redraw();
   };
   const latitudeChanged=()=>{
-    majorLatitude.setLatLngs(latitudeOn()?latLngs(latitudeLines(crop,sourceY,'major')):[]);
-    minorLatitude.setLatLngs(latitudeLayer.value==='all'?latLngs(latitudeLines(crop,sourceY,'minor')):[]);
+    majorLatitude.setLatLngs(latitudeOn()?latLngs(latitudeLines(worldExtent,0,'major')):[]);
+    minorLatitude.setLatLngs(latitudeLayer.value==='all'?latLngs(latitudeLines(worldExtent,0,'minor')):[]);
     if(!canSelectPoint())resetSelection();else showSelection();
   };
   async function copyValue(value,readValue,label){
@@ -234,6 +243,10 @@ export function addMapBaseline(L,map,canvas,figure,config,{latitude=false}={}){
 // Clip in the element's own source-aligned frame, so animated transforms cannot
 // briefly reveal the full source outside an authored crop.
 export function cropInset(crop,rect) {
+  if(crop.polygon){
+    const vertices=crop.polygon.map(([x,y])=>((x-rect.x)/rect.width*100)+'% '+((y-rect.y)/rect.height*100)+'%');
+    return 'polygon('+vertices.join(',')+')';
+  }
   const left=Math.max(0,crop.x-rect.x),top=Math.max(0,crop.y-rect.y);
   const right=Math.max(0,rect.x+rect.width-crop.x-crop.width),bottom=Math.max(0,rect.y+rect.height-crop.y-crop.height);
   return `inset(${Math.min(100,top/rect.height*100)}% ${Math.min(100,right/rect.width*100)}% ${Math.min(100,bottom/rect.height*100)}% ${Math.min(100,left/rect.width*100)}%)`;

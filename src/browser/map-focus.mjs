@@ -1,4 +1,5 @@
 import {cropBounds,latLngToCore} from '../map-core.mjs';
+import {worldToImage} from '../map-registration.mjs';
 import {outlineArea} from '../map-presentation.mjs';
 
 // Exterior gray sampled from the Sembara and northern Green Sea regional maps.
@@ -15,8 +16,8 @@ function intersection(a, b) {
   return width > 0 && height > 0 ? {x, y, width, height} : null;
 }
 
-function contourGeometry(outline, [offsetX, offsetY]) {
-  const points = outline.map(([x, y]) => [x - offsetX, y - offsetY]);
+function contourGeometry(outline, config) {
+  const points = outline.map(point => worldToImage(config,point));
   const xs = points.map(([x]) => x), ys = points.map(([, y]) => y);
   const left = Math.min(...xs), right = Math.max(...xs), top = Math.min(...ys), bottom = Math.max(...ys);
   return {points, sign: Math.sign(outlineArea(points)), rect: {x: left, y: top, width: right - left, height: bottom - top}};
@@ -162,7 +163,7 @@ export function addMapFocus(L, map, canvas) {
     }
     raster.width = Math.max(1, Math.ceil(targetWidth * density));
     raster.height = Math.max(1, Math.ceil(targetHeight * density));
-    drawFrame(ctx, frame, geometry, focus.featherPx);
+    drawFrame(ctx, frame, geometry, focus.featherPx / (config.registration?.scale??1));
     layer.setBounds(cropBounds(frame, height));
     rendered = {frame, zoom};
   }
@@ -187,9 +188,9 @@ export function addMapFocus(L, map, canvas) {
     const focus = config.focus;
     if (!focus?.outsideFade) { release(); return; }
     const oldOffset = previous?.sourceOffset;
-    if (outline !== focus.outline || oldOffset?.[0] !== next.sourceOffset[0] || oldOffset?.[1] !== next.sourceOffset[1]) {
+    if (outline !== focus.outline || previous?.registration!==next.registration || oldOffset?.[0] !== next.sourceOffset[0] || oldOffset?.[1] !== next.sourceOffset[1]) {
       outline = focus.outline;
-      geometry = contourGeometry(outline, next.sourceOffset);
+      geometry = contourGeometry(outline, next);
       rendered = undefined;
     }
     if (focus.featherPx !== previous?.focus?.featherPx ||

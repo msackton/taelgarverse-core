@@ -136,10 +136,8 @@ publication folder exclusions apply to both files.
 
 Preparation validates pixel or square-grid crop bounds and fully decodes the static
 PNG before tiling. The tiny version 2 manifest contains `version`, `image`
-and `sourceOffset`. Image dimensions
-come from the PNG. The shared Taelgar grid
-sets the scale to 0.6 miles/pixel. Rendering subtracts `sourceOffset` from saved
-geometry, so a different export extent preserves geographical positions. Crops
+and either `sourceOffset` for a native export or `registrationPoints` for regional artwork. Two or more image/world pairs fit a similarity transform. Image dimensions come from the PNG. The shared Taelgar grid
+sets the scale to 0.6 miles/pixel. Rendering projects saved world geometry into the source image. On a native export this subtracts `sourceOffset`; a registered image also accounts for rotation and scale. Crops
 are intersected with available coverage; a disjoint crop displays an error. An invalid authored map fence, including malformed YAML, fails publication preparation with a source location; quick local preview shows a map warning while
 other pages remain available. Notes excluded from all publication are ignored.
 The snapshot carries `mapManifest` and image `mapImageInfo`

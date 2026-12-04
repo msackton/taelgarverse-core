@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {addMapBaseline,gridDetail,SQUARE_DETAIL_MIN_PIXELS} from '../src/browser/map-baseline.mjs';
 
-function setup({visible=true,showCoordinates=true,view='grid',zoom=0,sourceOffset,grid={},latitude=false,
+function setup({visible=true,showCoordinates=true,view='grid',zoom=0,sourceOffset,registration,grid={},latitude=false,
   crop={x:100,y:100,width:300,height:300},viewport={x:0,y:0,width:500,height:500}}={}) {
   const layers=[],events=new Map(),frames=new Map();let nextFrame=0,copied;
   class Element {
@@ -33,7 +33,7 @@ function setup({visible=true,showCoordinates=true,view='grid',zoom=0,sourceOffse
   const L={DomEvent:{disableClickPropagation:element=>{element.disabledPropagation=true;}},canvas:options=>layer('renderer',[],options),layerGroup:()=>layer('group',[]),svgOverlay:(svg,bounds,options)=>({...layer('svg',bounds,options),svg}),
     marker:(points,options)=>layer('marker',points,options),divIcon:options=>options,
     polygon:(points,options)=>layer('polygon',points,options),polyline:(points,options)=>layer('line',points,options)};
-  const dispose=addMapBaseline(L,map,canvas,figure,{bounds:[[0,0],[1000,1000]],crop,sourceOffset,
+  const dispose=addMapBaseline(L,map,canvas,figure,{bounds:[[0,0],[1000,1000]],crop,sourceOffset,registration,
     grid:{visible,view,showCoordinates,...grid}},{latitude});
   const controls=caption.children[0],[label,latitudeLabel]=controls.children,select=label.children[1],latitudeSelect=latitudeLabel?.children[1];
   const [readout]=canvas.children,[state,output,nativeOutput,...remaining]=readout.children;
@@ -287,4 +287,15 @@ test('unchanged views and same-cell hover avoid rebuilding geometry',()=>{
   for(let i=0;i<20;i++)m.event('mousemove',[200+i*.01,200]);
   assert.equal(m.selection.updates,selected);m.event('click');assert.equal(m.copy.hidden,false);
   m.clear.click();m.event('mousemove');assert.equal(m.selection.updates,selected+2,'clearing the selection clears the cached cell');m.dispose();
+});
+
+test('landmark registration rotates the grid and copies the world pixel at an image click',async()=>{
+  const registration={x:6100,y:5500,a:.08,b:-.06,scale:.1};
+  const m=setup({registration,sourceOffset:[6100,5500],zoom:-1});
+  m.event('click',[200,300]);
+  assert.equal(m.nativeOutput.textContent,'X 6134, Y 5512');
+  await m.copyNative.click();
+  assert.equal(m.copied,'6134,5512');
+  const lines=m.layers.filter(layer=>layer.kind==='line').flatMap(layer=>layer.points);
+  assert.ok(lines.some(([a,b])=>a[0]!==b[0] && a[1]!==b[1]));
 });
