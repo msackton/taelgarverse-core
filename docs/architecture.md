@@ -421,6 +421,8 @@ rows for the [inline table](relationship-explorer.md#inline-tables), which uses
 the shared index table renderer and row formatter. `src/browser/relationship-list.mjs`
 owns the compact list presentation.
 
+The [vault map style](map-editor.md#map-style) is validated by `src/map-style-parser.mjs` and shared by the live Obsidian index, place renderer and Photoshop symbol export. The publisher fingerprints the resolved style and records it in snapshot settings. Style edits take effect through content publication.
+
 ## Change and release rules
 
 | Change | Required release action |

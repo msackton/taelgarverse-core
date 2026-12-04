@@ -237,7 +237,7 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   const f=await fixture(t,{sourceOffset:[2100,3100]});
   const placeNote=(metadata,fields)=>'---\ntags: [place]\ntypeOf: settlement\n'+metadata+'\n---\n# Place\n\n%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    '+fields+'\n%%^End%%\n';
   const pin='locator: {x: 2140, y: 3120}\n    importance: regional\n    symbol: auto\n    label: true';
-  await fs.writeFile(path.join(f.directory,'assets/maps/poi-symbols.yaml'),'default: {world: triangle, regional: triangle, local: triangle, detail: triangle}\nbyType: {settlement: {regional: square}}');
+  await fs.writeFile(path.join(f.directory,'assets/maps/map-style.yaml'),'version: 1\nsymbols:\n  default: {world: triangle, regional: triangle, local: triangle, detail: triangle}\n  byType: {settlement: {regional: square}}\nlabels: {color: "#123456"}');
   await fs.writeFile(path.join(f.directory,'Market.md'),placeNote('name: Old Market',pin));
   await fs.writeFile(path.join(f.directory,'Wood.md'),placeNote('','importance: realm\n    label: {at: {x: 2260, y: 3120}, angle: -25}').replace('Metadata:map:v2','  metadata:map:v2  '));
   await fs.writeFile(path.join(f.directory,'Hidden.md'),placeNote('noPublish: true',pin));
@@ -270,6 +270,8 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   assert.deepEqual(maps[0].focus,f.block.focus);
   assert.deepEqual(maps[0].numberedMarkers,f.block.numberedMarkers);
   assert.equal(maps[0].showKey,true);
+  assert.equal(maps[0].mapStyle.labels.color,'#123456');
+  assert.equal(maps[0].places[0].typeOf,'settlement');
   assert.equal(maps[1].focus,undefined);
   assert.equal(maps[1].numberedMarkers,undefined);
   assert.equal(maps[1].showKey,undefined);
@@ -295,20 +297,23 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
 
 test('symbol-rule changes reach the working vault and invalidate the publication fingerprint',async t=>{
   const f=await fixture(t,{width:210,height:96});
-  const filename='assets/maps/poi-symbols.yaml';
-  const rules='default: {world: triangle, regional: triangle, local: dot, detail: dot}';
+  const filename='assets/maps/map-style.yaml';
+  const rules='version: 1\nsymbols:\n  default: {world: triangle, regional: triangle, local: dot, detail: dot}';
   await fs.writeFile(path.join(f.directory,filename),rules);
   const working=await fs.mkdtemp(path.join(ROOT,'.cache','poi-working-'));await fs.rmdir(working);
   t.after(()=>fs.rm(working,{recursive:true,force:true}));
   await copyWorkingVault(f.directory,working);
   const snapshot=new Store({...f.settings,source_dir:working});
-  assert.equal(snapshot.poiSymbols.default.world,'triangle');
+  assert.equal(snapshot.settings.mapStyle.symbols.default.world,'triangle');
   assert.equal(snapshot.lookup(filename).entry,undefined);
   const old=buildFingerprint(f.settings,{});
   await fs.writeFile(path.join(f.directory,filename),rules.replace('world: triangle','world: gate'));
   assert.notEqual(buildFingerprint(f.settings,{}),old);
-  assert.equal(f.store().poiSymbols.default.world,'gate');
-  assert.equal(snapshot.poiSymbols.default.world,'triangle');
+  const symbolsFingerprint=buildFingerprint(f.settings,{});
+  await fs.appendFile(path.join(f.directory,filename),'\nlabels: {halo: {outsetPx: 1}}');
+  assert.notEqual(buildFingerprint(f.settings,{}),symbolsFingerprint);
+  assert.equal(f.store().settings.mapStyle.symbols.default.world,'gate');
+  assert.equal(snapshot.settings.mapStyle.symbols.default.world,'triangle');
 });
 
 test('map catalogue prepares local maps before the first article request',async t=>{

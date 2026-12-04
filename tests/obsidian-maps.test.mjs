@@ -231,10 +231,12 @@ test('Photoshop POI export downloads a complete fresh snapshot from a disposable
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   await fs.mkdir(path.join(directory,'Places'));
   await fs.mkdir(path.join(directory,'assets/maps'),{recursive:true});
-  const defaultsPath='assets/maps/poi-symbols.yaml';
-  const rules=`default: {world: square, continent: square, regional: square, realm: triangle, local: dot, detail: diagonal-square}
-byType:
-  settlement: {continent: crossed-square, regional: open-square}
+  const defaultsPath='assets/maps/map-style.yaml';
+  const rules=`version: 1
+symbols:
+  default: {world: square, continent: square, regional: square, realm: triangle, local: dot, detail: diagonal-square}
+  byType:
+    settlement: {continent: crossed-square, regional: open-square}
 `;
   const note=(fields,{map='world',tags='[place]',type='settlement',version=2}={})=>`---
 tags: ${tags}
@@ -333,12 +335,12 @@ ${fields.map(field=>'    '+field).join('\n')}
   ]);
 
   haveDefaults=false;
-  await command.callback();
-  assert.match(h.notices.at(-1),/poi-symbols\.yaml.*missing/i);
+  const builtin=await runExport();
+  assert.equal(builtin.pins.find(pin=>pin.id==='Places/e Local.md').symbol,'dot');
   haveDefaults=true;
-  await write(defaultsPath,'default: {local: square}');
+  await write(defaultsPath,'version: 1\npins: {maxHeightPx: wrong}');
   await command.callback();
-  assert.match(h.notices.at(-1),/poi-symbols\.yaml.*missing an importance tier/i);
+  assert.match(h.notices.at(-1),/map-style\.yaml.*maxHeightPx/i);
   await write('Places/a World.md',note(['locator: {x: 14400, y: 1}','symbol: dot']));
   await command.callback();
   assert.match(h.notices.at(-1),/a World\.md.*finite on-map/i);
@@ -349,7 +351,7 @@ ${fields.map(field=>'    '+field).join('\n')}
   await command.callback();
   assert.match(h.notices.at(-1),/a World\.md.*ENOENT/i);
   assert.equal(h.persistentNotices.size,0,'failures also dismiss the scan notice');
-  assert.equal(downloads.length,3);
+  assert.equal(downloads.length,4);
 
   filePaths=['Places/c Regional.md'];
   assert.deepEqual((await runExport()).pins,[first.pins[2]],'explicit pins do not need defaults');

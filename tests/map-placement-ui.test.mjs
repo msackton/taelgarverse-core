@@ -5,7 +5,8 @@ import {createRequire} from 'node:module';
 import {build} from 'esbuild';
 import {ROOT} from '../src/config.mjs';
 import {captureMapRecord,patchWorldLocation} from '../src/map-locator-record.mjs';
-import {importanceVisible,MAP_IMPORTANCE} from '../src/map-importance.mjs';
+import {defaultMapStyle} from '../src/map-style.mjs';
+import {MAP_IMPORTANCE} from '../src/map-importance.mjs';
 import {MAP_SYMBOLS} from '../src/map-symbols.mjs';
 import symbols from '../src/map-symbols.json' with {type:'json'};
 import {createMapEditorDOM} from './helpers/map-editor-dom.mjs';
@@ -22,7 +23,7 @@ const bundle=await build({absWorkingDir:ROOT,stdin:{contents:`
 const markdown=(type,body='',additional='')=>`---\ntags: [place]\ntypeOf: ${type}\n${additional}---\n\nProse.\n\n${body}`;
 const mapRecord=(version,body)=>`%%^Metadata:map:v${version}%%\nlocations:\n${body}\n%%^End%%\n`;
 const mapSource='assets/maps/current-world-map.map.json';
-const poiDefaults='assets/maps/poi-symbols.yaml';
+const poiDefaults='assets/maps/map-style.yaml';
 const plain=value=>JSON.parse(JSON.stringify(value));
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -50,7 +51,7 @@ function fixture(){
   const files=new Map(rows.map(([path,type,text])=>[path,{file:new TFile(path),text,cache:{frontmatter:{tags:[path===paths.trade?'background':'place'],typeOf:type,...(path===paths.arch?{aliases:['Stone Bow']}:{})}}}]));
   files.set(mapSource,{file:new TFile(mapSource),text:'{"version":2,"sourceOffset":[5000,7000],"image":"core.png"}'});
   files.set('assets/maps/core.png',{file:new TFile('assets/maps/core.png')});
-  files.set(poiDefaults,{file:new TFile(poiDefaults),text:'default: {world: square, regional: square, local: dot, detail: dot}\nbyType:\n  topographic feature: {local: triangle}\n'});
+  files.set(poiDefaults,{file:new TFile(poiDefaults),text:'version: 1\nsymbols:\n  default: {world: square, regional: square, local: dot, detail: dot}\n  byType:\n    topographic feature: {local: triangle}\n'});
   const png=new Uint8Array(33),header=new DataView(png.buffer);
   for(const [byte,value] of [[0,0x89504e47],[4,0x0d0a1a0a],[12,0x49484452],[16,1000],[20,800]])header.setUint32(byte,value);
   const event=(name,fn)=>{const row={name,fn,active:true};subscribers.push(row);return row;};
@@ -78,7 +79,7 @@ function fixture(){
       rectangle:bounds=>{row.draftRectangles.push(plain(bounds));return layer();},divIcon:opts=>opts,
       marker:(point,opts)=>{row.draftMarkers.push([plain(point),opts.icon.html.textContent]);return layer();}};
     const map={on(events,fn){for(const key of events.split(' '))listeners.set(key,fn);},off(events){for(const key of events.split(' '))listeners.delete(key);},
-      getCenter:()=>center,getZoom:()=>zoom,getBounds:()=>({contains:()=>inViewport}),
+      getZoomScale:(to,from)=>2**(to-from),getCenter:()=>center,getZoom:()=>zoom,getBounds:()=>({contains:()=>inViewport}),
       setView(position,nextZoom){center={lat:position[0],lng:position[1]};zoom=nextZoom;row.cameraChanges.push([position,nextZoom]);listeners.get('moveend')?.();},
       panTo(position){inViewport=true;map.setView(position,zoom);},
       fitBounds(bounds){row.cameraChanges.push(bounds);}};
@@ -484,7 +485,7 @@ test('a standalone label saves its chosen importance and can change tiers withou
   map.pick(150,250);button(view,'Save').click();await settle();
   assert.deepEqual(h.entry(h.paths.arch),{map:'world',label:{at:{x:5150,y:7250}},importance:'world'});
   assert.deepEqual(map.updates.at(-1).find(place=>place.id===h.paths.arch),{
-    id:h.paths.arch,name:'Arch',labelPoint:[5150,7250],labelAtPin:false,importance:'world',
+    id:h.paths.arch,name:'Arch',typeOf:'topographic feature',labelPoint:[5150,7250],labelAtPin:false,importance:'world',
   });
   change(h,view,'Importance','regional');assert.equal(button(view,'Save').disabled,false);
   button(view,'Save').click();await settle();
@@ -618,12 +619,7 @@ test('open editors preserve unsaved prose and closed notes reject a concurrent m
 });
 
 test('marker and path importance retains the established visibility thresholds, and all symbols have artwork',()=>{
-  assert.equal(importanceVisible('world',.001),true);
-  for(const [index,tier] of MAP_IMPORTANCE.slice(1).entries()){
-    const scale=18/[120,40,40/7**.25,40/Math.sqrt(7),40/7][index];
-    assert.equal(importanceVisible(tier.value,scale-.0001),false);
-    assert.equal(importanceVisible(tier.value,scale),true);
-    assert.equal(importanceVisible(tier.value,64),true);
-  }
+  const thresholds=MAP_IMPORTANCE.map(({value})=>defaultMapStyle.tiers[value].pinFromSquarePx);
+  assert.deepEqual(thresholds,[0,6,18,18*7**.25,18*Math.sqrt(7),126]);
   assert.deepEqual(MAP_SYMBOLS.map(symbol=>symbol.value).sort(),Object.keys(symbols).sort());
 });

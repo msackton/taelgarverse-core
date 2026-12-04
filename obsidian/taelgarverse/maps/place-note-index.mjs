@@ -1,5 +1,7 @@
 import {endpointType,readMapRecord,selectWorldLocation,worldRouteEndpoints} from '../../../src/map-locator-record.mjs';
-import {mapPlaceIdentity,placeForMap,parsePoiSymbols,POI_SYMBOLS_PATH} from '../../../src/map-place.mjs';
+import {mapPlaceIdentity,placeForMap} from '../../../src/map-place.mjs';
+import {defaultMapStyle,MAP_STYLE_PATH} from '../../../src/map-style.mjs';
+import {parseMapStyle} from '../../../src/map-style-parser.mjs';
 import {availableFrom} from '../../../src/content-store.mjs';
 
 const strings=value=>(Array.isArray(value)?value:[value]).filter(item=>typeof item==='string' && item.trim());
@@ -24,9 +26,11 @@ export function placementLocation(record){
 }
 
 export class PlaceNoteIndex {
-  constructor(app){
+  constructor(app,reportStyleIssue){
+    this.reportStyleIssue=reportStyleIssue;this.style=defaultMapStyle;
     this.app=app;this.notes=new Map();this.subscribers=new Set();this.refs=[];this.pending=new Map();this.active=true;
   }
+  get defaults(){return this.style.symbols;}
   ready(){return this.initialized??=this.initialize();}
   async initialize(){
     this.initializing=true;
@@ -44,14 +48,14 @@ export class PlaceNoteIndex {
       }else{
         this.remove(oldPath);void this.refreshNote(file);
       }
-      if([oldPath,file.path].some(path=>POI_SYMBOLS_PATH===path || POI_SYMBOLS_PATH.startsWith(path+'/')))void this.refreshDefaults();
+      if([oldPath,file.path].some(path=>MAP_STYLE_PATH===path || MAP_STYLE_PATH.startsWith(path+'/')))void this.refreshDefaults();
     });
     listen(vault,'delete',file=>{
       if(Array.isArray(file.children))this.removeFolder(file.path);else this.remove(file.path);
-      if(file.path===POI_SYMBOLS_PATH || POI_SYMBOLS_PATH.startsWith(file.path+'/'))void this.refreshDefaults();
+      if(file.path===MAP_STYLE_PATH || MAP_STYLE_PATH.startsWith(file.path+'/'))void this.refreshDefaults();
     });
     for(const event of ['create','modify'])listen(vault,event,file=>{
-      if(file.path===POI_SYMBOLS_PATH)void this.refreshDefaults();
+      if(file.path===MAP_STYLE_PATH)void this.refreshDefaults();
     });
 
     // Obsidian already knows frontmatter. Read only place bodies, with bounded
@@ -144,14 +148,16 @@ export class PlaceNoteIndex {
   }
   async refreshDefaults(){
     const token={};this.pendingDefaults=token;
-    let defaults,issue;
+    let style,issue;
     try{
-      const file=this.app.vault.getAbstractFileByPath?.(POI_SYMBOLS_PATH);
-      if(!file)throw new Error(`Missing ${POI_SYMBOLS_PATH}`);
-      defaults=parsePoiSymbols(await this.app.vault.read(file));
+      const file=this.app.vault.getAbstractFileByPath?.(MAP_STYLE_PATH);
+      style=file?parseMapStyle(await this.app.vault.read(file)):defaultMapStyle;
     }catch(error){issue=error.message;}
     if(!this.active || this.pendingDefaults!==token)return;
-    this.defaults=defaults;this.defaultsIssue=issue;
+    if(issue && issue!==this.defaultsIssue)this.reportStyleIssue?.(MAP_STYLE_PATH+': '+issue);
+    this.defaultsIssue=issue;
+    if(issue){this.notify();return;}
+    this.style=style;
     for(const note of this.notes.values())if(note.entry?.symbol==='auto')this.updateFeature(note);
     this.notify();
   }

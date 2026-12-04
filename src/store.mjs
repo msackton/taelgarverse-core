@@ -8,14 +8,16 @@ import {ContentStore,ASSET_TYPES,compileAvailability} from './content-store.mjs'
 import {inspectWebsiteNote} from './website-secrets.mjs';
 import {isPublicationEntry,NO_PUBLISH_MARKER,readFolderExclusions} from './folder-exclusions.mjs';
 import {validateManifest} from './map-core.mjs';
-import {mapPlaceIdentity, parsePoiSymbols, placeForMap, POI_SYMBOLS_PATH} from './map-place.mjs';
+import {mapPlaceIdentity, placeForMap} from './map-place.mjs';
 import {mightHaveMapRecordV2, parseMapRecordV2, selectWorldLocation} from './map-locator-record.mjs';
+import {defaultMapStyle,MAP_STYLE_PATH} from './map-style.mjs';
+import {parseMapStyle} from './map-style-parser.mjs';
 export * from './content-store.mjs';
 
 export class Store extends ContentStore {
   constructor(settings) {
     const entries = [], warnings = [];
-    let poiSymbols = null;
+    let mapStyle = defaultMapStyle;
     const excludedFolders = new Set(readFolderExclusions(settings.vault_dir));
     const walk = directory => {
       const folder = path.relative(settings.source_dir,directory).split(path.sep).join('/');
@@ -29,8 +31,8 @@ export class Store extends ContentStore {
           walk(filename);
           continue;
         }
-        if (relative === POI_SYMBOLS_PATH) {
-          try { poiSymbols = parsePoiSymbols(fs.readFileSync(filename, 'utf8')); }
+        if (relative === MAP_STYLE_PATH) {
+          try { mapStyle = parseMapStyle(fs.readFileSync(filename, 'utf8')); }
           catch (error) { throw new Error(relative + ': ' + error.message); }
           continue;
         }
@@ -71,10 +73,8 @@ export class Store extends ContentStore {
         if (identity) {
           try {
             const location = selectWorldLocation(parseMapRecordV2(entry.note.source));
-            const place = placeForMap(identity, location, poiSymbols);
+            const place = placeForMap(identity, location, mapStyle.symbols);
             if (place) entry.mapPlace = place;
-            if (location?.symbol === 'auto' && !poiSymbols)
-              warnings.push(entry.id + ': automatic map symbol needs ' + POI_SYMBOLS_PATH);
           } catch (error) {
             warnings.push(entry.id + ': invalid map metadata v2: ' + error.message);
           }
@@ -83,8 +83,7 @@ export class Store extends ContentStore {
       if(metadata && isCalendarExpression(metadata.born || metadata.created))
         entry.availability=compileAvailability(entry,calendar?.backend);
     }
-    super(entries,warnings,settings);
+    super(entries,warnings,{...settings,mapStyle});
     this.calendar=calendar;
-    this.poiSymbols=poiSymbols;
   }
 }

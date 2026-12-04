@@ -1,0 +1,73 @@
+# Copy to assets/maps/map-style.yaml. Save to update open maps in Obsidian.
+# Omitted fields use the built-in style. All pixel sizes are CSS screen pixels.
+version: 1
+
+labels:
+  fontFamily: [Radley, Georgia, serif]
+  color: "#262825"
+  weight: 400
+  italic: false
+  smallCaps: false
+  trackingEm: 0.012
+  lineHeight: 1.2
+  # Visible thickness outside each letter. Zero removes the halo.
+  halo: {color: "#fffdf8", outsetPx: 2.5}
+  # Exact typeOf values. Type styles override the tier and global lettering.
+  byType: {}
+  # byType:
+  #   waterway: {italic: true, color: "#35596d", halo: {outsetPx: 1.5}}
+
+# Zoom is the on-screen width of one 24-mile world square; the grid can be hidden.
+# Between these endpoints, names grow from their overview size to their close size.
+labelZoom: {overviewSquarePx: 6, closeSquarePx: 160}
+
+tiers:
+  world:
+    pinFromSquarePx: 0
+    labelFromSquarePx: 6
+    labelSizePx: {overview: 22, close: 30.5}
+    label: {smallCaps: true, trackingEm: 0.078, weight: 600}
+  continent:
+    pinFromSquarePx: 6
+    labelFromSquarePx: 18
+    labelSizePx: {overview: 21.5, close: 27}
+    label: {smallCaps: true, trackingEm: 0.06, weight: 600}
+  regional:
+    pinFromSquarePx: 18
+    labelFromSquarePx: 29.27837811056014
+    labelSizePx: {overview: 19.5, close: 23}
+    label: {trackingEm: 0.025}
+  realm:
+    pinFromSquarePx: 29.27837811056014
+    labelFromSquarePx: 47.62352359916263
+    labelSizePx: {overview: 18.5, close: 21}
+  local:
+    pinFromSquarePx: 47.62352359916263
+    labelFromSquarePx: 126
+    labelSizePx: {overview: 17.5, close: 18.5}
+    label: {weight: 600}
+  detail:
+    pinFromSquarePx: 126
+    labelFromSquarePx: 160
+    labelSizePx: {overview: 16.5, close: 16.5}
+    label: {weight: 600}
+
+pins:
+  minHeightPx: 5
+  overviewHeightPx: 9
+  maxHeightPx: 18
+  overviewSquarePx: 6
+  closeSquarePx: 47.62352359916263
+  bySymbol: {} # Size multipliers, e.g. {gate: 1.3, dot: 0.85}
+
+placement:
+  pinGapPx: {horizontal: 5, vertical: 4}
+  clearancePx: 0 # Extra space around each name, beyond its halo
+  preferredSides: [right, left, topRight, bottomRight, topLeft, bottomLeft, top, bottom]
+
+# A named symbol on the note wins. Auto uses typeOf, then the default for the tier.
+# Artwork: square, open-square, diagonal-square, crossed-square, dot, triangle, gate.
+symbols:
+  default: {world: triangle, continent: triangle, regional: triangle, realm: triangle, local: triangle, detail: triangle}
+  byType:
+    settlement: {world: square, continent: square, regional: square, realm: dot, local: dot, detail: dot}

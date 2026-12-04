@@ -52,28 +52,16 @@
 .map-canvas .map-place-pin img { display:block; width:var(--map-pin-width); height:var(--map-pin-height); max-width:none; margin:0; pointer-events:none; }
 .map-canvas .map-place-name[data-importance] {
   appearance:none; min-width:0;
-  color:#262825; font:var(--map-name-weight,400) 17.5px/1.2 Radley,Georgia,serif;
+  color:var(--map-name-color); font:var(--map-name-style) var(--map-name-weight) var(--map-name-size)/var(--map-name-leading) var(--map-name-family);
   font-size:calc(var(--map-name-size,17.5px) + var(--map-name-growth,1px) * var(--map-name-zoom-progress,0));
   font-variant-caps:var(--map-name-caps,normal);
   letter-spacing:var(--map-name-tracking,.012em); word-spacing:normal; white-space:nowrap;
   text-align:start; text-transform:none; text-decoration:none;
-  -webkit-text-stroke:5px #fffdf8;
+  -webkit-text-stroke:var(--map-name-stroke) var(--map-name-halo);
   paint-order:stroke fill; text-shadow:none;
 }
-.map-canvas .map-place-name[data-importance=world] {
-  --map-name-size:22px; --map-name-growth:8.5px; --map-name-caps:small-caps; --map-name-tracking:.078em; --map-name-weight:600;
-}
-.map-canvas .map-place-name[data-importance=continent] {
-  --map-name-size:21.5px; --map-name-growth:5.5px; --map-name-caps:small-caps; --map-name-tracking:.06em; --map-name-weight:600;
-}
-.map-canvas .map-place-name[data-importance=regional] {
-  --map-name-size:19.5px; --map-name-growth:3.5px; --map-name-tracking:.025em;
-}
-.map-canvas .map-place-name[data-importance=realm] { --map-name-size:18.5px; --map-name-growth:2.5px; }
-.map-canvas .map-place-name[data-importance=local] { --map-name-weight:600; }
-.map-canvas .map-place-name[data-importance=detail] { --map-name-size:16.5px; --map-name-growth:0px; --map-name-weight:600; }
 .map-canvas :is(a,button):is(.map-place-pin,.map-place-name) { pointer-events:auto; cursor:pointer; }
-.map-canvas :is(a,button).map-place-name:hover { color:#262825; background:transparent; text-decoration:underline; }
+.map-canvas :is(a,button).map-place-name:hover { color:var(--map-name-color); background:transparent; text-decoration:underline; }
 .map-canvas :is(.map-place-pin,.map-place-name):focus-visible { outline:2px solid #126c9a; outline-offset:2px; }
 .map-canvas:is(.map-editing,.map-measuring) :is(a,button):is(.map-place-pin,.map-place-name) { pointer-events:none; }
 

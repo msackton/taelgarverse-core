@@ -1,3 +1,6 @@
+import {defaultMapStyle,labelAppearance} from '../../src/map-style.mjs';
+import {styleMapLabel} from '../../src/browser/map-label-style.mjs';
+window.styleDraftLabel=(node,importance)=>styleMapLabel(node,labelAppearance(defaultMapStyle,importance));
 import {mountMap} from '../../src/browser/map-view.mjs';
 import {checkLocalImageTiles} from './local-image-tiles-browser.mjs';
 

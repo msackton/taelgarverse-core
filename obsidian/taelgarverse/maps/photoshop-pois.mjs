@@ -1,6 +1,8 @@
 import {parseNoteProperties} from '../../../src/content-store.mjs';
 import {mapNoteHeader,mightHaveMapRecordV2,parseMapRecordV2,selectWorldLocation} from '../../../src/map-locator-record.mjs';
-import {mapPlaceIdentity,parsePoiSymbols,POI_SYMBOLS_PATH,resolvePoiSymbol} from '../../../src/map-place.mjs';
+import {mapPlaceIdentity,resolvePoiSymbol} from '../../../src/map-place.mjs';
+import {defaultMapStyle,MAP_STYLE_PATH} from '../../../src/map-style.mjs';
+import {parseMapStyle} from '../../../src/map-style-parser.mjs';
 import {SQUARE_GRID} from '../../../src/map-square-grid.mjs';
 
 export const WORLD_POI_FILENAME='taelgar-world-pois.json';
@@ -35,11 +37,10 @@ export async function collectWorldPois(vault){
   let defaults;
   if(entries.some(({location})=>location.symbol==='auto')){
     try{
-      const file=vault.getAbstractFileByPath(POI_SYMBOLS_PATH);
-      if(!file)throw new Error('File is missing');
-      defaults=parsePoiSymbols(await vault.read(file));
+      const file=vault.getAbstractFileByPath(MAP_STYLE_PATH);
+      defaults=(file?parseMapStyle(await vault.read(file)):defaultMapStyle).symbols;
     }catch(error){
-      throw new Error(`${POI_SYMBOLS_PATH}: ${error.message}`,{cause:error});
+      throw new Error(`${MAP_STYLE_PATH}: ${error.message}`,{cause:error});
     }
   }
   entries.sort((a,b)=>a.place.id<b.place.id?-1:a.place.id>b.place.id?1:0);

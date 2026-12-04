@@ -39,6 +39,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   let busy=false,gesturing=false,disposed=false,previewing=false,preview,gestures,editMap;
   let liveFocus,liveMarker,shownFocus,shownMarkers;
   let loadedBounds,editedBounds;
+  let mapStyle=placeIndex?.style;
   let places=watchPlaces?[]:placeIndex?.features()??[];
 
   const element=(tag,className,text)=>{
@@ -394,7 +395,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
   }
   const openNote=note=>app?.workspace.openLinkText(note,sourcePath,true);
   const mapOptions={imageTiles:localImageTiles,latitude:true,openPlace:openNote};
-  function previewConfig(){return {...baselineViewConfig(savedBlock(),manifest,config.image),places};}
+  function previewConfig(){return {...baselineViewConfig(savedBlock(),manifest,config.image),places,mapStyle};}
   function pendingDraft(){
     const next={...draft};
     if(boundsChanged()){
@@ -458,7 +459,7 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
     }
   }
 
-  const author={...config,fitBounds:true,width:'100%',height:'100%',crop:fullCrop(manifest),worldCrop:undefined,places,focus:undefined,showKey:undefined};
+  const author={...config,fitBounds:true,width:'100%',height:'100%',crop:fullCrop(manifest),worldCrop:undefined,places,mapStyle,focus:undefined,showKey:undefined};
   shownFocus=author.focus;shownMarkers=author.numberedMarkers;
   edit.figure.dataset.map=JSON.stringify(author);
   editMap=mountMap(edit.figure,{...mapOptions,tools:{editable:false},decorate:context=>{
@@ -484,10 +485,10 @@ export function mountMapBlockEditor(root,{block,manifest,config,app,sourcePath,p
       initialFit.observe(edit.canvas);
     }
   }
-  const updatePlaces=next=>{
+  const updatePlaces=(next,style=placeIndex?.style)=>{
     if(disposed)return;
-    places=next;editMap.updatePlaces?.(places);
-    preview?.mount.updatePlaces?.(places);
+    places=next;mapStyle=style;editMap.updatePlaces?.(places,mapStyle);
+    preview?.mount.updatePlaces?.(places,mapStyle);
   };
   void placeIndex?.ready();
   const unsubscribe=watchPlaces?watchPlaces(updatePlaces):placeIndex?.subscribe(()=>updatePlaces(placeIndex.features()));

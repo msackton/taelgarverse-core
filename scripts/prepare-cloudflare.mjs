@@ -94,7 +94,7 @@ export async function prepareContent(settings=loadSettings(),output=path.join(RO
   const bundles=readInteractionBundles(settings,registry),{warnings:interactionWarnings,...interactions}=compileInteractionIndex(store,registry,backlinks,bundles.bundles);
   const campaigns=await timed('Compiling campaign records',()=>compileCampaignSnapshots(
     readVaultCampaignSource(settings.vault_dir,{indexes,registry})));
-  const base={sourceVersion:{commit:sourceVersion.commit,dirty:sourceVersion.dirty},settings:{default_date:settings.default_date,campaigns:settings.campaigns},backlinks,
+  const base={sourceVersion:{commit:sourceVersion.commit,dirty:sourceVersion.dirty},settings:{default_date:settings.default_date,campaigns:settings.campaigns,mapStyle:store.settings.mapStyle},backlinks,
     registry,interactions,campaignRecords:campaigns.descriptors,
     coreMeta,
     navigationSource:settings.nav_source ? readWebsiteMarkdown(settings.nav_source) : null,

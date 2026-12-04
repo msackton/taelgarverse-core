@@ -205,9 +205,9 @@ export function mountMap(figure,{decorate,openPlace,imageTiles,tools={},latitude
       disposeNumbers?.update(config);
       if(oldCrop!==JSON.stringify(config.crop))map.fitBounds(viewBounds);
     };
-    dispose.updatePlaces=places=>{
+    dispose.updatePlaces=(places,mapStyle=config.mapStyle)=>{
       if(disposed)return;
-      config={...config,places};
+      config={...config,places,mapStyle};
       if(disposePlaces?.update(config)!==false)figure.dataset.map=JSON.stringify(config);
     };
     dispose.setPreviewLabel=id=>disposePlaces?.setPreviewLabel(id);

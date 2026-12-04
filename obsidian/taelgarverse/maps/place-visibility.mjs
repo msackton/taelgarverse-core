@@ -15,7 +15,7 @@ const snapshotContext=snapshot=>({date:snapshot?.fallback,backend:snapshot?.runt
 export function watchReadingPlaces(feature,sourcePath,onPlaces){
   const {app,placeNotes,plugin:{dates,events,snapshots}}=feature;
   let disposed=false,sequence=0,context;
-  const render=()=>{if(!disposed && context!==undefined)onPlaces(placeNotes.features(context));};
+  const render=()=>{if(!disposed && context!==undefined)onPlaces(placeNotes.features(context),placeNotes.style);};
   async function refresh(){
     const request=++sequence;
     const source=app.vault.getAbstractFileByPath?.(sourcePath);

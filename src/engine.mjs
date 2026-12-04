@@ -29,7 +29,7 @@ export class Engine extends RenderEngine {
       coreMeta: JSON.parse(fs.readFileSync(path.join(settings.vault_dir, '.obsidian/metadata.json'), 'utf8')),
       registry,calendarDefinitions:store.calendar?.data,
     });
-    super({settings,store,headers,authoredEntries,
+    super({settings:store.settings,store,headers,authoredEntries,
       navigationSource:settings.nav_source ? readWebsiteMarkdown(settings.nav_source) : null,
       homeSource:settings.home_source ? readWebsiteMarkdown(settings.home_source) : null,
       campaignHomes:readCampaignHomes(settings),interactionBundles:interactions.bundles,

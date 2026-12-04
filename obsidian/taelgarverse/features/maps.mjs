@@ -91,7 +91,7 @@ class MapChild extends MarkdownRenderChild {
     const openNote=note=>this.plugin.app.workspace.openLinkText(note,this.context.sourcePath,false);
     this.dispose=mountMap(figure,{latitude:true,imageTiles:localImageTiles,openPlace:openNote});
     void this.plugin.placeNotes.ready();
-    this.stopPlaces=watchReadingPlaces(this.plugin,this.context.sourcePath,places=>this.dispose?.updatePlaces?.(places));
+    this.stopPlaces=watchReadingPlaces(this.plugin,this.context.sourcePath,(places,style)=>this.dispose?.updatePlaces?.(places,style));
     if(block.id){
       const presentation=doc.createElement('button');presentation.type='button';presentation.textContent='Edit this map';caption.append(presentation);
       presentation.addEventListener('click',()=>void this.plugin.editBlock(this.context.sourcePath,{id:block.id,source:this.source}));
@@ -126,7 +126,7 @@ export class MapsFeature extends Component {
     this.blockEditors=new Set();
     this.openingBlocks=new Map();
     this.creators=new Set();
-    this.placeNotes=new PlaceNoteIndex(this.app);
+    this.placeNotes=new PlaceNoteIndex(this.app,message=>new Notice(message,8000));
     this.placementState=this.plugin.settings?.placePlacement??{};
     this.plugin.addCommand({id:'add-map-to-current-note',name:'Add map to current note',checkCallback:checking=>{
       const active=this.active && activeMapNote(this.app);

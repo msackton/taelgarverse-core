@@ -309,7 +309,7 @@ try{
     const fontSize=node=>parseFloat(getComputedStyle(node).fontSize);
     dispose.updatePlaces([]);
     const draft=document.createElement('span');
-    draft.className='map-place-name';draft.dataset.importance='world';draft.textContent='Silverbough';
+    draft.className='map-place-name';draft.dataset.importance='world';window.styleDraftLabel(draft,'world');draft.textContent='Silverbough';
     figure.querySelector('.map-canvas').append(draft);
     map.setView(center,-2.5,{animate:false});await tick();
     const draftOverview=fontSize(draft);

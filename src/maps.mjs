@@ -34,6 +34,7 @@ export function parseMap(source,store,author,{verifyImage=true}={}) {
 
 export function resolveMap(data,env) {
   const {entry,config,manifest}=mapSource(data,env.store,env.entry,true);
+  if(env.store.settings?.mapStyle)config.mapStyle=env.store.settings.mapStyle;
   const places=[];
   for(const target of env.store.mapPlaces ?? []){
     if(!availableInContext(target,env.context ?? {date:env.date,campaigns:[]}))continue;

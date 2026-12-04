@@ -1,3 +1,6 @@
+import {defaultMapStyle,labelAppearance,pinHeight,screenSquarePixels} from '../../../src/map-style.mjs';
+import {styleMapLabel} from '../../../src/browser/map-label-style.mjs';
+import {pinLabelOffset} from '../../../src/browser/map-place-layout.mjs';
 import {localImageTiles} from './local-image-tiles.mjs';
 import {mountMap} from '../../../src/browser/map-view.mjs';
 import {captureMapRecord,patchWorldLocation} from '../../../src/map-locator-record.mjs';
@@ -87,7 +90,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
   const appearance=create('div','map-placement-appearance');edit.append(appearance);
   const symbol=select(appearance,'Map pin',symbolOptions,'auto');
   const preview=create('img','map-placement-symbol');preview.alt='';preview.hidden=true;symbol.parentElement.append(preview);
-  const labelAppearance=select(appearance,'Map name',names,'');
+  const labelSelect=select(appearance,'Map name',names,'');
   const angle=input(appearance,'Name angle','range','0'),angleValue=create('output');
   angle.min='-90';angle.max='90';angle.step='1';angle.setAttribute('aria-label','Name angle');
   angle.parentElement.append(angleValue);
@@ -120,8 +123,8 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
   mapStatus.setAttribute('role','status');caption.append(mapStatus);figure.append(canvas,caption);frame.append(panel,figure);
   root.classList.add('taelgar-placement-view');
   root.replaceChildren(frame);
-  let lastFeatures=index.features();
-  figure.dataset.map=JSON.stringify({...config,places:lastFeatures});
+  let lastFeatures=index.features(),mapStyle=index.style??defaultMapStyle;
+  figure.dataset.map=JSON.stringify({...config,mapStyle,places:lastFeatures});
 
   let disposed=false,busy=false,loading=false,conflicted=false,sequence=0,guard,draft,initialDraft,map,L,draftLayer;
   let savedOrder,filterRevision=0;
@@ -152,7 +155,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
       }
     }else if(!targets.some(([key])=>key===prefs.target))prefs.target='position';
     options(targetChoice,choices,prefs.target);
-    options(labelAppearance,ends && !draft.entry?.locator?names.filter(([key])=>key!=='pin'):names,draft.label);
+    options(labelSelect,ends && !draft.entry?.locator?names.filter(([key])=>key!=='pin'):names,draft.label);
     persist();
   }
 
@@ -178,16 +181,17 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     const noteName=showName?current()?.name:null;
     unmount?.setPreviewLabel?.(placingLabel && noteName?prefs.path:null);
     const ends=draft?.endpoints?.map((end,i)=>[endName(end,i),placeDraftTarget(draft,endTargets[i])]);
-    const key=JSON.stringify([position,prefs.target,art,noteName,draft?.importance,draft?.angle,ends]);
+    const squarePx=screenSquarePixels(map,config.registration);
+    const key=JSON.stringify([squarePx,current()?.typeOf,position,prefs.target,art,noteName,draft?.importance,draft?.angle,ends]);
     if(key===draftKey)return;
     draftKey=key;draftLayer.clearLayers();
     for(const [i,[name,locator]] of (ends??[]).entries()){
       if(locator)drawTarget(placeTargetGeometry(locator),{end:name,active:prefs.target===endTargets[i]});
     }
-    if(target && !endTargets.includes(prefs.target))drawTarget(target,{placingLabel,art,noteName});
+    if(target && !endTargets.includes(prefs.target))drawTarget(target,{placingLabel,art,noteName,squarePx});
   }
 
-  function drawTarget(target,{end,active,placingLabel=false,art,noteName}){
+  function drawTarget(target,{end,active,placingLabel=false,art,noteName,squarePx}){
     const color=end && !active?'#795231':'#087aa6';
     if(target.cell){
       const {x,y,width,height}=target.cell;
@@ -205,11 +209,24 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
       marker.append(caption);
     }
     const artwork=art?symbols[art]:null;
-    if(artwork){const img=create('img');img.src=artwork.image;img.alt='';marker.append(img);}
+    const height=artwork?pinHeight(mapStyle.pins,squarePx,art):0;
+    const width=artwork?height*artwork.width/artwork.height:0;
+    if(artwork){
+      const img=create('img');img.src=artwork.image;img.alt='';
+      img.style.width=width+'px';img.style.height=height+'px';marker.append(img);
+    }
     if(noteName){
       const name=create('span','map-place-name');name.dataset.importance=draft.importance;name.textContent=noteName;
       if(placingLabel)name.style.setProperty('--map-label-angle',draft.angle+'deg');
-      marker.append(name);marker.classList.toggle('has-artwork',Boolean(artwork));
+      const lettering=labelAppearance(mapStyle,draft.importance,current()?.typeOf);
+      styleMapLabel(name,lettering);
+      if(artwork){
+        const {pinGapPx,preferredSides,clearancePx}=mapStyle.placement;
+        const {dx,dy,anchorX,anchorY}=pinLabelOffset(preferredSides[0],width,height,pinGapPx,lettering.halo.outsetPx+clearancePx);
+        name.style.left=`calc(50% + ${dx}px)`;name.style.top=`calc(50% + ${dy}px)`;
+        name.style.transform=`translate(${-100*anchorX}%, ${-100*anchorY}%)`;
+      }
+      marker.append(name);
     }
     const pane=map.getPane?.('taelgar-placement-draft')?'taelgar-placement-draft':undefined;
     L.marker(toLatLng(target.point),{keyboard:false,interactive:false,...(pane?{pane}:{}),
@@ -300,7 +317,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
       otherPending?`Pending ${prefs.target==='label'?'geographic':'name'} position · ${placeTargetText(otherPending)}`:'',
       ('symbol' in changes || ('label' in changes && !draft.labelAt) || 'importance' in changes)?'Pending appearance changes':''].filter(Boolean).join(' · ');
     pendingPosition.hidden=!pendingPosition.textContent;
-    labelAppearance.disabled=importance.disabled=!canEdit;
+    labelSelect.disabled=importance.disabled=!canEdit;
     angle.parentElement.hidden=prefs.target!=='label' || !draft;
     angle.disabled=!canEdit;
     const hasPinControls=!draft?.endpoints || Boolean(geographic);
@@ -309,7 +326,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     symbol.disabled=!canEdit || square || !hasPinControls;
     if(draft){
       symbol.value=square?'':draft.symbol;
-      labelAppearance.value=draft.label;importance.value=draft.importance;
+      labelSelect.value=draft.label;importance.value=draft.importance;
       angle.value=String(draft.angle);angleValue.textContent=draft.angle+'°';
       angle.setAttribute('aria-valuetext',angleValue.textContent);
     }
@@ -459,18 +476,22 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
       const pane=map.createPane?.('taelgar-placement-draft');
       if(pane){pane.style.zIndex='630';pane.style.pointerEvents='none';}
       draftLayer=L.layerGroup().addTo(map);map.on('click',pick);
-      return ()=>{map.off('click',pick);map.off('moveend zoomend',rememberCamera);draftLayer.remove();};
+      return ()=>{map.off('click',pick);map.off('zoomend',draw);map.off('moveend zoomend',rememberCamera);draftLayer.remove();};
     }});
   if(map){
     const saved=prefs.camera;
     if(saved?.center?.length===2 && saved.center.every(Number.isFinite) && Number.isFinite(saved.zoom))map.setView(saved.center,saved.zoom,{animate:false});
     else if(initialCrop)map.fitBounds(cropBounds(initialCrop,height),{animate:false});
-    map.on('moveend zoomend',rememberCamera);
+    map.on('moveend zoomend',rememberCamera);map.on('zoomend',draw);
   }
 
   const unsubscribe=index.subscribe(()=>{
     const features=index.features();
-    if(features!==lastFeatures){lastFeatures=features;unmount.updatePlaces?.(features);}
+    const style=index.style??defaultMapStyle;
+    if(style!==mapStyle || features!==lastFeatures){
+      if(style!==mapStyle)draftKey=undefined;
+      lastFeatures=features;mapStyle=style;unmount.updatePlaces?.(features,style);
+    }
     refreshFilters();updateQueue();redraw();
   });
   for(const [field,key,event] of [[folder,'folder','change'],[search,'search','input'],[type,'type','change'],[location,'location','change'],[show,'show','change'],[checkOnly,'checkOnly','change']]){
@@ -495,7 +516,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
   angle.addEventListener('input',()=>{
     draft.angle=Number(angle.value);draft.label='separate';prompt();redraw();
   });
-  for(const [field,key] of [[symbol,'symbol'],[labelAppearance,'label'],[importance,'importance']]){
+  for(const [field,key] of [[symbol,'symbol'],[labelSelect,'label'],[importance,'importance']]){
     field.addEventListener('change',()=>{
       draft[key]=field.value;
       if(key==='label' && incompletePlaceDraft(draft)){

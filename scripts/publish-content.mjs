@@ -190,7 +190,7 @@ export function buildFingerprint(settings, options, config={}, root=ROOT) {
   const hash = createHash('sha256');
   if(settings.vault_dir && existsSync(settings.vault_dir)){
     const store=new Store({...settings,source_dir:settings.vault_dir});
-    hash.update(JSON.stringify({poiSymbols:store.poiSymbols}));
+    hash.update(JSON.stringify({mapStyle:store.settings.mapStyle}));
   }
   hash.update(JSON.stringify({excludedFolders:readFolderExclusions(settings.vault_dir)}));
   hash.update(JSON.stringify(readInteractionBundles(settings)));
