@@ -183,6 +183,8 @@ source: "[[assets/maps/current-world-map.map.json]]"
 
 Give each editable map a unique ID within its note. Choose **Edit this map** to adjust its crop, focus or numbered markers. **Place POI or label** edits the selected place note. Distance, area and sketch tools operate on the local map and their results last until it closes. Version 1 image/bounds blocks require conversion to display. Requires desktop Obsidian 1.8.0 or newer.
 
+To place roads and waterways, choose **Missing endpoint positions** in the placement tab. Pick either end of a road or the source or outlet of a waterway, click its position, and save. The map highlights both known ends while you edit.
+
 ## Images
 
 Turn on **Image viewer** in Taelgarverse settings to add the website's image

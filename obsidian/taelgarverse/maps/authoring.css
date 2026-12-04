@@ -12,6 +12,8 @@
 .map-placement-advanced summary { font-size:.9em; cursor:pointer; }
 .map-placement-advanced[open] label { margin-top:.35rem; }
 .map-placement-position { font-variant-numeric:tabular-nums; }
+.map-placement-endpoints small { display:block; }
+.map-placement-end-name { position:absolute; top:100%; padding:1px 4px; border-radius:3px; background:white; color:#26323a; font:600 12px/1.3 sans-serif; white-space:nowrap; }
 .map-placement-edit, .map-placement-appearance { display:flex; flex-direction:column; gap:.35rem; }
 .map-placement-actions { display:flex; gap:.35rem; flex-wrap:wrap; }
 .map-placement-actions button[aria-keyshortcuts] { background:var(--interactive-accent,#087aa6); color:var(--text-on-accent,#fff); }

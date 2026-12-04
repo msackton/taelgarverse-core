@@ -195,6 +195,35 @@ test('legacy road endpoints stay endpoints when upgrading an explicit world loca
     {role:'outlet',feature:'Lake',locator:'01.01.11/23'}]);
 });
 
+test('endpoint patches preserve the other map, end, features, label and survey comments',()=>{
+  const text=['---','typeOf: waterway','---','%%^Metadata:map:v2%%','locations:',
+    '  - {map: other}', '  - map: world','    label: {at: "002.002", angle: -30}',
+    '    endpoints:', '      - {role: outlet, feature: Lake, locator: "005.005"} # surveyed',
+    '      - role: source','        feature: Mountain # first report','%%^End%%'].join('\r\n');
+  const guard=captureMapRecord(text);
+  const first=patchWorldLocation(text,guard,{endpointLocators:{1:{x:1,y:2}}});
+  assert.equal(first.text,text.replace('first report\r\n','first report\r\n        locator: {x: 1, y: 2}\r\n'));
+  const second=patchWorldLocation(first.text,first.guard,{endpointLocators:{0:'005.005/01',1:{x:3,y:4}},importance:'world'});
+  assert.deepEqual(second.location,{...first.location,importance:'world',endpoints:[
+    {role:'outlet',feature:'Lake',locator:'005.005/01'},{role:'source',feature:'Mountain',locator:{x:3,y:4}}]});
+  assert.throws(()=>patchWorldLocation(second.text,guard,{endpointLocators:{0:'005.005'}}),/metadata changed/);
+});
+
+test('incomplete route saves work in new, existing, and legacy map records',()=>{
+  const base='---\ntypeOf: road\n---\n';
+  const record=body=>'%%^Metadata:map:v2%%\nlocations: '+body+'\n%%^End%%';
+  const expected=[{},{locator:'001.001'}];
+  for(const body of ['',record('[{map: other}]'),record('[{map: world}]'),record('[{map: world, endpoints: [{}, {}]}]')]){
+    const text=base+body,patch=patchWorldLocation(text,captureMapRecord(text),{endpointLocators:{1:'001.001'}});
+    assert.deepEqual(patch.location.endpoints,expected);
+    assert.equal(patch.location.locator,undefined);
+  }
+  const text=base+'%%^Metadata:map:v1%%\nlocations: [{map: world, feature: East, locator: "12.11.C24"}, {map: world, feature: West, locator: "005.005"}]\n%%^End%%';
+  const patch=patchWorldLocation(text,captureMapRecord(text),{endpointLocators:{0:'001.001'}});
+  assert.deepEqual(patch.location.endpoints,[{feature:'East',locator:'001.001'},{feature:'West',locator:'005.005'}]);
+  assert.ok(patch.text.includes('12.11.C24'));
+});
+
 test('guards reject concurrent map edits and malformed records while permitting a concurrent prose edit',()=>{
   const text=fixtures.find(fixture=>fixture.name==='exact world point and separate map and label').source,guard=captureMapRecord(text);
   const edited=text.replace('---\n\n%%','---\n\nCurrent prose.\n\n%%');

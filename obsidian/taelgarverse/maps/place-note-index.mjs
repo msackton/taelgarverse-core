@@ -1,4 +1,4 @@
-import {readMapRecord,selectWorldLocation} from '../../../src/map-locator-record.mjs';
+import {endpointType,readMapRecord,selectWorldLocation,worldRouteEndpoints} from '../../../src/map-locator-record.mjs';
 import {mapPlaceIdentity,placeForMap,parsePoiSymbols,POI_SYMBOLS_PATH} from '../../../src/map-place.mjs';
 import {availableFrom} from '../../../src/content-store.mjs';
 
@@ -20,7 +20,7 @@ export const comparePlaceNotes=(a,b)=>a.name.localeCompare(b.name)||a.id.localeC
 export function placementLocation(record){
   const entry=selectWorldLocation(record);
   return {entry,status:!entry?.locator?'missing':typeof entry.locator==='string'?'approximate':'exact',
-    hasLabel:entry?.label===true || Boolean(entry?.label?.at),hasV2Location:record?.version===2 && Boolean(entry?.locator)};
+    hasLabel:entry?.label===true || Boolean(entry?.label?.at)};
 }
 
 export class PlaceNoteIndex {
@@ -104,12 +104,13 @@ export class PlaceNoteIndex {
   }
   setRecord(identity,record,error){
     const location=placementLocation(record);
-    const signature=JSON.stringify([identity.name,identity.typeOf,identity.search,identity.needsCheck,identity.dates,record?.version,location.entry,error]);
+    const endpoints=worldRouteEndpoints(record,endpointType(identity.typeOf));
+    const signature=JSON.stringify([identity.name,identity.typeOf,identity.search,identity.needsCheck,identity.dates,record?.version,location.entry,endpoints,error]);
     const previous=this.notes.get(identity.id);
     if(previous?.signature===signature && previous.file===identity.file)return;
     if(!previous || previous.name!==identity.name)this.sorted=undefined;
     // Sorted rows keep their identities across coordinate-only edits.
-    const note=Object.assign(previous??{},identity,location,{record,error,signature});
+    const note=Object.assign(previous??{},identity,location,{record,endpoints,error,signature});
     this.updateFeature(note);
     this.notes.set(identity.id,note);
     this.notify();

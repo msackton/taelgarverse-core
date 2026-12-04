@@ -371,6 +371,8 @@ For new artwork, **Create map from image** accepts a vault PNG or a file from yo
 
 On a version 2 map, **Place POI or label** opens the dedicated placement tab. You can also run the command from an existing place note. Filter a folder by type and placement status, click to place, then **Save & Next**. The note’s `Metadata:map:v2` block holds its native pin or square, optional symbol and optional name anchor. See [the placement workflow](../../docs/map-editor.md#place-poi-or-label).
 
+**Missing endpoint positions** lists roads and waterways with one or both ends unplaced. Choose the end to position on the map. Each end and the route's map name can be saved independently.
+
 **Export world POIs for Photoshop** downloads the saved world pins from every importance tier. Run the companion script in Photoshop to refresh its six artwork layers. See [Refresh world POIs in Photoshop](../../docs/map-editor.md#refresh-world-pois-in-photoshop).
 
 Choose **Edit this map** to frame a region, fade the terrain around it or add numbered locations and a key. The tab saves to the clicked block, which requires an `id` unique within its note. See [Edit this map](../../docs/map-editor.md#edit-this-map).

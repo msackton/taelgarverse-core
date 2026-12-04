@@ -19,7 +19,7 @@ const hasOnly=(value,keys)=>mapping(value) && Object.keys(value).every(key=>keys
 const nonblank=value=>typeof value==='string' && value.trim()!=='' && value.trim()===value;
 const exactLocator=value=>hasOnly(value,['x','y']) && [value.x,value.y].every(axis=>Number.isFinite(axis) && axis>=0);
 const blank=source=>source.replace(/[^\r\n]/g,' ');
-const endpointType=value=>value==='waterway'?'river':value==='road'?'road':null;
+export const endpointType=value=>value==='waterway'?'river':value==='road'?'road':null;
 
 function checkedLocator(value,node,map) {
   if(exactLocator(value) && (map!=='world' || value.x<SQUARE_GRID.width && value.y<SQUARE_GRID.height)){
@@ -245,6 +245,17 @@ function legacyLocations(state) {
   });
 }
 
+export function worldRouteEndpoints(record,type){
+  if(!type)return null;
+  const locations=record?.version===1?legacyLocations(details.get(record)):record?.locations;
+  const endpoints=locations?.find(entry=>entry.map==='world')?.endpoints;
+  if(!endpoints)return type==='river'?[{role:'source'},{role:'outlet'}]:[{},{}];
+  if(type==='river' && !['source','outlet'].every(role=>endpoints.some(end=>end.role===role)) ||
+     type==='road' && endpoints.some(end=>end.role))
+    throw new Error('Reconcile the legacy endpoint roles before placing this note.');
+  return endpoints;
+}
+
 function locatorDocument(value,field) {
   const document=new Document(value);
   const quoteSquare=(node,key)=>{
@@ -257,7 +268,7 @@ function locatorDocument(value,field) {
 
 function flowValue(value,field) {
   const document=locatorDocument(value,field);
-  if(isMap(document.contents))document.contents.flow=true;
+  if(isMap(document.contents) || isSeq(document.contents))document.contents.flow=true;
   return document.toString(locatorYAML).trimEnd();
 }
 
@@ -341,8 +352,8 @@ function patchPlacementPair(body,pair,value,edits,newline,field) {
   edits.push({from,to:end,value:' '+rendered+body.slice(from,childLine)});
 }
 
-function patchExistingEntry(body,node,changes,newline) {
-  const edits=[],additions=[];
+function collectEntryEdits(body,node,changes,newline,edits) {
+  const additions=[];
   const removed=new Set(Object.keys(changes).filter(key=>changes[key]===null));
   if(node.flow){
     const firstKept=node.items.findIndex(pair=>!removed.has(pair.key.value));
@@ -364,20 +375,28 @@ function patchExistingEntry(body,node,changes,newline) {
   if(additions.length){
     if(node.flow){
       const closer=node.range[1]-1;
-      edits.push({from:closer,to:closer,value:(hasTrailingComma(node)?' ':', ')+additions.join(', ')});
+      const separator=!node.items.length?'':hasTrailingComma(node)?' ':', ';
+      edits.push({from:closer,to:closer,value:separator+additions.join(', ')});
     }else{
       const from=node.range[2],indent=' '.repeat(node.srcToken.indent);
       const leading=body[from-1]==='\n'?'':newline;
       edits.push({from,to:from,value:leading+additions.map(field=>indent+field+newline).join('')});
     }
   }
-  return applyEdits(body,edits);
 }
 
-function patchV2(state,changes,newline) {
+function patchV2(state,changes,newline,endpointLocators) {
   const {record,document,body}=state,locations=document.get('locations',true);
   const index=record.locations.findIndex(({map})=>map==='world');
-  if(index!==-1)return patchExistingEntry(body,locations.items[index],changes,newline);
+  if(index!==-1){
+    const edits=[],node=locations.items[index];
+    collectEntryEdits(body,node,changes,newline,edits);
+    for(const [i,locator] of Object.entries(endpointLocators)){
+      const endpoint=node.get('endpoints',true).items[i];
+      collectEntryEdits(body,endpoint,{locator},newline,edits);
+    }
+    return applyEdits(body,edits);
+  }
   const entry={map:'world'};
   for(const [key,value] of Object.entries(changes))if(value!==null)entry[key]=value;
   if(locations.flow){
@@ -412,15 +431,27 @@ export function patchWorldLocation(text,guard,changes) {
   const state=inspectMapRecord(text);
   if(state.raw!==guard.raw || state.type!==guard.type)
     throw new Error('The saved map metadata changed. Reopen the place before saving.');
-  if(!hasOnly(changes,allowedFields))throw new Error('Unsupported world location change.');
-  const defined=Object.fromEntries(Object.entries(changes).filter(([,value])=>value!==undefined));
-  if(!Object.keys(defined).length)return {text,from:0,to:0,replacement:'',guard,location:guard.location};
+  if(!hasOnly(changes,[...allowedFields,'endpointLocators']))throw new Error('Unsupported world location change.');
+  const {endpointLocators={},...fields}=changes;
+  const defined=Object.fromEntries(Object.entries(fields).filter(([,value])=>value!==undefined));
+  if(!hasOnly(endpointLocators,['0','1']) || Object.values(endpointLocators).some(value=>value==null))
+    throw new Error('Choose a position for a route endpoint.');
+  let nestedChanges=endpointLocators;
+  if(Object.keys(endpointLocators).length){
+    const endpoints=worldRouteEndpoints(state.record,state.type);
+    if(!endpoints)throw new Error('Endpoint placement requires a road or waterway.');
+    if(state.record?.version!==2 || !guard.location?.endpoints){
+      defined.endpoints=endpoints.map((end,i)=>Object.hasOwn(endpointLocators,i)?{...end,locator:endpointLocators[i]}:end);
+      nestedChanges={};
+    }
+  }
+  if(!Object.keys(defined).length && !Object.keys(nestedChanges).length)return {text,from:0,to:0,replacement:'',guard,location:guard.location};
   const newline=(state.raw??text).includes('\r\n')?'\r\n':'\n';
   const from=state.span?.start??state.lint?.start??text.length,to=state.span?.end??from;
   const leading=state.span||!from?'':text.slice(0,from).endsWith(newline+newline)?'':
     text.slice(0,from).endsWith(newline)?newline:newline+newline;
   const trailing=!state.span?(state.lint?newline+newline:newline):'';
-  const body=state.record?.version===2?patchV2(state,defined,newline):newMapBody(state,defined,newline);
+  const body=state.record?.version===2?patchV2(state,defined,newline,nestedChanges):newMapBody(state,defined,newline);
   const opener=state.record?.version===2?text.slice(from,state.span.bodyStart):'%%^Metadata:map:v2%%';
   const closer=state.span?text.slice(state.span.bodyEnd,to):'%%^End%%';
   const replacement=leading+opener+body+closer+trailing;

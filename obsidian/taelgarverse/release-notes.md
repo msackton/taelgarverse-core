@@ -1,3 +1,5 @@
-Taelgarverse 5.1.2
+Taelgarverse 5.1.3
 
-- In the map place picker, enable **Check status only** to show places with a `status/check/*` tag in frontmatter or inline. To review places that already have v2 map blocks, set **Show** to **All places**.
+- Place either end of a road or the source or outlet of a waterway in **Place POI or label**. Both known ends are highlighted, and you can save each end as an exact point or a square.
+- Keep endpoint feature names and position the route's map label independently.
+- Choose **Show → Missing endpoint positions** to find roads and waterways that still need one or both ends surveyed.

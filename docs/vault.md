@@ -1024,6 +1024,8 @@ The website and Obsidian share navigation, temporary sketches, distance and area
 
 A note tagged `place` can have one `Metadata:map:v2` block with a `locations` list and one entry per map. Its geographic locator is an exact native pixel or a quoted square. Its optional symbol and label control what readers see. The placement command can save a geographic position with neither, or a label with its own anchor. The shared viewer draws eligible places on version 2 maps in both hosts. See [Place POI or label](map-editor.md#place-poi-or-label).
 
+For a waterway, the placement command writes a locator to the selected source or outlet in `endpoints`. Roads use two unordered ends. Each endpoint can retain its own feature name, and the other endpoint can be left unplaced.
+
 Other images may be made smaller during publication. See
 [image settings](deploy.md#image-settings).
 

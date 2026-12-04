@@ -72,9 +72,11 @@ function fixture(){
   function mountMap(figure,options){
     const listeners=new Map();let center={lat:400,lng:500},zoom=-2;
     const canvas=figure.querySelector('.map-canvas');
-    const row={config:JSON.parse(figure.dataset.map),figure,disposed:false,options,updates:[],cameraChanges:[],draftRectangles:[]};renders.push(row);
+    const row={config:JSON.parse(figure.dataset.map),figure,disposed:false,options,updates:[],cameraChanges:[],draftRectangles:[],draftMarkers:[]};renders.push(row);
     const layer=()=>({addTo(){return this;},remove(){},clearLayers(){}});
-    const L={layerGroup:layer,rectangle:bounds=>{row.draftRectangles.push(plain(bounds));return layer();},divIcon:opts=>opts,marker:layer};
+    const L={layerGroup:()=>({...layer(),clearLayers(){row.draftMarkers=[];}}),
+      rectangle:bounds=>{row.draftRectangles.push(plain(bounds));return layer();},divIcon:opts=>opts,
+      marker:(point,opts)=>{row.draftMarkers.push([plain(point),opts.icon.html.textContent]);return layer();}};
     const map={on(events,fn){for(const key of events.split(' '))listeners.set(key,fn);},off(events){for(const key of events.split(' '))listeners.delete(key);},
       getCenter:()=>center,getZoom:()=>zoom,getBounds:()=>({contains:()=>inViewport}),
       setView(position,nextZoom){center={lat:position[0],lng:position[1]};zoom=nextZoom;row.cameraChanges.push([position,nextZoom]);listeners.get('moveend')?.();},
@@ -501,11 +503,61 @@ test('adding a geographic position respects visibility omissions on all existing
     assert.equal(field(view,'Map pin').value,'');assert.equal(field(view,'Map name').value,mapName);
     map.pick(125,250);button(view,'Save').click();await settle();
     const entry=h.entry(path);
-    assert.deepEqual(entry.locator,{x:5125,y:7250});assert.equal(entry.symbol,undefined);
+    if(path===road){
+      assert.deepEqual(entry.endpoints,[{feature:'East',locator:'179.128'},{feature:'West',locator:{x:5125,y:7250}}]);
+      assert.equal(entry.locator,undefined);
+    }else assert.deepEqual(entry.locator,{x:5125,y:7250});
+    assert.equal(entry.symbol,undefined);
     if(path===h.paths.bastion)assert.deepEqual(entry.label,{at:{x:5100,y:7150}});
     else assert.equal(entry.label,undefined);
   }
   assert.equal(h.entry(road).endpoints.length,2);assert.match(h.files.get(otherMap).text,/map: regional/);
+});
+
+test('route placement highlights both ends, selects by role and preserves label and feature text',async()=>{
+  const h=fixture(),path='Gazetteer/River.md';
+  h.addPlace(path,'waterway',markdown('waterway',mapRecord(2,
+    '  - {map: world, label: {at: "002.002", angle: 10}, endpoints: [{role: outlet, feature: Lake, locator: {x: 5200, y: 7300}}, {role: source, locator: "179.128"}]}')));
+  h.feature.placementState={target:'label'};
+  const view=await h.launch({path,revealPosition:true}),[map]=h.renders;
+  assert.deepEqual([...field(view,'Edit target').options].map(o=>o.textContent),['Source','Outlet · Lake','Separate name position']);
+  assert.deepEqual(map.draftMarkers.map(([,name])=>name).sort(),['Outlet','Source']);
+  assert.equal(field(view,'Edit target').value,'end1');
+  const before=h.entry(path);
+  change(h,view,'Edit target','end0');change(h,view,'Position precision','fine');map.pick(152,252);
+  assert.match(view.contentEl.querySelector('.map-placement-endpoints').textContent,/Outlet · Lake.*Pending Square/);
+  button(view,'Discard draft').click();assert.deepEqual(h.entry(path),before);
+  change(h,view,'Position precision','exact');map.pick(160,220);button(view,'Save').click();await settle();
+  assert.deepEqual(h.entry(path),{...before,endpoints:[{...before.endpoints[0],locator:{x:5160,y:7220}},before.endpoints[1]]});
+  change(h,view,'Edit target','label');map.pick(120,225);button(view,'Save').click();await settle();
+  assert.deepEqual(h.entry(path).label,{at:{x:5120,y:7225},angle:10});
+  assert.equal(h.entry(path).locator,undefined);
+});
+
+test('the endpoint queue tracks partial saves across road, river and legacy records',async()=>{
+  const h=fixture(),road='Gazetteer/A Road.md',river='Gazetteer/B River.md',legacy='Gazetteer/C Road.md';
+  h.addPlace(road,'road',markdown('road'));
+  h.addPlace(river,'waterway',markdown('waterway'));
+  h.addPlace(legacy,'road',markdown('road',mapRecord(1,
+    '  - {map: world, feature: Town, locator: "179.128"}\n  - {map: world, feature: Fort, locator: "12.11.C24"}')));
+  const view=await h.launch({path:road}),[map]=h.renders;
+  change(h,view,'Show','missing-endpoints');assert.deepEqual(queue(view),['A Road','B River','C Road']);
+  map.pick(100,200);button(view,'Save').click();await settle();
+  assert.deepEqual(h.entry(road).endpoints,[{locator:{x:5100,y:7200}},{}]);
+  assert.deepEqual(queue(view),['A Road','B River','C Road']);
+  change(h,view,'Edit target','end1');change(h,view,'Position precision','grid');map.pick(152,252);
+  button(view,'Save & Next').click();await settle();
+  assert.equal(selected(view),'B River');assert.deepEqual(queue(view),['B River','C Road']);
+  assert.equal(typeof h.entry(road).endpoints[1].locator,'string');
+  change(h,view,'Edit target','end1');map.pick(152,252);button(view,'Save').click();await settle();
+  assert.deepEqual(h.entry(river).endpoints,[{role:'source'},{role:'outlet',locator:h.entry(road).endpoints[1].locator}]);
+  change(h,view,'Place',legacy);await settle();
+  assert.equal(field(view,'Edit target').value,'end1');
+  assert.match(view.contentEl.querySelector('.map-placement-endpoints').textContent,/End 1 · Town · Square 179\.128/);
+  map.pick(200,300);button(view,'Save').click();await settle();
+  assert.deepEqual(queue(view),['B River']);assert.ok(h.files.get(legacy).text.includes('12.11.C24'));
+  change(h,view,'Show','all');change(h,view,'Place',h.paths.dock);await settle();
+  assert.equal(field(view,'Edit target').value,'position');
 });
 
 test('square POIs default to a centered label and a location-only save stays invisible',async()=>{

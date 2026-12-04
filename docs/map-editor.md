@@ -221,6 +221,11 @@ Enable **Check status only** to limit the picker to places with a tag under `sta
 | A town pin and name | Edit the geographic position. A new POI starts with **Map pin → Auto** and **Map name → At geographic position**. Click the town. |
 | A location for lookups only | Edit the geographic position and set both **Map pin** and **Map name** to **Hidden**. Choose an exact point or an approximate square. |
 | A name for a forest | Edit the separate name position and click where the name should appear. Its geographic position can stay empty. |
+| A river or road endpoint | Select the waterway or road. Choose **Source** or **Outlet** for a waterway, or **End 1** or **End 2** for a road. Click an exact point or choose a square. |
+
+The sidebar shows the feature and saved position for each end. The map highlights both known ends of the selected route. Use **Go to position** to center the selected end. Choose **Separate name position** to place or angle the route's name independently.
+
+Use **Show → Missing endpoint positions** to find roads and waterways with either end still unplaced. You can save one end now and return for the other. A named junction or lake still needs its own endpoint position. Once both ends have positions, the route leaves this queue. **Without a geographic position** includes routes only while their geographic locator and both endpoint positions are empty.
 
 **Save** keeps the current note open. **Next** advances through the filtered batch. **Save & Next** does both (Command+Enter or Ctrl+Enter). **Skip** sets the note aside for this session. **Back** returns to a previously selected note even after it leaves the filtered list. Clicking an existing pin or name selects its note. If you have pending edits, choose **Save** or **Discard draft** before switching notes.
 

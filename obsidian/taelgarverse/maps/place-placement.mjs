@@ -7,7 +7,7 @@ import {MAP_IMPORTANCE} from '../../../src/map-importance.mjs';
 import {MAP_SYMBOLS,mapSymbol} from '../../../src/map-symbols.mjs';
 import symbols from '../../../src/map-symbols.json' with {type:'json'};
 import {readMapNote,writeMapNote} from './persistence.mjs';
-import {incompletePlaceDraft,mapClickLocator,newPlaceDraft,placeDraftChanges,placeDraftTarget,placeTargetGeometry,placeTargetText} from './place-draft.mjs';
+import {endName,endTargets,incompletePlaceDraft,mapClickLocator,newPlaceDraft,placeDraftChanges,placeDraftTarget,placeTargetGeometry,placeTargetText} from './place-draft.mjs';
 
 const defaults={folder:'Gazetteer',search:'',type:'',show:'v2-block',checkOnly:false,location:'',advanced:false,target:'position',precision:'exact',path:null};
 const statuses={missing:'No confirmed location',approximate:'Approximate location',exact:'Exact location',endpoints:'Route endpoints'};
@@ -16,6 +16,7 @@ const precisions=[['exact','Exact point'],['grid','24-mile square'],['fine','6-m
 const symbolOptions=[['','Hidden'],['auto','Auto'],...MAP_SYMBOLS.map(item=>[item.value,item.label])];
 const names=[['','Hidden'],['pin','At geographic position'],['separate','At separate position']];
 const showChoices=[['v2-block','Needs a v2 block'],['all','All places'],['location','Without a geographic position'],
+  ['missing-endpoints','Missing endpoint positions'],
   ['pin','Without a map pin'],['label','Without a map name'],['v2-location','Without a v2 geographic position']];
 
 function placementPreferences(settings={}){
@@ -33,11 +34,13 @@ function locationStatus(note){
 }
 
 function matchesShow(note,show,index){
+  const located=note.entry?.locator || note.endpoints?.some(end=>end.locator);
   switch(show){
     case 'v2-block':return note.record?.version!==2;
-    case 'location':return !note.entry?.locator;
-    case 'v2-location':return !note.hasV2Location;
-    case 'v2-location-and-label':return !note.hasV2Location && !note.hasLabel;
+    case 'missing-endpoints':return note.endpoints?.some(end=>!end.locator);
+    case 'location':return !located;
+    case 'v2-location':return note.record?.version!==2 || !located;
+    case 'v2-location-and-label':return (note.record?.version!==2 || !located) && !note.hasLabel;
     case 'label':return !note.hasLabel;
     case 'pin':return !resolvePoiSymbol(note.entry?.symbol,note.typeOf,note.entry?.importance,index.defaults);
     default:return true;
@@ -78,7 +81,8 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
   const targetChoice=select(edit,'Edit target',targets,prefs.target);
   const precision=select(edit,'Position precision',precisions,prefs.precision);
   const savedPosition=create('small','map-placement-position'),pendingPosition=create('small','map-placement-position');
-  edit.append(savedPosition,pendingPosition);
+  const endSummary=create('div','map-placement-endpoints');
+  edit.append(endSummary,savedPosition,pendingPosition);
   const appearance=create('div','map-placement-appearance');edit.append(appearance);
   const symbol=select(appearance,'Map pin',symbolOptions,'auto');
   const preview=create('img','map-placement-symbol');preview.alt='';preview.hidden=true;symbol.parentElement.append(preview);
@@ -129,16 +133,30 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
   const persist=()=>onState({...prefs});
   const current=()=>index.get(prefs.path);
   const placementTarget=()=>draft && placeDraftTarget(draft,prefs.target);
-  const visibleTarget=(candidate=draft)=>candidate && (placeDraftTarget(candidate,prefs.target)??candidate.entry?.locator??candidate.entry?.label?.at);
+  const visibleTarget=()=>draft?.endpoints?placementTarget():placementTarget()??draft?.entry?.locator??draft?.entry?.label?.at;
   const resolvedSymbol=()=>draft?.symbol && resolvePoiSymbol(draft.symbol,current()?.typeOf,draft.importance,index.defaults);
   const noteState=note=>`${note.typeOf || 'Place'} · ${statuses[locationStatus(note)]}${note.record?.version===1?' · v1 record':''}`;
 
-  function resetDraft(options){
-    initialDraft=newPlaceDraft(guard,options);draft={...initialDraft};
+  function resetDraft({lookupOnly=false,newSelection=false}={}){
+    initialDraft=newPlaceDraft(guard,{lookupOnly});draft={...initialDraft};
+    const ends=draft.endpoints;
+    let choices=targets;
+    if(ends){
+      const order=ends[0].role==='outlet'?[1,0]:[0,1];
+      choices=order.map(i=>[endTargets[i],[endName(ends[i],i),ends[i].feature].filter(Boolean).join(' · ')]);
+      choices.push(...targets.filter(([key])=>key==='label' || draft.entry?.locator));
+      if(newSelection || !choices.some(([key])=>key===prefs.target)){
+        const i=order.find(i=>!ends[i].locator)??order[0];
+        prefs.target=endTargets[i];
+      }
+    }else if(!targets.some(([key])=>key===prefs.target))prefs.target='position';
+    options(targetChoice,choices,prefs.target);
+    options(labelAppearance,ends && !draft.entry?.locator?names.filter(([key])=>key!=='pin'):names,draft.label);
+    persist();
   }
 
   function hasDraftEdits(){
-    return Boolean(draft && (draft.position || draft.labelAt || draft.symbol!==initialDraft.symbol ||
+    return Boolean(draft && (draft.position || draft.labelAt || Object.keys(draft.endpointLocators).length || draft.symbol!==initialDraft.symbol ||
       draft.angle!==initialDraft.angle || draft.label!==initialDraft.label || draft.importance!==initialDraft.importance));
   }
 
@@ -154,21 +172,34 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     const position=placementTarget();
     const target=placeTargetGeometry(position);
     const placingLabel=prefs.target==='label';
-    const art=target && !placingLabel && !target.cell?resolvedSymbol():null;
-    const showName=target && (placingLabel?draft.label==='separate':draft.label==='pin');
+    const art=target && prefs.target==='position' && !target.cell?resolvedSymbol():null;
+    const showName=target && (placingLabel?draft.label==='separate':prefs.target==='position' && draft.label==='pin');
     const noteName=showName?current()?.name:null;
     unmount?.setPreviewLabel?.(placingLabel && noteName?prefs.path:null);
-    const key=JSON.stringify([position,placingLabel,art,noteName,draft?.importance,draft?.angle]);
+    const ends=draft?.endpoints?.map((end,i)=>[endName(end,i),placeDraftTarget(draft,endTargets[i])]);
+    const key=JSON.stringify([position,prefs.target,art,noteName,draft?.importance,draft?.angle,ends]);
     if(key===draftKey)return;
     draftKey=key;draftLayer.clearLayers();
-    if(!target)return;
+    for(const [i,[name,locator]] of (ends??[]).entries()){
+      if(locator)drawTarget(placeTargetGeometry(locator),{end:name,active:prefs.target===endTargets[i]});
+    }
+    if(target && !endTargets.includes(prefs.target))drawTarget(target,{placingLabel,art,noteName});
+  }
+
+  function drawTarget(target,{end,active,placingLabel=false,art,noteName}){
+    const color=end && !active?'#795231':'#087aa6';
     if(target.cell){
       const {x,y,width,height}=target.cell;
-      L.rectangle([toLatLng([x,y+height]),toLatLng([x+width,y])],{color:'#087aa6',dashArray:'4 3',weight:2,fillOpacity:.13,interactive:false}).addTo(draftLayer);
+      L.rectangle([toLatLng([x,y+height]),toLatLng([x+width,y])],{color,dashArray:'4 3',weight:2,fillOpacity:.13,interactive:false}).addTo(draftLayer);
     }
     if(!localPoint(target.point))return;
     const marker=create('div','map-placement-preview');
     marker.classList.toggle('is-label',placingLabel);
+    if(end){
+      marker.style.borderColor=color;
+      const caption=create('span','map-placement-end-name');caption.textContent=end;
+      marker.append(caption);
+    }
     const artwork=art?symbols[art]:null;
     if(artwork){const img=create('img');img.src=artwork.image;img.alt='';marker.append(img);}
     if(noteName){
@@ -236,6 +267,7 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
 
   function redraw(){
     const note=current(),canEdit=Boolean(note && draft && guard && !loading && !busy);
+    const editingEnd=endTargets.includes(prefs.target);
     const targetName=prefs.target==='label'?'name position':'geographic position';
     const saved=prefs.target==='label'?draft?.entry?.label?.at:draft?.entry?.locator;
     const pending=prefs.target==='label'?draft?.labelAt:draft?.position;
@@ -247,16 +279,30 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     selectedPath.textContent=note?`${note.id} · ${noteState(note)}`:'';
     targetChoice.disabled=precision.disabled=!canEdit;
     appearance.hidden=!draft;
-    savedPosition.hidden=pendingPosition.hidden=!draft;
+    savedPosition.hidden=!draft || editingEnd;
+    endSummary.hidden=!draft?.endpoints;
+    if(draft?.endpoints){
+      const rows=draft.endpoints.map((end,i)=>{
+        const row=create('small','map-placement-position');
+        const pending=draft.endpointLocators[i];
+        row.textContent=[endName(end,i),end.feature,end.locator?placeTargetText(end.locator):'No saved position',
+          pending?'Pending '+placeTargetText(pending):null].filter(Boolean).join(' · ');
+        return row;
+      });
+      endSummary.replaceChildren(...rows);
+    }
     savedPosition.textContent=`Saved ${targetName} · ${saved?placeTargetText(saved):'None'}`;
-    pendingPosition.textContent=[pending?`Pending ${targetName} · ${placeTargetText(pending)}`:'',
+    pendingPosition.textContent=[!editingEnd && pending?`Pending ${targetName} · ${placeTargetText(pending)}`:'',
       otherPending?`Pending ${prefs.target==='label'?'geographic':'name'} position · ${placeTargetText(otherPending)}`:'',
       ('symbol' in changes || ('label' in changes && !draft.labelAt) || 'importance' in changes)?'Pending appearance changes':''].filter(Boolean).join(' · ');
     pendingPosition.hidden=!pendingPosition.textContent;
     labelAppearance.disabled=importance.disabled=!canEdit;
     angle.parentElement.hidden=prefs.target!=='label' || !draft;
     angle.disabled=!canEdit;
-    symbol.disabled=!canEdit || square;
+    const hasPinControls=!draft?.endpoints || Boolean(geographic);
+    symbol.parentElement.hidden=!hasPinControls;
+    symbolStatus.hidden=!hasPinControls;
+    symbol.disabled=!canEdit || square || !hasPinControls;
     if(draft){
       symbol.value=square?'':draft.symbol;
       labelAppearance.value=draft.label;importance.value=draft.importance;
@@ -289,8 +335,12 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     draw();
   }
 
-  const nextClick=()=>prefs.target==='label'?'The next map click sets the separate name position and displays the name there.':
-    'The next map click sets the geographic position.';
+  function nextClick(){
+    const i=endTargets.indexOf(prefs.target);
+    if(i>=0 && draft?.endpoints)return 'The next map click places '+endName(draft.endpoints[i],i).toLowerCase()+'.';
+    return prefs.target==='label'?'The next map click sets the separate name position and displays the name there.':
+      'The next map click sets the geographic position.';
+  }
 
   function prompt(){
     const lookupOnly=prefs.target==='position' && !draft.symbol && !draft.label;
@@ -300,7 +350,16 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
   }
 
   function revealSavedPosition(){
-    const target=placeTargetGeometry(visibleTarget({...draft,position:null,labelAt:null}));
+    if(draft?.endpoints && map){
+      const points=draft.endpoints.map(end=>placeTargetGeometry(end.locator)?.point).filter(point=>point && localPoint(point)).map(toLatLng);
+      if(points.length){
+        if(points.every(point=>map.getBounds().contains(point)))return;
+        if(points.length===2)map.fitBounds(points,{padding:[24,24],maxZoom:Math.max(0,map.getZoom()),animate:false});
+        else map.panTo(points[0],{animate:false});
+        return;
+      }
+    }
+    const target=placeTargetGeometry(initialDraft && (placeDraftTarget(initialDraft,prefs.target)??initialDraft.entry?.locator??initialDraft.entry?.label?.at));
     if(!map || !target || !localPoint(target.point))return;
     const latlng=toLatLng(target.point);
     if(!map.getBounds().contains(latlng))map.panTo(latlng,{animate:false});
@@ -310,7 +369,8 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     if(disposed || busy)return;
     if(!force && path===prefs.path && guard){if(reveal)revealSavedPosition();return;}
     if(!canLeaveDraft()){paintQueue();return;}
-    if(remember && prefs.path && prefs.path!==path)history.push(prefs.path);
+    const newSelection=path!==prefs.path;
+    if(remember && prefs.path && newSelection)history.push(prefs.path);
     const request=++sequence;
     if(path!==prefs.path)savedOrder=null;
     prefs.path=path;guard=draft=initialDraft=null;conflicted=false;loading=Boolean(path);paintQueue();redraw();persist();
@@ -320,8 +380,8 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
       if(!index.get(path) && !await index.ensure(path))throw new Error('This place is no longer available.');
       const text=await readMapNote(app,path);
       if(disposed || request!==sequence)return;
-      guard=captureMapRecord(text);resetDraft({lookupOnly});prompt();
-      if(reveal)revealSavedPosition();
+      guard=captureMapRecord(text);resetDraft({lookupOnly,newSelection:newSelection || reveal});prompt();
+      if(reveal || (newSelection && draft.endpoints))revealSavedPosition();
     }catch(error){if(!disposed && request===sequence){conflicted=true;showStatus(error.message);}}
     finally{if(!disposed && request===sequence){loading=false;redraw();}}
   }
@@ -376,7 +436,9 @@ export function mountPlacePlacement(root,{app,index,config,initialCrop,settings,
     if(!draft || busy || loading || !current() || canvas.classList.contains('map-measuring') || canvas.classList.contains('map-tool-drawing'))return;
     try{
       const target=mapClickLocator(event.latlng,config,prefs.precision);
+      const i=endTargets.indexOf(prefs.target);
       if(prefs.target==='label'){draft.labelAt=target;draft.label='separate';}
+      else if(i>=0 && draft.endpoints)draft.endpointLocators={...draft.endpointLocators,[i]:target};
       else draft.position=target;
       prompt();redraw();
     }catch(error){showStatus(error.message);}
