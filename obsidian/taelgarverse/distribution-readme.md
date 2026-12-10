@@ -1,7 +1,7 @@
 # Taelgarverse for Obsidian
 
-Taelgarverse tools for desktop Obsidian: generated note headers and indexes, interactive maps,
-distance measurement, freehand tracing, enclosed-area measurement, and an optional image viewer.
+Taelgarverse adds Name Explorer, generated note headers and indexes, interactive maps,
+distance and area measurement, freehand tracing, and an optional image viewer to desktop Obsidian.
 
 The plugin also evaluates plain Dataview queries for Taelgarverse website
 publication. Keep Dataview enabled when publishing notes that still contain
@@ -17,6 +17,15 @@ Taelgarverse after updating before running the publisher.
 
 BRAT can follow the latest release or pin an individual installation to a specific
 version. Plugin files and BRAT preferences should stay outside vault Git tracking.
+
+## Name Explorer
+
+Use **Taelgarverse: Open Name Explorer** to search name forms, browse the language
+corpus, or work through the review queue. **Review names in active note** opens
+the current note's forms. Edit or accept a pronunciation, select the lint findings
+you resolved, then use **Preview changes** and **Save and next**. Each save updates
+the note directly. The language corpus and component views use the names and
+parts recorded in the vault’s name blocks.
 
 ## Generated indexes
 

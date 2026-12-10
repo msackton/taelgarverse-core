@@ -1,5 +1,7 @@
-Taelgarverse 5.2.0
+Taelgarverse 6.0.0
 
-- Edit `assets/maps/map-style.yaml` to change label fonts, colors, halos, sizes and visibility by importance, including lettering overrides for individual place types. Open maps and placement previews update when you save.
-- Set pin sizes, automatic symbols, label clearance and preferred placement sides in the same file. Vault content publication carries these settings to the website.
-- If your vault customized `poi-symbols.yaml`, move its rules under `symbols` in the new file. The [commented template](https://github.com/msackton/taelgarverse-core/blob/obsidian/5.2.0/docs/map-style.yaml) includes the six importance tiers and built-in appearance.
+- Open **Taelgarverse: Open Name Explorer** to browse the vault’s name blocks by language, note type, or review status. Use **Review names in active note** to jump straight to the current note’s forms.
+- Edit names, components, and epithets in place. Preview your changes, select the individual name-related lint findings you resolved, and use **Save and next** to continue through the review queue.
+- Review missing or conflicting YAML pronunciations for the displayed name. Different languages can each have a primary form. Accepting an alternate form’s reading updates only that entry.
+- If you used the standalone Name Explorer, disable it in Community plugins. This version reads `Metadata:names:v1` blocks directly. Transfer any decisions you still need from the old JSONL catalog before deleting it.
+- Fixed recap titles in campaign interactions when a descriptive title was left blank. The regular title is used and the following header field is preserved.

@@ -10,6 +10,7 @@ import {HeadersFeature} from './features/headers.mjs';
 import {EventsFeature} from './features/events.mjs';
 import {LiveDatesFeature} from './features/live-dates.mjs';
 import {InteractionsFeature} from './features/interactions.mjs';
+import {NameExplorerFeature} from './features/name-explorer.mjs';
 import {RelationshipsFeature} from './features/relationships.mjs';
 import {CalendarFeature} from './features/calendar.mjs';
 import {SessionReviewFeature} from './features/session-review.mjs';
@@ -65,6 +66,7 @@ export default class Taelgarverse extends Plugin {
     this.addChild(new LiveDatesFeature(this));
     this.interactions=this.addChild(new InteractionsFeature(this));
     this.calendar=this.addChild(new CalendarFeature(this));
+    this.addChild(new NameExplorerFeature(this));
     this.relationships=this.addChild(new RelationshipsFeature(this));
     this.sessionReview=this.addChild(new SessionReviewFeature(this));
     this.campaignBlocks=this.addChild(new CampaignBlocksFeature(this));

@@ -1,9 +1,9 @@
 {
   "id": "taelgarverse",
   "name": "Taelgarverse",
-  "version": "5.2.0",
+  "version": "6.0.0",
   "minAppVersion": "1.8.0",
-  "description": "Taelgarverse tools for Obsidian: generated headers and indexes, campaign interactions, interactive maps with measurement, and an optional image viewer.",
+  "description": "Browse and review name blocks, generate headers and indexes, explore campaign interactions, and measure interactive maps in Obsidian.",
   "author": "Taelgar",
   "authorUrl": "https://github.com/msackton/taelgarverse-core",
   "isDesktopOnly": true

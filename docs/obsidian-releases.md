@@ -9,9 +9,8 @@ additional npm command is required.
 Source is in `msackton/taelgarverse-core`; releases are in the public
 `msackton/taelgarverse-obsidian` repository. Website deployments, vault content
 publication, and plugin releases are separate operations. These instructions
-apply to the unified **Taelgarverse** plugin, with Maps and optional Images, rather than the
-legacy standalone Dataview materializer or Name Explorer. The website's DQL
-exporter is now part of the unified plugin.
+apply to the unified **Taelgarverse** plugin, including Name Explorer, Maps, optional
+Images and the website's DQL exporter.
 
 ## Request and version policy
 

@@ -2,7 +2,35 @@
 
 The unified desktop Taelgarverse plugin: generated note headers and indexes, local image maps,
 calibrated distances, freehand tracing, enclosed areas, and an optional image viewer.
-Name Explorer remains separate. Requires Obsidian 1.8.0+.
+The plugin also includes Name Explorer. Requires Obsidian 1.8.0+.
+
+## Name Explorer
+
+Choose **Taelgarverse: Open Name Explorer** from the command palette or use the
+languages ribbon icon. **Review names in active note** opens that note directly.
+Search by form or note, filter by language, note type or name status, and choose
+**Review queue** for pending work. **Components** shows whole names and parts
+recorded in the note’s name block. **Language corpus** collects those forms
+for specific non-Common languages. The editor shows the selected note’s forms,
+their notes, and the recorded lint report.
+Open **Filter guide** below the controls for definitions of the browse modes,
+name statuses and review filters. A result with an invalid field shows the
+specific correction to make.
+
+Several languages can each have a primary name for the same subject. The label
+**note header** identifies the form matching the note’s frontmatter `name`, or
+its filename when that field is absent. **YAML pronunciation** shows a missing
+or conflicting reading for that form. You can keep editing without resolving it
+or adding a source note. Accepting that form’s pronunciation updates frontmatter
+and its eligible saved header. Accepting another form updates that entry alone.
+The explorer reads the allowed statuses, open statuses, and pronunciation
+placeholders from `_MoC/Name Metadata.md`. It displays existing proposals for
+review. The lint skill produces proposed pronunciations. **Accept form without pronunciation** adopts the form and omits
+its pronunciation. Select each lint finding you resolved, choose **Preview
+changes**, then **Save** or **Save and next**. Saving preserves unrelated findings.
+Clearing the last open finding removes the report and its lint tag. The original
+lint timestamp and version remain intact. For an ambiguous block or report,
+**Open note** takes you to the source. Reload the note after external edits.
 
 ## Saved header commands
 

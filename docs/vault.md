@@ -7,6 +7,14 @@ to update page headers and show or hide marked content.
 After editing the vault, follow [Update the website](deploy.md) to publish your
 changes. Publishing works on copies; it does not rewrite your source notes.
 
+## Name Explorer metadata
+
+The Obsidian [Name Explorer](../obsidian/taelgarverse/README.md#name-explorer)
+reads persistent `Metadata:names:v1` blocks and recorded `Lint` tasks, including
+those in tentative Worldbuilding notes. Human-reviewed edits are saved in the
+source note. An accepted pronunciation for the displayed name also supplies the existing
+frontmatter field used by headers.
+
 ## Relationship explorer metadata
 
 The optional Obsidian relationship explorer reads existing person/group/place
