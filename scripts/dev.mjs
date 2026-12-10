@@ -74,8 +74,7 @@ function foreground(args,env={}){
 export function shouldRefreshVault(filename){
   const file=String(filename || '').replaceAll('\\','/'),first=file.split('/')[0];
   if(file===NO_PUBLISH_MARKER)return true;
-  if(first==='.obsidian')return file==='.obsidian/metadata.json';
-  if(first==='_scripts')return file.startsWith('_scripts/customJS/');
+  if(first==='_tools')return file.startsWith('_tools/Config/') || file.startsWith('_tools/Scripts/customJS/');
   return !first.startsWith('.') && !['_DM_','node_modules'].includes(first) && !file.endsWith('AGENTS.md');
 }
 

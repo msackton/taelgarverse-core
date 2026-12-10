@@ -31,15 +31,15 @@ test('the maintained core bundles and renders in a browser environment without h
 test('Node renders a vault that has metadata and campaign JSON but no legacy CustomJS directory',()=>{
   const directory=fs.mkdtempSync(path.join(ROOT,'.cache/header-core-vault-'));
   try{
-    fs.mkdirSync(path.join(directory,'.obsidian'));
-    fs.mkdirSync(path.join(directory,'_scripts'));
+    fs.mkdirSync(path.join(directory,'_tools/Config'),{recursive:true});
+
     const {input}=headerFixture();
-    fs.writeFileSync(path.join(directory,'.obsidian/metadata.json'),JSON.stringify(input.coreMeta));
+    fs.writeFileSync(path.join(directory,'_tools/Config/metadata.json'),JSON.stringify(input.coreMeta));
     writeCampaignIndex(directory,input.registry);
     fs.writeFileSync(path.join(directory,'Person.md'),'---\ntags: [person]\nborn: 1700-01-01\n---\n> [!taelgar-header]\n\nAuthored biography.');
     const engine=new Engine({...testSettings(),vault_dir:directory,source_dir:directory,home_source:null,nav_source:null});
     const page=engine.render('Person','1720-01-01');
     assert.match(page.html,/20 years old/);assert.match(page.html,/Authored biography/);
-    assert.equal(fs.existsSync(path.join(directory,'_scripts/customJS')),false);
+    assert.equal(fs.existsSync(path.join(directory,'_tools/Scripts/customJS')),false);
   }finally{fs.rmSync(directory,{recursive:true,force:true});}
 });

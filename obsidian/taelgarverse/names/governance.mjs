@@ -1,6 +1,6 @@
 import {isScalar, isSeq, parseDocument} from 'yaml';
 
-export const nameGovernancePath = '_MoC/Name Metadata.md';
+export const nameGovernancePath = '_vault/Name Metadata.md';
 const declarations = {
   nameStatuses: 'linterNameStatuses',
   openNameStatuses: 'linterOpenNameStatuses',

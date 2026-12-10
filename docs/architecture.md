@@ -127,7 +127,7 @@ flowchart LR
 
 ## Calendar date backend
 
-The vault owns the calendar registry in `Background/Calendar Definitions.json`. Its `clock` selects the universal calendar, CY in Taelgar, and `defaultCalendar` selects the reckoning for bare dates, DR. The [portable engine](../src/calendar-engine.mjs) builds an independent backend per registry. The [Node entry point](../src/calendar-backend.mjs) loads the configured vault on first use. Call `loadCalendarBackend(vaultDir)` to read another vault or get a fresh snapshot after an edit. An adapter can instead call `readVaultCalendar(readText)` with its own vault-relative reader.
+The vault owns the calendar registry in `_tools/Config/Calendar Definitions.json`. Its `clock` selects the universal calendar, CY in Taelgar, and `defaultCalendar` selects the reckoning for bare dates, DR. The [portable engine](../src/calendar-engine.mjs) builds an independent backend per registry. The [Node entry point](../src/calendar-backend.mjs) loads the configured vault on first use. Call `loadCalendarBackend(vaultDir)` to read another vault or get a fresh snapshot after an edit. An adapter can instead call `readVaultCalendar(readText)` with its own vault-relative reader.
 
 A bare integer or numeric date string uses the default calendar. Prefix a string with a calendar ID to select the reckoning explicitly. Years, months, days, and ordinals begin at 1. Month and day fields have at least two digits, and hours use `00` through `23`. Fixed calendars accept both month/day and ordinal forms. `CY 299/166` is `CY 299-03-20`, and `DR 1749/3` is `DR 1749-01-03`. An hour on a complete date uses ` HH:00` or `THH:00`. A regnal date uses the civil calendar's month and day and adds the monarch after the numeric fields, as in `7 Robert I`, `7-02 Robert I`, or `SR 7-02-02 09:00 Robert I`.
 
@@ -428,7 +428,7 @@ The [vault map style](map-editor.md#map-style) is validated by `src/map-style-pa
 
 | Change | Required release action |
 | --- | --- |
-| Vault Markdown/media, session notes, registry, `.obsidian/metadata.json` | Run the content publisher. |
+| Vault Markdown/media, session notes, registry, `_tools/Config/metadata.json` | Run the content publisher. |
 | Add or remove a folder's `.nopublish` marker | Republish content; the publisher fingerprints the original-vault markers and excludes matching exported subtrees before packaging and search compilation. |
 | Structured session recap fields used by campaign interactions | Republish content; recap projections are revision-bound, and parsed source fields participate in the publisher fingerprint. |
 | `_website/home.md`, `_website/navigation.md`, `home_source`, `nav_source`, `default_date`, materializer, packaging, image settings | Republish content; use `--force` if the change is outside the publisher's fingerprint. A core merge alone does not refresh the published homepage or menu. |

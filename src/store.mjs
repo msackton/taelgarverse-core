@@ -18,6 +18,11 @@ export class Store extends ContentStore {
   constructor(settings) {
     const entries = [], warnings = [];
     let mapStyle = defaultMapStyle;
+    try {
+      mapStyle = parseMapStyle(fs.readFileSync(path.join(settings.vault_dir, MAP_STYLE_PATH), 'utf8'));
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw new Error(MAP_STYLE_PATH + ': ' + error.message, {cause:error});
+    }
     const excludedFolders = new Set(readFolderExclusions(settings.vault_dir));
     const walk = directory => {
       const folder = path.relative(settings.source_dir,directory).split(path.sep).join('/');
@@ -29,11 +34,6 @@ export class Store extends ContentStore {
         if (!isInside(settings.source_dir, fs.realpathSync(filename))) continue;
         if (file.isDirectory()) {
           walk(filename);
-          continue;
-        }
-        if (relative === MAP_STYLE_PATH) {
-          try { mapStyle = parseMapStyle(fs.readFileSync(filename, 'utf8')); }
-          catch (error) { throw new Error(relative + ': ' + error.message); }
           continue;
         }
         const extension = path.extname(file.name).toLowerCase();

@@ -1,4 +1,4 @@
-export const registryPath = '_sessions/campaign-registry.json';
+export const registryPath = '_tools/Config/campaign-registry.json';
 
 // Both Obsidian and the publication build project only the fields used for rendering.
 export function campaignRegistry(index, frontmatter) {

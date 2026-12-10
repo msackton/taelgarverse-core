@@ -54,9 +54,9 @@ function recompiledBucket({reverse=false,revision=report.revision,...options}={}
 before(async()=>{
   fs.mkdirSync(path.join(ROOT,'.cache'),{recursive:true});
   directory=fs.mkdtempSync(path.join(ROOT,'.cache','runtime-snapshot-'));
-  fs.mkdirSync(path.join(directory,'.obsidian'));fs.mkdirSync(path.join(directory,'_scripts'));fs.mkdirSync(path.join(directory,'_website'));
+  fs.mkdirSync(path.join(directory,'_tools/Config'),{recursive:true});fs.mkdirSync(path.join(directory,'_website'));
   const {input}=headerFixture();
-  fs.writeFileSync(path.join(directory,'.obsidian/metadata.json'),JSON.stringify(input.coreMeta));
+  fs.writeFileSync(path.join(directory,'_tools/Config/metadata.json'),JSON.stringify(input.coreMeta));
   fs.mkdirSync(path.dirname(path.join(directory,calendarDefinitionsPath)),{recursive:true});
   fs.writeFileSync(path.join(directory,calendarDefinitionsPath),JSON.stringify(calendarData));
   writeCampaignIndex(directory,{campaigns:{

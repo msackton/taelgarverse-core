@@ -12,7 +12,7 @@ import {Bucket} from './helpers/page-cache-fixture.mjs';
 import {fixtureVault,testSettings} from './helpers/test-settings.mjs';
 
 const notes={
-  '_sessions/campaign-registry.json':JSON.stringify({
+  '_tools/Config/campaign-registry.json':JSON.stringify({
     dufr:'Campaigns/_Index/Frontier.md',elderwood:'Campaigns/_Index/Elderwood.md',
   }),
   'Campaigns/_Index/Frontier.md':`---
@@ -94,8 +94,8 @@ test('website renders both blocks from unpublished sources and a Taelgar-2 index
     await fs.mkdir(path.dirname(target),{recursive:true});
     await fs.writeFile(target,body);
   }
-  await fs.mkdir(path.join(vault,'.obsidian'));
-  await fs.copyFile(path.join(fixtureVault,'.obsidian','metadata.json'),path.join(vault,'.obsidian','metadata.json'));
+  await fs.mkdir(path.join(vault,'_tools/Config'),{recursive:true});
+  await fs.copyFile(path.join(fixtureVault,'_tools/Config','metadata.json'),path.join(vault,'_tools/Config','metadata.json'));
   const settings={...testSettings(),vault_dir:vault,source_dir:vault};
   const engine=new Engine(settings);
   const node=await engine.renderAsync('Games',undefined,'modern',false,undefined,async entry=>entry.note);

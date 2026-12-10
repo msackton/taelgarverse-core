@@ -20,7 +20,7 @@ const initialData = {
 test('vault definitions can add fixed and regnal calendars with their own rulers and coverage', async () => {
   let text = JSON.stringify(initialData);
   const readText = async path => {
-    assert.equal(path, 'Background/Calendar Definitions.json');
+    assert.equal(path, '_tools/Config/Calendar Definitions.json');
     return text;
   };
   const {backend: original} = await readVaultCalendar(readText);

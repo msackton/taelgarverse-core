@@ -1,3 +1,4 @@
+import {displayMetadataPath} from './vault-paths.mjs';
 import {readVaultCampaignRegistry} from './vault-campaigns.mjs';
 import {readVaultCampaignSource} from './vault-campaign-records.mjs';
 import fs from 'node:fs';
@@ -26,7 +27,7 @@ export class Engine extends RenderEngine {
     store.warnings.push(...interactions.warnings);
     const headers = createHeaderSnapshot({
       pages: store.entries.filter(e => e.note).map(e => ({path: e.id, metadata: e.note.metadata})),
-      coreMeta: JSON.parse(fs.readFileSync(path.join(settings.vault_dir, '.obsidian/metadata.json'), 'utf8')),
+      coreMeta: JSON.parse(fs.readFileSync(path.join(settings.vault_dir, displayMetadataPath), 'utf8')),
       registry,calendarDefinitions:store.calendar?.data,
     });
     super({settings:store.settings,store,headers,authoredEntries,

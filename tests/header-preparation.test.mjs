@@ -24,10 +24,10 @@ test('publication preserves header source and Node, R2 and the compiled Worker r
  await fs.mkdir(path.join(ROOT,'.cache'),{recursive:true});
  const directory=await fs.mkdtemp(path.join(ROOT,'.cache/header-callout-'));
  t.after(async()=>{assert.ok(isInside(path.join(ROOT,'.cache'),directory));await fs.rm(directory,{recursive:true});});
- const vault=path.join(directory,'vault');await fs.mkdir(path.join(vault,'.obsidian'),{recursive:true});await fs.mkdir(path.join(vault,'_scripts'));
+ const vault=path.join(directory,'vault');await fs.mkdir(path.join(vault,'_tools/Config'),{recursive:true});
  const settings=testSettings();
  writeCampaignIndex(vault);
- for(const file of ['.obsidian/metadata.json'])await fs.copyFile(path.join(settings.vault_dir,file),path.join(vault,file));
+ for(const file of ['_tools/Config/metadata.json'])await fs.copyFile(path.join(settings.vault_dir,file),path.join(vault,file));
  for(const [name,header] of Object.entries(forms))await fs.writeFile(path.join(vault,name+'.md'),yaml+header+'\nAuthored prose.\n');
  const working=path.join(directory,'working');await copyWorkingVault(vault,working);
  const config={...settings,vault_dir:vault,source_dir:working,nav_source:null,home_source:null};

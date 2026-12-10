@@ -9,7 +9,8 @@ async function fixture(t){
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'taelgar-index-'));t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const campaignDirectory=path.join(root,'_sessions/demo');
   const folder=path.join(campaignDirectory,'demo-001','cleaned');await fs.mkdir(folder,{recursive:true});
-  await fs.writeFile(path.join(root,'_sessions/campaign-registry.json'),'{"demo":"Index.md"}');
+  await fs.mkdir(path.join(root,'_tools/Config'),{recursive:true});
+  await fs.writeFile(path.join(root,'_tools/Config/campaign-registry.json'),'{"demo":"Index.md"}');
   await fs.writeFile(path.join(root,'Index.md'),'---\nname: Demo\nsessionBundleDirectory: _sessions/demo\n---\n');
   const write=(name,text)=>fs.writeFile(path.join(folder,name),text);
   await write('demo-session.yaml','campaign: Demo\nsessionNumber: 1\ntranscriptProcessing:\n  status: complete\n');
@@ -90,7 +91,7 @@ test('high-confidence automated reviews keep a session pending',async t=>{
 
 test('registered bundle names supply review identity even with conflicting or missing YAML values', async t => {
   const {root}=await fixture(t);
-  await fs.writeFile(path.join(root,'_sessions/campaign-registry.json'),JSON.stringify({clee:'Index.md'}));
+  await fs.writeFile(path.join(root,'_tools/Config/campaign-registry.json'),JSON.stringify({clee:'Index.md'}));
   await fs.writeFile(path.join(root,'Index.md'),'---\nname: Cleenseau Campaign\nsessionBundleDirectory: _sessions/cleenseau\n---\n');
   for (const [number,yaml] of [['012.1','campaign: dufr\nsessionNumber: 8'],['012.10','sourceType: narrative']]) {
     const folder=path.join(root,'_sessions/cleenseau','cleenseau-'+number,'cleaned');

@@ -143,7 +143,7 @@ test('shared canonical targets deduplicate exchanges and hidden titles cannot es
 test('publication and Worker preserve mapped passages without publishing source or review artifacts',async()=>{
   const f=fixture();try {
     const original=testSettings();
-    f.write('.obsidian/metadata.json',fs.readFileSync(path.join(original.vault_dir,'.obsidian/metadata.json')));
+    f.write('_tools/Config/metadata.json',fs.readFileSync(path.join(original.vault_dir,'_tools/Config/metadata.json')));
     const settings={...original,vault_dir:f.root,source_dir:f.root,nav_source:null,home_source:null};
     const before=buildFingerprint(settings,{});
     f.interactions.interactions[0].reviewContext.before=['DIFFERENT PRIVATE REVIEW'];f.saveInteractions();

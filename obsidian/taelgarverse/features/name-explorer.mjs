@@ -1,3 +1,4 @@
+import {displayMetadataPath} from '../../../src/vault-paths.mjs';
 import {isDeepStrictEqual} from 'node:util';
 import {Component, ItemView, Notice} from 'obsidian';
 import {getNameRecord, nameExplorerPath} from '../names/catalog.mjs';
@@ -177,7 +178,7 @@ export class NameExplorerFeature extends Component {
   async preview(note, change) {
     let coreMeta;
     if (change.primaryPronunciation !== undefined) {
-      const metadata = await this.readOptional((this.app.vault.configDir || '.obsidian')+'/metadata.json');
+      const metadata = await this.readOptional(displayMetadataPath);
       if (metadata) coreMeta = JSON.parse(metadata);
     }
     const governance = await this.governance();

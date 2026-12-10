@@ -87,7 +87,7 @@ test('--dir recursively previews and writes only eligible Markdown in the select
     [directory+'/Ineligible.md']:'---\ntags: [source]\n---\n> [!taelgar-header]\n',
     [directory+'/Unmarked.md']:'---\ntags: [person]\n---\nAuthored.\n',
     [directory+'/asset.txt']:source,[directory+'/.hidden/Hidden.md']:source,
-    [directory+'/node_modules/Package.md']:source,[directory+'/_scripts/Script.md']:source,
+    [directory+'/node_modules/Package.md']:source,[directory+'/_tools/Scripts/Script.md']:source,
     [directory+'/_sessions/Session.md']:source,'Sibling/Keep.md':source,'Outside.md':source})) {
     originals.set(file,body);await fs.mkdir(path.dirname(path.join(root,file)),{recursive:true});
     await fs.writeFile(path.join(root,file),body);
@@ -123,7 +123,7 @@ test('--dir requires exactly one selector and rejects missing, external, exclude
   await assert.rejects(runHeaderTool(['--vault',root,'--dir',outside]),/inside the vault/);
   await assert.rejects(runHeaderTool(['--vault',root,'--dir','..']),/inside the vault/);
   await assert.rejects(runHeaderTool(['--vault',root,'--dir','People/Fausto.md']),/real directory/);
-  for(const directory of ['.obsidian','People/.hidden','node_modules','_scripts','_sessions'])
+  for(const directory of ['.obsidian','People/.hidden','node_modules','_tools','_sessions'])
     await assert.rejects(runHeaderTool(['--vault',root,'--dir',directory]),/directory cannot be inside/);
   const link=path.join(root,'Linked');await fs.symlink(path.join(root,'People'),link,process.platform==='win32'?'junction':'dir');
   await assert.rejects(runHeaderTool(['--vault',root,'--dir','Linked']),/symlink/);
@@ -143,12 +143,13 @@ test('--dir plans the entire subtree before writing and preserves notes if any Y
 
 test('CLI loads vault naming defaults while allowing explicit per-note article overrides',async t=>{
   const root=await fixture(t),file=path.join(root,'Fausto.md');await fs.writeFile(file,source);
-  await fs.writeFile(path.join(root,'.obsidian/metadata.json'),JSON.stringify({typeDisplayDefaults:{person:{defArt:'the'}}}));
+  await fs.mkdir(path.join(root,'_tools/Config'),{recursive:true});
+  await fs.writeFile(path.join(root,'_tools/Config/metadata.json'),JSON.stringify({typeDisplayDefaults:{person:{defArt:'the'}}}));
   let report=await runHeaderTool(['--vault',root,'--file','Fausto.md']);
   assert.match(report.files[0].after,/^# The Fausto\n/);
   await fs.writeFile(file,source.replace('species: human','species: human\ndisplayDefaults: {defArt: ""}'));
   report=await runHeaderTool(['--vault',root,'--file','Fausto.md']);assert.match(report.files[0].after,/^# Fausto\n/);
-  await fs.writeFile(path.join(root,'.obsidian/metadata.json'),'invalid JSON');
+  await fs.writeFile(path.join(root,'_tools/Config/metadata.json'),'invalid JSON');
   await fs.writeFile(file,'---\ntags: [session-note]\n---\n> [!taelgar-header]\n');
   report=await runHeaderTool(['--vault',root,'--file','Fausto.md']);
   assert.match(report.files[0].reason,/Header ineligible/,'ineligible notes never need naming rules or header detection');
@@ -179,7 +180,7 @@ test('CLI previews and removes headerVersion while preserving ordinary info call
 test('bulk mode skips infrastructure and unmarked notes, reports ambiguity, and does not write a batch with parse errors',async t=>{
   const root=await fixture(t);
   for(const [file,body] of Object.entries({'Fausto.md':source,'Unmarked.md':'Authored.','Ambiguous.md':'Authored.\n\n> [!taelgar-header]\n',
-    '.hidden/Hidden.md':source,'_scripts/Script.md':source,'_sessions/Session.md':source,'_DM_/Local.md':source})) {
+    '.hidden/Hidden.md':source,'_tools/Scripts/Script.md':source,'_sessions/Session.md':source,'_DM_/Local.md':source})) {
     await fs.mkdir(path.dirname(path.join(root,file)),{recursive:true});await fs.writeFile(path.join(root,file),body);
   }
   let report=await runHeaderTool(['--vault',root,'--all']);

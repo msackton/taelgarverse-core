@@ -1,4 +1,4 @@
-# Copy to assets/maps/map-style.yaml. Save to update open maps in Obsidian.
+# Copy to _tools/Config/map-style.yaml. Save to update open maps in Obsidian.
 # Omitted fields use the built-in style. All pixel sizes are CSS screen pixels.
 version: 1
 

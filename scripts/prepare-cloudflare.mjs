@@ -1,3 +1,4 @@
+import {displayMetadataPath} from '../src/vault-paths.mjs';
 import {readVaultCampaignRegistry} from '../src/vault-campaigns.mjs';
 import {readVaultCampaignSource} from '../src/vault-campaign-records.mjs';
 import {compileCampaignSnapshots} from '../src/snapshot-campaigns.mjs';
@@ -58,7 +59,7 @@ export async function prepareContent(settings=loadSettings(),output=path.join(RO
   const eventData=await timed('Compiling authored event sources',()=>compileEvents(store,path.join(output,'event-source-cache.json')));
   await timed('Preparing map tiles',()=>prepareMaps(store,path.join(ROOT,'.cache/maps'),derivativeCache,{homeSource,campaignHomes}));
   const materialization=materialize ? await timed('Materializing Dataview queries',()=>materialize(store)) : undefined;
-  const coreMeta=JSON.parse(fs.readFileSync(path.join(settings.vault_dir,'.obsidian/metadata.json'),'utf8'));
+  const coreMeta=JSON.parse(fs.readFileSync(path.join(settings.vault_dir,displayMetadataPath),'utf8'));
   const cleanup=await timed('Removing unsupported fences and empty headings',()=>cleanupPublicationStore(store));
   log('Omitted '+cleanup.omitted.length+' unsupported fences and '+cleanup.sectionsRemoved+' empty headings.');
   if(writePreparedNotes)await saveWorkingNotes(store);

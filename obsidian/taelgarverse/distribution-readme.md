@@ -73,8 +73,7 @@ Use `--report` for JSON, `--errors` for problems and `--check` for a read-only
 exit-code check. Untagged notes and excluded tag types are skipped.
 The website generates headers from native callouts authored in the vault.
 
-Header blocks require the Taelgar vault's `metadata.json` in its Obsidian
-configuration folder and `_sessions/campaign-registry.json` and its campaign index notes. Dataview and
+Header blocks require the Taelgar vault's `_tools/Config/metadata.json` and `_tools/Config/campaign-registry.json` and its campaign index notes. Dataview and
 CustomJS are not required for these blocks; existing body queries still need
 their existing plugins. Dates follow an active CustomJS override, the note's
 `pageTargetDate`, the campaign selected in Taelgarverse, Fantasy Calendar, or
@@ -164,7 +163,7 @@ interaction inputs. Links open full session notes and
 campaign references natively in Obsidian; beat and transcript links are omitted,
 including modified clicks to open another pane.
 
-Interactions require `_sessions/campaign-registry.json` and its campaign index notes. Session membership
+Interactions require `_tools/Config/campaign-registry.json` and its campaign index notes. Session membership
 comes from local `_sessions/<campaign>/<session>/cleaned/*-session-recap.md` files;
 sessions without those files use the official session-note fallback.
 They do not require a website connection, Dataview, CustomJS, or header display

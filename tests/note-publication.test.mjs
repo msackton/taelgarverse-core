@@ -29,7 +29,7 @@ test('publication filters whole-note exclusions and secret spans from stores, sn
     'String.md':'---\nnoPublish: "true"\n---\nA string is not a boolean.',
   };
   for(const [relative,source] of Object.entries(sources))write(vault,relative,source);
-  writeCampaignIndex(vault);write(vault,'.obsidian/metadata.json','{}');
+  writeCampaignIndex(vault);write(vault,'_tools/Config/metadata.json','{}');
   write(vault,'_website/home.md','# Homepage\n\n%%SECRET SECRET_HOME_CANARY %%\n');
   write(vault,'_website/navigation.md','- [[Public]]\n%%SECRET SECRET_NAV_CANARY %%\n');
   write(vault,'_website/test-campaign.md','---\ncampaigns: []\n---\n# Campaign home\n\n%%SECRET SECRET_CAMPAIGN_HOME_CANARY %%\n');

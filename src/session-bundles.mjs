@@ -1,4 +1,4 @@
-// Keep the folder grammar in sync with the vault's _scripts/session_bundles.py.
+// Keep the folder grammar in sync with the vault's _tools/Scripts/session_bundles.py.
 const numberedBundle = /^[a-z0-9]+(?:-[a-z0-9]+)*-([0-9]{3}|[1-9][0-9]{3,})(\.[0-9]+)?$/;
 
 export function sessionNumber(value) {

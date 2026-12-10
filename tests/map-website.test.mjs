@@ -29,7 +29,7 @@ const configs=html=>{const $=load(html);return $('.leaflet-map').toArray().map(e
 async function fixture(t,{width=2308,height=96,sourceOffset=[0,0]}={}){
   const directory=await fs.mkdtemp(path.join(ROOT,'.cache','map-website-'));
   t.after(async()=>{const root=await fs.realpath(directory);assert.ok(isInside(ROOT,root));assert.match(path.basename(root),/^map-website-/);await fs.rm(root,{recursive:true,force:true});});
-  for(const folder of ['assets/maps','Other','_scripts','.obsidian','_website'])await fs.mkdir(path.join(directory,folder),{recursive:true});
+  for(const folder of ['assets/maps','Other','_tools/Config','_website'])await fs.mkdir(path.join(directory,folder),{recursive:true});
   const image=await sharp({create:{width,height,channels:3,background:'#e0efdd'}}).png().toBuffer();
   const imageFile=path.join(directory,'assets/maps/core.png'),manifestFile=path.join(directory,'assets/maps/core.map.json');
   const manifest={version:2,image:'core.png',sourceOffset};
@@ -42,7 +42,7 @@ async function fixture(t,{width=2308,height=96,sourceOffset=[0,0]}={}){
   await fs.writeFile(path.join(directory,'Map.md'),fence(block)+'\n\n'+fence({...block,id:'second',crop:{x:sourceOffset[0]+150,y:sourceOffset[1]+10,width:50,height:70}}));
   await fs.writeFile(path.join(directory,'assets/maps/recipe.json'),'{}');
   const {input}=headerFixture();
-  await fs.writeFile(path.join(directory,'.obsidian/metadata.json'),JSON.stringify(input.coreMeta));
+  await fs.writeFile(path.join(directory,'_tools/Config/metadata.json'),JSON.stringify(input.coreMeta));
   writeCampaignIndex(directory,input.registry);
   const settings={...testSettings(),vault_dir:directory,source_dir:directory,home_source:null,nav_source:null};
   return {directory,image,imageFile,manifestFile,manifest,block,settings,store:()=>new Store(settings)};
@@ -237,7 +237,7 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
   const f=await fixture(t,{sourceOffset:[2100,3100]});
   const placeNote=(metadata,fields)=>'---\ntags: [place]\ntypeOf: settlement\n'+metadata+'\n---\n# Place\n\n%%^Metadata:map:v2%%\nlocations:\n  - map: world\n    '+fields+'\n%%^End%%\n';
   const pin='locator: {x: 2140, y: 3120}\n    importance: regional\n    symbol: auto\n    label: true';
-  await fs.writeFile(path.join(f.directory,'assets/maps/map-style.yaml'),'version: 1\nsymbols:\n  default: {world: triangle, regional: triangle, local: triangle, detail: triangle}\n  byType: {settlement: {regional: square}}\nlabels: {color: "#123456"}');
+  await fs.writeFile(path.join(f.directory,'_tools/Config/map-style.yaml'),'version: 1\nsymbols:\n  default: {world: triangle, regional: triangle, local: triangle, detail: triangle}\n  byType: {settlement: {regional: square}}\nlabels: {color: "#123456"}');
   await fs.writeFile(path.join(f.directory,'Market.md'),placeNote('name: Old Market',pin));
   await fs.writeFile(path.join(f.directory,'Wood.md'),placeNote('','importance: realm\n    label: {at: {x: 2260, y: 3120}, angle: -25}').replace('Metadata:map:v2','  metadata:map:v2  '));
   await fs.writeFile(path.join(f.directory,'Hidden.md'),placeNote('noPublish: true',pin));
@@ -295,9 +295,9 @@ test('prepared maps survive Node and compiled Worker rendering with fetchable as
 });
 
 
-test('symbol-rule changes reach the working vault and invalidate the publication fingerprint',async t=>{
+test('working-vault builds read map style from the source vault and include it in the publication fingerprint',async t=>{
   const f=await fixture(t,{width:210,height:96});
-  const filename='assets/maps/map-style.yaml';
+  const filename='_tools/Config/map-style.yaml';
   const rules='version: 1\nsymbols:\n  default: {world: triangle, regional: triangle, local: dot, detail: dot}';
   await fs.writeFile(path.join(f.directory,filename),rules);
   const working=await fs.mkdtemp(path.join(ROOT,'.cache','poi-working-'));await fs.rmdir(working);

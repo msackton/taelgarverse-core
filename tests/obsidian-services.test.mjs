@@ -45,7 +45,7 @@ function host(){
     vault:{...vault,configDir:'custom-config',getRoot:()=>({path:''}),getMarkdownFiles:()=>files,getAbstractFileByPath:path=>files.find(file=>file.path===path) || indexed.files.get(path),
       adapter:{read:async path=>{
         reads.push(path);
-        if(path==='custom-config/metadata.json')return JSON.stringify(input.coreMeta);
+        if(path==='_tools/Config/metadata.json')return JSON.stringify(input.coreMeta);
         if(path===calendarDefinitionsPath)return JSON.stringify(calendarData);
         return JSON.stringify(indexed.index);
       }},cachedRead:async()=>''},
@@ -78,14 +78,14 @@ test('snapshot consumers coalesce reads, share immutable metadata, and invalidat
     const stop=h.plugin.snapshots.subscribe(()=>{changes++;});
     const [first,second]=await Promise.all([h.plugin.snapshots.getSnapshot(),h.plugin.snapshots.getSnapshot()]);
     assert.equal(first,second);assert.equal(h.reads.length,2);
-    assert.ok(h.reads.includes('custom-config/metadata.json'));
+    assert.ok(h.reads.includes('_tools/Config/metadata.json'));
     const alice=h.files.find(file=>file.basename==='Alice');alice.metadata.name='Updated Alice';
     h.cache.trigger('changed',alice);h.cache.trigger('resolved');h.flush();assert.equal(changes,1);
     const updated=await h.plugin.snapshots.getSnapshot();assert.notEqual(updated,first);
     assert.equal(updated.runtime.resolve('Alice').metadata.name,'Updated Alice');
     assert.equal(first.runtime.resolve('Alice').metadata.name,undefined,'existing renders keep their original frozen input');
     assert.throws(()=>{updated.runtime.resolve('Alice').metadata.name='Mutated';},TypeError);
-    for(const path of ['custom-config/metadata.json','_sessions/campaign-registry.json']){
+    for(const path of ['_tools/Config/metadata.json','_tools/Config/campaign-registry.json']){
       h.vault.trigger('modify',{path});h.flush();assert.equal(h.plugin.snapshots.snapshot,null);
       await h.plugin.snapshots.getSnapshot();
     }
@@ -98,8 +98,8 @@ test('snapshot invalidation during a read cannot restore stale metadata and fail
   const h=host();let release;
   try{
     const normal=h.app.vault.adapter.read;
-    h.app.vault.adapter.read=path=>path==='custom-config/metadata.json' && !release?
-      new Promise(resolve=>{release=()=>resolve(JSON.stringify({...h.input.coreMeta,generation:'stale'}));}):Promise.resolve(JSON.stringify(path==='custom-config/metadata.json'?{...h.input.coreMeta,generation:'fresh'}:h.indexed.index));
+    h.app.vault.adapter.read=path=>path==='_tools/Config/metadata.json' && !release?
+      new Promise(resolve=>{release=()=>resolve(JSON.stringify({...h.input.coreMeta,generation:'stale'}));}):Promise.resolve(JSON.stringify(path==='_tools/Config/metadata.json'?{...h.input.coreMeta,generation:'fresh'}:h.indexed.index));
     const stale=h.plugin.snapshots.getSnapshot();h.plugin.snapshots.invalidate();
     const fresh=await h.plugin.snapshots.getSnapshot();release();
     assert.equal(await stale,fresh);assert.equal(fresh.runtime.coreMeta.generation,'fresh');
@@ -112,7 +112,7 @@ test('snapshot invalidation during a read cannot restore stale metadata and fail
 
 test('unloading the snapshot service rejects pending readers and cancels queued notifications',async()=>{
   const h=host();let release,notifications=0;
-  h.app.vault.adapter.read=path=>path==='custom-config/metadata.json'?new Promise(resolve=>{release=()=>resolve(JSON.stringify(h.input.coreMeta));}):Promise.resolve(JSON.stringify(h.indexed.index));
+  h.app.vault.adapter.read=path=>path==='_tools/Config/metadata.json'?new Promise(resolve=>{release=()=>resolve(JSON.stringify(h.input.coreMeta));}):Promise.resolve(JSON.stringify(h.indexed.index));
   h.plugin.snapshots.subscribe(()=>{notifications++;});
   const pending=h.plugin.snapshots.getSnapshot();h.plugin.snapshots.invalidate();h.dispose();release();
   await assert.rejects(pending,/snapshot service has unloaded/);h.flush();
@@ -163,7 +163,7 @@ test('relationships survive unloading Headers and calendar changes reach shared 
     const calendar=h.feature(h.api.CalendarFeature);await calendar.setEnabled(true);
     await calendar.selectCampaign('custom');await calendar.setCustomDate('1748-04-06');
     assert.ok(changes>0);assert.equal((await relationships.data()).graph.date,'1748-04-06');
-    assert.equal(h.reads.filter(path=>path==='custom-config/metadata.json').length,2,'date changes reuse the metadata snapshot');
+    assert.equal(h.reads.filter(path=>path==='_tools/Config/metadata.json').length,2,'date changes reuse the metadata snapshot');
     assert.ok(h.reads.slice(reads).includes(calendarDefinitionsPath),'Calendar reads definitions separately from the metadata snapshot');
     await calendar.setEnabled(false);
     assert.equal(h.plugin.dates.getDate({},snapshot.fallback),snapshot.fallback);

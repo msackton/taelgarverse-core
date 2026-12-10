@@ -195,7 +195,7 @@ test('an open Obsidian calendar and its conversion API follow vault definition c
     await h.feature.refresh();
     assert.equal(dataviewRefreshes(),refreshes+1,'unchanged definitions do not trigger another Dataview refresh');
     h.calendarText=undefined;h.vault.trigger('delete',file);await pause(230);await h.feature.ready;
-    assert.match(root.querySelector('.tc-status').textContent,/Cannot read Background\/Calendar Definitions\.json/);
+    assert.match(root.querySelector('.tc-status').textContent,/Cannot read _tools\/Config\/Calendar Definitions\.json/);
     assert.equal(root.querySelectorAll('.tc-moon-icon').length,0);
     assert.throws(()=>api.resolveDate('1748-03-17'),/File missing/);
 

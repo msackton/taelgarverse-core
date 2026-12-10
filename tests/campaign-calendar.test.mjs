@@ -22,7 +22,7 @@ test('weekday columns agree with both vault session anchors across 34 no-leap ye
 test('the calendar uses website session ranking, aliases and latest session end date',()=>{
   const notes=[session('Campaigns/A/Old.md',{DR:'1750-01-01'}),session('Campaigns/A/New.md',{campaign:'Campaign A',realWorldDate:'2026-01-01',DR:'1748-07-19',DR_end:'1748-07-23'}),
     session('Campaigns/A/Hidden.md',{realWorldDate:'2025-01-01',DR:'1748-07-01',excludePublish:['all']}),
-    session('Campaigns/B/B.md',{campaign:'Beta',DR:'1715-05-02'}),session('_templates/Session.md',{realWorldDate:'zzz',DR:null}),session('Worldbuilding/Session.md',{realWorldDate:'zzz',DR:null})];
+    session('Campaigns/B/B.md',{campaign:'Beta',DR:'1715-05-02'}),session('_tools/Templates/Session.md',{realWorldDate:'zzz',DR:null}),session('Worldbuilding/Session.md',{realWorldDate:'zzz',DR:null})];
   const state=calendarContext(notes,registry,'a');
   assert.equal(state.context.id,'alpha');assert.equal(state.context.date,'1748-07-23');assert.equal(state.context.source,'Campaigns/A/New.md');
   assert.equal(calendarContext(notes,registry,'modern').context.date,'1748-07-23');
@@ -93,6 +93,6 @@ test('custom date resolution remains independent of session dates and validates 
 });
 
 test('calendar session sources exclude templates, private folders, and generated paths',()=>{
-  for(const path of ['_templates/Session.md','_DM_/Secret.md','Worldbuilding/Session.md','.obsidian/Session.md','assets/DM/Session.md','AGENTS.md'])assert.equal(calendarSourcePath(path),false,path);
+  for(const path of ['_tools/Templates/Session.md','_DM_/Secret.md','Worldbuilding/Session.md','.obsidian/Session.md','assets/DM/Session.md','AGENTS.md'])assert.equal(calendarSourcePath(path),false,path);
   assert.equal(calendarSourcePath('Campaigns/A/Session.md'),true);
 });

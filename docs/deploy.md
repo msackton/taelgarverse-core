@@ -820,7 +820,7 @@ another working directory; absolute paths inside the vault also work.
 
 `--dir "People"` recursively visits Markdown in that directory and its
 subdirectories. Use `--dir .` for the whole vault, equivalent to `--all`. Both
-directory modes exclude dot directories, `node_modules`, `_scripts` and
+directory modes exclude dot directories, `node_modules`, `_tools` and
 `_sessions`. Selecting an excluded directory (or a directory within one), a file,
 a symlink or a path outside the vault is rejected; a missing directory is an error.
 Empty directories produce a zero-file report. All existing preview, `--write`,

@@ -36,7 +36,7 @@ function fixture(t) {
     write(root,'Campaigns/Cleenseau Campaign/Chats-extra/Public.md','# Extra');
   }
   writeCampaignIndex(vault);
-  write(vault,'.obsidian/metadata.json','{}');
+  write(vault,'_tools/Config/metadata.json','{}');
   const marker=write(vault,chats+'/.nopublish','Excluded from publication.');
   const settings={vault_dir:vault,source_dir:exported,default_date:'1750-01-01',campaigns:[],home_source:null,nav_source:null};
   return {directory,vault,exported,write,marker,settings};

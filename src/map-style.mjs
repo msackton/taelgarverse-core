@@ -1,7 +1,7 @@
 import {MAP_IMPORTANCE} from './map-importance.mjs';
 import {SQUARE_GRID} from './map-square-grid.mjs';
 
-export const MAP_STYLE_PATH = 'assets/maps/map-style.yaml';
+export const MAP_STYLE_PATH = '_tools/Config/map-style.yaml';
 export const pinSides = ['right','left','topRight','bottomRight','topLeft','bottomLeft','top','bottom'];
 const tierNames = MAP_IMPORTANCE.map(({value}) => value);
 const tierMap = values => Object.fromEntries(tierNames.map((name,i) => [name,values[i]]));

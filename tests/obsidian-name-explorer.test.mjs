@@ -238,7 +238,7 @@ test('name vocabulary follows the Ruby list declarations and matches exact and p
     nameGovernanceSource.replace('"inherited from"','yes'),
     nameGovernanceSource.replace('"inherited from"',''),
     nameGovernanceSource.replace('linterOpenNameStatuses:: "proposed"','linterOpenNameStatuses:: "unknown-state"')]) {
-    assert.throws(()=>parseNameGovernance(broken),/_MoC\/Name Metadata\.md/);
+    assert.throws(()=>parseNameGovernance(broken),/_vault\/Name Metadata\.md/);
   }
 });
 
@@ -284,7 +284,7 @@ test('missing and invalid governance explain how to recover, and creating or rep
   const declaration=h.files.get(nameGovernancePath);
   h.files.delete(nameGovernancePath);
   await h.commands.get('open-name-explorer').callback();
-  assert.match(h.root.querySelector('[role=status]').textContent,/Restore _MoC\/Name Metadata\.md/);
+  assert.match(h.root.querySelector('[role=status]').textContent,/Restore _vault\/Name Metadata\.md/);
   const view=[...h.feature.views][0];
   h.files.set(nameGovernancePath,declaration);
   h.contents.set(nameGovernancePath,'# Empty\n');

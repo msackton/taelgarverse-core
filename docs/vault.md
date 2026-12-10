@@ -302,7 +302,7 @@ The plugin also installs a self-contained `header-tool.cjs` in its own directory
 See [standalone and bulk commands](deploy.md#saved-header-commands) for use outside
 Obsidian. Select one note with `--file`, a recursive vault-relative directory
 with `--dir`, or the whole vault with `--all`. Both directory modes exclude dot
-directories, `node_modules`, `_scripts` and `_sessions`, and skip symlinks;
+directories, `node_modules`, `_tools` and `_sessions`, and skip symlinks;
 `--dir` cannot select an excluded directory or leave the vault. Bulk editing
 previews changes by default and is a separate operation from content publication.
 
@@ -687,7 +687,7 @@ gets its own dot alongside the registered campaigns. It supplies the same date
 API used by CustomJS, headers, indexes, and interactions. Settings contain the date
 controls; the calendar opens from the ribbon or command palette.
 
-Edit `Background/Calendar Definitions.json` in the active vault to maintain the calendar. The `calendars` entries hold IDs, month lengths, calibration dates, and regnal or dynastic successions. DR also defines its month names, weekday names, and weekday anchor here. The `moon` entry holds the lunar period, a full-phase anchor, and the durations of full and dark. Editing this file refreshes the enabled calendar. See [calendar definition fields](architecture.md#calendar-definition-fields) for the accepted definitions.
+Edit `_tools/Config/Calendar Definitions.json` in the active vault to maintain the calendar. The `calendars` entries hold IDs, month lengths, calibration dates, and regnal or dynastic successions. DR also defines its month names, weekday names, and weekday anchor here. The `moon` entry holds the lunar period, a full-phase anchor, and the durations of full and dark. Editing this file refreshes the enabled calendar. See [calendar definition fields](architecture.md#calendar-definition-fields) for the accepted definitions.
 
 Every Taelgar calendar has 365-day years. A calendar can mark days outside
 months or weekdays and give them display labels. The grid shows these days
@@ -769,7 +769,7 @@ Notes omitted by `noPublish`, stub tags or folder markers are not published.
 If the latest included session has no full date, the campaign cannot be selected,
 even if an older session has one. A flashback can move the campaign's date backward.
 
-The website and Obsidian plugin read campaign IDs from `_sessions/campaign-registry.json` and display names and paths from its index notes.
+The website and Obsidian plugin read campaign IDs from `_tools/Config/campaign-registry.json` and display names and paths from its index notes.
 For example, **Dunmar Frontier** uses the code **`dufr`** in comment markers. The note's `campaign` property can match the registered name,
 code, ID, or alias.
 
@@ -1210,8 +1210,8 @@ The website also uses a few files that are not published as articles:
 
 | File in the vault | Purpose |
 | --- | --- |
-| `.obsidian/metadata.json` | Shared defaults for names and header display. |
-| `_sessions/campaign-registry.json` | Campaign IDs and paths to index notes. |
+| `_tools/Config/metadata.json` | Shared defaults for names and header display. |
+| `_tools/Config/campaign-registry.json` | Campaign IDs and paths to index notes. |
 
 Changes to the two JSON files take effect after publishing content again.
 Header logic lives in `src/header-core/`. Changes use the website code release

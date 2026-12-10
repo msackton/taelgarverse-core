@@ -1,3 +1,4 @@
+import {displayMetadataPath} from './vault-paths.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -13,7 +14,7 @@ export const headerToolUsage=`Taelgarverse header tool
   Header edits remove the top-level headerVersion field and preserve other frontmatter and ordinary info callouts.
   Choose exactly one of --file, --dir or --all; file/directory paths are vault-relative.
   --dir recursively scans one directory inside the vault (use . for the whole vault).
-  --dir and --all scan Markdown outside dot directories, node_modules, _scripts and _sessions.
+  --dir and --all scan Markdown outside dot directories, node_modules, _tools and _sessions.
   Directory symlinks are not followed.
   Untagged notes and session-note/meta/background/source/story tags are skipped,
   including descendant tags, even with --add or an existing header.
@@ -75,14 +76,14 @@ async function inferredVault(scriptPath) {
   return path.resolve(directory,'../../..');
 }
 
-const excludedDirectory=name=>name.startsWith('.') || ['node_modules','_scripts','_sessions'].includes(name);
+const excludedDirectory=name=>name.startsWith('.') || ['node_modules','_tools','_sessions'].includes(name);
 
 async function checkedDirectory(root,directory) {
   const absolute=path.resolve(root,directory);
   if(absolute!==root && !inside(root,absolute))throw new Error('The directory must be inside the vault.');
   let current=root;
   for(const name of path.relative(root,absolute).split(path.sep).filter(Boolean)) {
-    if(excludedDirectory(name))throw new Error('The directory cannot be inside dot directories, node_modules, _scripts or _sessions.');
+    if(excludedDirectory(name))throw new Error('The directory cannot be inside dot directories, node_modules, _tools or _sessions.');
     current=path.join(current,name);
     const stat=await fs.lstat(current);
     if(stat.isSymbolicLink() || !stat.isDirectory())throw new Error('The directory must be a real directory, not a file or symlink.');
@@ -138,13 +139,8 @@ export async function runHeaderTool(args,{cwd=process.cwd(),scriptPath=process.a
   const results=[],plans=[];
   let nameRules;
   const loadNameRules=()=>nameRules ??= (async()=>{
-    // Infer a non-default Obsidian config directory when running its installed
-    // tool; an explicit different --vault uses that vault's normal .obsidian.
-    const scriptDirectory=path.dirname(path.resolve(scriptPath || 'header-tool.cjs'));
-    const config=path.basename(path.dirname(scriptDirectory))==='plugins' && path.resolve(scriptDirectory,'../../..')===root ?
-      path.resolve(scriptDirectory,'../..') : path.join(root,'.obsidian');
     let source;
-    try{source=await fs.readFile(path.join(config,'metadata.json'),'utf8');}
+    try{source=await fs.readFile(path.join(root,displayMetadataPath),'utf8');}
     catch(error){if(error.code==='ENOENT')return undefined;throw error;}
     const rules=JSON.parse(source);
     if(!rules || typeof rules!=='object' || Array.isArray(rules))throw new Error('metadata.json must contain a mapping.');

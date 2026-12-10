@@ -18,7 +18,7 @@ const require=createRequire(import.meta.url),settings=testSettings();
 const compiled=await build({absWorkingDir:ROOT,stdin:{contents:"export * from './obsidian/taelgarverse/features/headers.mjs';"+serviceExports,resolveDir:ROOT},write:false,
   bundle:true,platform:'node',format:'cjs',external:['obsidian','@codemirror/state','@codemirror/view'],logLevel:'silent'});
 const sources=JSON.parse(fs.readFileSync(new URL('./fixtures/bio-blocks.json',import.meta.url),'utf8'));
-const coreMeta=JSON.parse(fs.readFileSync(path.join(settings.vault_dir,'.obsidian/metadata.json'),'utf8'));
+const coreMeta=JSON.parse(fs.readFileSync(path.join(settings.vault_dir,'_tools/Config/metadata.json'),'utf8'));
 const registry=JSON.parse(fs.readFileSync(path.join(settings.vault_dir,'_scripts/session_note_campaigns.json'),'utf8'));
 
 const indexed=indexedCampaigns(registry);

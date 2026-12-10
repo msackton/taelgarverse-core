@@ -30,7 +30,7 @@ the view, add a full DR date, for example `date: 1748-05-05`. An explicit
 `date: modern` has the same behavior as omitting the field.
 
 `campaigns` accepts a YAML list or comma-separated string. Use canonical lowercase
-campaign IDs from `_sessions/campaign-registry.json` whose index notes have
+campaign IDs from `_tools/Config/campaign-registry.json` whose index notes have
 `canon: canonical` and `main` as their sole continuity. `campaigns: all` selects
 every eligible campaign. `campaigns: []` selects shared content without campaign
 blocks. A multi-campaign page can include eligible campaigns without a dated

@@ -216,7 +216,7 @@ blocks, with POV adding an effective whole-page date gate, or adopt a different
 representation for multi-POV content. Neither approach is selected. Evaluate
 them against the intended reader behavior and the authoring burden above.
 
-The existing vault specification, `_MoC/Temporal POV Metadata.md`, defines POV
+The existing vault specification, `_vault/Temporal POV Metadata.md`, defines POV
 as an editorial reading position rather than a validity interval. Comparison
 rules for years, decades, `modern`, and `undated`, along with the relationship
 to authored date blocks, remain to be worked out before implementation.

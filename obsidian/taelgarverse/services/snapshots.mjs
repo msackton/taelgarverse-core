@@ -1,3 +1,4 @@
+import {displayMetadataPath} from '../../../src/vault-paths.mjs';
 import {Component} from 'obsidian';
 import {createHeaderSnapshot} from '../../../src/header-core/index.mjs';
 import {calendarDefinitionsPath} from '../../../src/calendar-engine.mjs';
@@ -7,7 +8,7 @@ import {readCampaignRegistrySource, registryPath} from './campaign-registry.mjs'
 
 export async function readObsidianSnapshot(app) {
   const [coreMeta,{registry,index},calendarDefinitions] = await Promise.all([
-    app.vault.adapter.read((app.vault.configDir || '.obsidian') + '/metadata.json').then(JSON.parse),
+    app.vault.adapter.read(displayMetadataPath).then(JSON.parse),
     readCampaignRegistrySource(app),
     app.vault.getAbstractFileByPath?.(calendarDefinitionsPath)
       ? app.vault.adapter.read(calendarDefinitionsPath).then(JSON.parse) : undefined,
@@ -29,7 +30,7 @@ export class ObsidianSnapshotService extends Component {
     for(const [target,names] of [[this.app.metadataCache,['changed','resolved']],[this.app.vault,['create','rename','delete']]])
       if(target?.on)for(const name of names)this.registerEvent(target.on(name,invalidate));
     if(this.app.vault.on)this.registerEvent(this.app.vault.on('modify',file=>{
-      if(file?.path===(this.app.vault.configDir || '.obsidian')+'/metadata.json' || file?.path===registryPath || file?.path===calendarDefinitionsPath)this.invalidate();
+      if(file?.path===displayMetadataPath || file?.path===registryPath || file?.path===calendarDefinitionsPath)this.invalidate();
     }));
   }
   subscribe(listener){

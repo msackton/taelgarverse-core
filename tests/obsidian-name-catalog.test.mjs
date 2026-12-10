@@ -20,7 +20,7 @@ const path='Things/Harp.md';
 test('content scope includes primary sources, objects, events and tentative notes; skips infrastructure',()=>{
   for(const file of ['Worldbuilding/Tentative/Example.md','Primary Sources/A Book.md',path,'Events/Treaty.md'])
     assert.equal(nameExplorerPath(file),true);
-  for(const file of ['_MoC/Name Metadata.md','_sessions/A.md','Worldbuilding/Agentic Review/Names.md',
+  for(const file of ['_vault/Name Metadata.md','_sessions/A.md','Worldbuilding/Agentic Review/Names.md',
     'Things/_generated/Summary.md','Things/AGENTS.md','.obsidian/file.md','Things/cover.png'])
     assert.equal(nameExplorerPath(file),false);
   const item=recordFor('Primary Sources/A Book.md',note('source'));

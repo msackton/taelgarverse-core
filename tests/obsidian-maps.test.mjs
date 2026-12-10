@@ -231,7 +231,8 @@ test('Photoshop POI export downloads a complete fresh snapshot from a disposable
   t.after(()=>fs.rm(directory,{recursive:true,force:true}));
   await fs.mkdir(path.join(directory,'Places'));
   await fs.mkdir(path.join(directory,'assets/maps'),{recursive:true});
-  const defaultsPath='assets/maps/map-style.yaml';
+  await fs.mkdir(path.join(directory,'_tools/Config'),{recursive:true});
+  const defaultsPath='_tools/Config/map-style.yaml';
   const rules=`version: 1
 symbols:
   default: {world: square, continent: square, regional: square, realm: triangle, local: dot, detail: diagonal-square}

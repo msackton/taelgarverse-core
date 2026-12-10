@@ -1,3 +1,4 @@
+import {displayMetadataPath} from '../../../src/vault-paths.mjs';
 import {Component,MarkdownRenderChild,MarkdownRenderer,Notice} from 'obsidian';
 import {renderHeaderCallout} from '../../../src/header-core/index.mjs';
 import {escapeHtml} from '../../../src/common.mjs';
@@ -107,7 +108,7 @@ export class HeadersFeature extends Component {
       const source=editor.getValue(),eligibility=headerSourceEligibility(source);
       if(!eligibility.eligible){new Notice(eligibility.reason);return {status:'skipped',reason:eligibility.reason};}
       let coreMeta;
-      try{coreMeta=JSON.parse(await this.app.vault.adapter.read((this.app.vault.configDir || '.obsidian')+'/metadata.json'));}
+      try{coreMeta=JSON.parse(await this.app.vault.adapter.read(displayMetadataPath));}
       catch(error){if(error.code!=='ENOENT')throw error;}
       if(coreMeta!==undefined && (!coreMeta || typeof coreMeta!=='object' || Array.isArray(coreMeta)))throw new Error('metadata.json must contain a mapping.');
       if(editor.getValue()!==source || view && view.file?.path!==file.path) {

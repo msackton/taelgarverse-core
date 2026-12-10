@@ -1,7 +1,7 @@
 import {compileCalendarRegistry} from './calendar-registry.mjs';
 import {parseCalendarDate, parseDynasticDate} from './calendar-date.mjs';
 
-export const calendarDefinitionsPath = 'Background/Calendar Definitions.json';
+export const calendarDefinitionsPath = '_tools/Config/Calendar Definitions.json';
 
 export function createCalendarBackend(data) {
   const {clock, defaultCalendar, calendars, regnalOwners, dynastyOwners} = compileCalendarRegistry(data);

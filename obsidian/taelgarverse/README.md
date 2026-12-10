@@ -24,7 +24,7 @@ or conflicting reading for that form. You can keep editing without resolving it
 or adding a source note. Accepting that form’s pronunciation updates frontmatter
 and its eligible saved header. Accepting another form updates that entry alone.
 The explorer reads the allowed statuses, open statuses, and pronunciation
-placeholders from `_MoC/Name Metadata.md`. It displays existing proposals for
+placeholders from `_vault/Name Metadata.md`. It displays existing proposals for
 review. The lint skill produces proposed pronunciations. **Accept form without pronunciation** adopts the form and omits
 its pronunciation. Select each lint finding you resolved, choose **Preview
 changes**, then **Save** or **Save and next**. Saving preserves unrelated findings.
@@ -150,7 +150,7 @@ Between those dates, they appear under a collapsed **Ongoing** section in the
 day panel. In a `taelgar-events` timeline, set `dateCalendar: DN`
 or another calendar ID to choose the reckoning for the Date column.
 
-The active vault's `Background/Calendar Definitions.json` supplies the calendars,
+The active vault's `_tools/Config/Calendar Definitions.json` supplies the calendars,
 reign starts, month and weekday labels, and lunar settings. Its `moon` entry
 sets the **708-hour cycle**, the start of the full phase, and the **64-hour
 full and dark periods**. See the
@@ -183,9 +183,8 @@ Dates follow an existing CustomJS override when set, then the note's
 campaign API, use Fantasy Calendar or the Taelgar Calendarium calendar.
 Without those, use the latest campaign session date, falling back to DR
 1750-01-01. Headers refresh after metadata changes and detect calendar/override
-date changes within two seconds. The vault's `.obsidian/metadata.json` (or its
-custom configuration-folder equivalent) and `_sessions/campaign-registry.json` and its campaign index notes
-are required when headers, indexes, or relationships load a shared snapshot.
+date changes within two seconds. The display settings in `_tools/Config/metadata.json`, the registry in
+`_tools/Config/campaign-registry.json`, and its campaign index notes are required when headers, indexes, or relationships load a shared snapshot.
 Maps and Calendar can run without header display metadata.
 
 The plugin owns shared snapshot and date services independently of the header
@@ -271,7 +270,7 @@ interaction inputs. Links open full session notes and
 campaign references natively in Obsidian; beat and transcript links are omitted,
 including modified clicks to open another pane.
 
-Interactions require `_sessions/campaign-registry.json` and its campaign index notes. Session membership
+Interactions require `_tools/Config/campaign-registry.json` and its campaign index notes. Session membership
 comes from local `_sessions/<campaign>/<session>/cleaned/*-session-recap.md` files;
 sessions without those files use the official session-note fallback.
 They do not require a website connection, Dataview, CustomJS, or header display

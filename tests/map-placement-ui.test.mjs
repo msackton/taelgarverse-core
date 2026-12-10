@@ -23,7 +23,7 @@ const bundle=await build({absWorkingDir:ROOT,stdin:{contents:`
 const markdown=(type,body='',additional='')=>`---\ntags: [place]\ntypeOf: ${type}\n${additional}---\n\nProse.\n\n${body}`;
 const mapRecord=(version,body)=>`%%^Metadata:map:v${version}%%\nlocations:\n${body}\n%%^End%%\n`;
 const mapSource='assets/maps/current-world-map.map.json';
-const poiDefaults='assets/maps/map-style.yaml';
+const poiDefaults='_tools/Config/map-style.yaml';
 const plain=value=>JSON.parse(JSON.stringify(value));
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 

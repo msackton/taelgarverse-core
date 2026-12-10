@@ -5,8 +5,8 @@ import {stringify} from 'yaml';
 
 export function writeCampaignIndex(root, registry={campaigns:{example:{name:'Example',code:'example'}}}) {
   const {index,files}=indexedCampaigns(registry);
-  fs.mkdirSync(path.join(root,'_sessions'),{recursive:true});
-  fs.writeFileSync(path.join(root,'_sessions/campaign-registry.json'),JSON.stringify(index));
+  fs.mkdirSync(path.join(root,'_tools/Config'),{recursive:true});
+  fs.writeFileSync(path.join(root,'_tools/Config/campaign-registry.json'),JSON.stringify(index));
   for (const {path:target,metadata} of files.values()) {
     const file=path.join(root,target);
     fs.mkdirSync(path.dirname(file),{recursive:true});

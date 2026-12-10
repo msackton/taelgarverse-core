@@ -18,9 +18,9 @@ test('publication compiles session encounters without beat data, Worker matches 
   const directory=fs.mkdtempSync(path.join(ROOT,'.cache','interaction-worker-'));
   try {
     const original=testSettings(),vault=path.join(directory,'vault');fs.mkdirSync(vault);
-    fs.mkdirSync(path.join(vault,'_scripts'));
-    fs.mkdirSync(path.join(vault,'.obsidian'));
-    fs.copyFileSync(path.join(original.vault_dir,'.obsidian','metadata.json'),path.join(vault,'.obsidian','metadata.json'));
+
+    fs.mkdirSync(path.join(vault,'_tools/Config'),{recursive:true});
+    fs.copyFileSync(path.join(original.vault_dir,'_tools/Config','metadata.json'),path.join(vault,'_tools/Config','metadata.json'));
     writeCampaignIndex(vault,{campaigns:{cleenseau:{code:'clee',name:'Cleenseau',aliases:[],partyPage:'Party',campaignRoot:'Campaigns/Clee'},other:{code:'other',name:'Other',campaignRoot:'Campaigns/Other'}}});
     fs.writeFileSync(path.join(vault,'Person.md'),'---\nheaderVersion: 2023.11.25\ntags: [person]\nname: Person\nspecies: human\nwhereabouts: Inn\nknownTo: [clee]\ncampaignInfo: [{campaign: clee, date: 1720-01-01, type: fought alongside}]\n---\n# Person\n> [!taelgar-header]\n\nPerson biography.');
     fs.writeFileSync(path.join(vault,'Party.md'),'# Party');fs.writeFileSync(path.join(vault,'Inn.md'),'# Inn');
