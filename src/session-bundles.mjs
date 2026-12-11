@@ -6,6 +6,19 @@ export function sessionNumber(value) {
   return match ? match[1].replace(/^0+(?=[0-9])/, '') + (match[2] ?? '') : null;
 }
 
+// Compare the whole and point parts separately. Suffix width distinguishes 12.1 from 12.01.
+export function compareCampaignSessionNumbers(a,b) {
+  const left=sessionNumber(a)?.split('.'),right=sessionNumber(b)?.split('.');
+  if(!left || !right) return Number(!left)-Number(!right);
+  for(let i=0;i<Math.max(left.length,right.length);i++) {
+    if(left[i]===undefined || right[i]===undefined) return left.length-right.length;
+    const x=BigInt(left[i]),y=BigInt(right[i]);
+    if(x!==y) return x<y ? -1 : 1;
+    if(left[i]!==right[i]) return left[i].length-right[i].length;
+  }
+  return 0;
+}
+
 export function indexSessionBundles(registry, listFolders) {
   const byPath = new Map(), bySession = new Map();
   for (const [campaign, {sessionBundleDirectory: directory}] of Object.entries(registry.campaigns)) {

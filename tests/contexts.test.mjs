@@ -35,6 +35,19 @@ test('missing played dates fall back to session number and then DR ordering',() 
   assert.equal(contexts.resolve('first-campaign').date,'1700-01-01');
   assert.equal(contexts.resolve('second-campaign').date,'1722-01-01');
 });
+test('tied play dates rank point sessions by part before DR or source path', () => {
+  const entries = [
+    session('one',{sessionNumber:'012.10',realWorldDate:'2025-01-01',DR:'1700-01-01'}),
+    session('one',{sessionNumber:'12.1',realWorldDate:'2025-01-01',DR:'1720-01-01'}),
+    session('one',{sessionNumber:'12.2',realWorldDate:'2025-01-01',DR:'1730-01-01'}),
+    session('one',{sessionNumber:13,realWorldDate:'2024-12-31',DR:'1740-01-01'}),
+  ];
+  for (const order of [entries,entries.toReversed()]) {
+    const contexts = catalogue(order);
+    assert.equal(contexts.resolve('first-campaign').source,'one-012.10');
+    assert.equal(contexts.resolve('modern').date,'1700-01-01');
+  }
+});
 test('undated latest sessions disable preset instead of inventing date',() => {
   const contexts = catalogue([
     session('none',{sessionNumber:1,DR:'1720-01-01'}),

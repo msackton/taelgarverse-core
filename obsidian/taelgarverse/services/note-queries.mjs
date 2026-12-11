@@ -1,3 +1,4 @@
+import {compareCampaignSessionNumbers} from '../../../src/session-bundles.mjs';
 import {campaignWikiLink} from '../../../src/campaign-roster.mjs';
 import {createHeaderContext} from '../../../src/header-core/index.mjs';
 
@@ -13,6 +14,7 @@ export function installNoteQueryAPI(plugin, globals=globalThis) {
       const {dates,locations,names,templates} = createHeaderContext(runtime,{date:fallback});
 
       return Object.freeze({
+        compareSessionNumbers: compareCampaignSessionNumbers,
         getCampaigns() {
           return runtime.campaigns.map(({code,name,campaignRoot})=>({code,name,campaignRoot}));
         },

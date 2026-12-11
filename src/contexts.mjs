@@ -1,4 +1,5 @@
 import {RenderError, validateDate} from './common.mjs';
+import {compareCampaignSessionNumbers,sessionNumber} from './session-bundles.mjs';
 import {noteCampaignResolver} from './campaign-ownership.mjs';
 import {primaryOnce,resolveOnceTime} from './calendar-events.mjs';
 import {eventCalendarRuntime,resolveEventTime} from './event-time.mjs';
@@ -36,6 +37,11 @@ function sessionDate(metadata, backend, validate) {
 }
 function compareRanks(left,right,compareCalendarDates) {
   for (let i = 0; i < left.length; i++) {
+    if (i === 1) {
+      const order = compareCampaignSessionNumbers(left[i],right[i]);
+      if (order) return order;
+      continue;
+    }
     if (i === 2 && left[i] && right[i]) {
       const order = compareCalendarDates(left[i],right[i]);
       if (order) return order;
@@ -71,7 +77,7 @@ export class Contexts {
       const {type,campaign:code} = resolver.resolve(entry.id,entry.note.metadata);
       if (type !== 'session-note' || !campaigns.has(code)) continue;
       const metadata=entry.note.metadata,date=sessionDate(metadata,calendarBackend,validateCalendarDate);
-      const rank=[String(metadata.realWorldDate ?? ''),Number(metadata.sessionNumber) || 0,date || '',entry.id];
+      const rank=[String(metadata.realWorldDate ?? ''),sessionNumber(metadata.sessionNumber) ?? '0',date || '',entry.id];
       const previous=sessions.get(code);
       if(!previous || compareRanks(previous.rank,rank,compareCalendarDates)<=0)sessions.set(code,{date,source:entry.id,rank});
     }

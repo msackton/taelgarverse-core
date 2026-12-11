@@ -1,27 +1,18 @@
 import {filterComments} from './comments.mjs';
 import {scanCodeBlocks,scanSectionHeadings} from './markdown-fences.mjs';
-import {sessionNumber} from './session-bundles.mjs';
+import {compareCampaignSessionNumbers,sessionNumber} from './session-bundles.mjs';
 import {indexSessionNotes,sessionSources} from './session-note-sources.mjs';
 import {noteCampaignResolver} from './campaign-ownership.mjs';
 import {campaignRoster,campaignList as list,campaignNameKey as nameKey,campaignText as text} from './campaign-roster.mjs';
 import {campaignDates,dateSpan,mergeCampaignDates} from './campaign-dates.mjs';
+
+export {compareCampaignSessionNumbers};
 
 const distinct = (items,key) => [...new Map(items.map(item=>[key(item),item])).values()];
 const appearanceKey=person=>person.key;
 const attendanceKey=row=>[nameKey(row.player),row.role,row.character?.key].join('\0');
 const isAdventure=row=>row.kind==='adventure' || row.kind==='solo';
 const minimumPlayerSpeechMs=30_000;
-
-export function compareCampaignSessionNumbers(a,b) {
-  const left=a.split('.'),right=b.split('.');
-  for(let i=0;i<Math.max(left.length,right.length);i++) {
-    if(left[i]===undefined || right[i]===undefined) return left.length-right.length;
-    const x=BigInt(left[i]),y=BigInt(right[i]);
-    if(x!==y) return x<y ? -1 : 1;
-    if(left[i]!==right[i]) return left[i].length-right[i].length;
-  }
-  return 0;
-}
 
 export function discoverCampaignSessionNotes(store,registry) {
   const resolver=noteCampaignResolver(registry);

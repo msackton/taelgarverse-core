@@ -334,6 +334,10 @@ const hasMatchingNote = queries.isResolvable(locationReference, sourceNotePath);
 
 - `getCampaigns()` returns fresh records with `code`, `name`, and
   `campaignRoot` from the registered campaigns.
+- `compareSessionNumbers(a, b)` sorts whole and point sessions in sequence,
+  for example `12`, `"12.1"`, `"12.2"`, `"12.10"`, `13`. Padding on the whole
+  number is ignored. Equal point values with different spellings sort shortest
+  first. Missing or invalid numbers sort last.
 - `normalizeDR(value, {boundary})` returns a copy of the shared DR date record
   (including `sort`, `year`, and `display`), or `null` for a missing or
   unrecognized value. The boundary defaults to `start`. It preserves existing
@@ -656,9 +660,12 @@ previous date fallback. Campaign and custom-date settings are retained; their
 controls appear only while the calendar is enabled.
 
 Dates come from the website's `Contexts` implementation: rank session notes by
-play date, session number, DR date, and source path; use the latest session's full
-`DR_end` or `DR`. Only notes included in the published store supply website dates. Templates,
-private/generated folders, Worldbuilding, and `.nopublish` folders are excluded
+play date, session number, DR date, then source path. For tied play dates,
+compare the whole session and point suffix separately. Quote point numbers in
+YAML so `"12.10"` stays distinct from `"12.1"`. An unnumbered session retains
+rank zero here. Use the latest session's full `DR_end` or `DR`. Only notes included
+in the published store supply website dates. Templates, private/generated
+folders, Worldbuilding, and `.nopublish` folders are excluded
 before selecting sessions, as in the website's source store. A latest session
 without a usable date makes its campaign unavailable; the calendar does not
 silently pick an older session. By default, the legend and date dots show only

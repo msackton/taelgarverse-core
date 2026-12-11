@@ -77,6 +77,10 @@ test('campaign, DR date, and note formatting queries reuse shared domain rules',
   queries.getCampaigns()[0].name='Changed by caller';
   assert.equal(queries.getCampaigns()[0].name,'Demo Campaign');
 
+  const numbers = ['12.10',13,'12.01',12,'12.2','12.1',null];
+  assert.deepEqual(numbers.sort(queries.compareSessionNumbers),[12,'12.1','12.01','12.2','12.10',13,null]);
+  assert.equal(queries.compareSessionNumbers('012.10','12.10'),0);
+
   for (const value of [1748,'1748','1748-11','1748-11-19']) {
     assert.deepEqual(queries.normalizeDR(value),services.DateManager.normalizeDate(value,false));
     assert.deepEqual(queries.normalizeDR(value,{boundary:'end'}),services.DateManager.normalizeDate(value,true));
