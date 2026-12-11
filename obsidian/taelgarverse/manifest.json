@@ -1,7 +1,7 @@
 {
   "id": "taelgarverse",
   "name": "Taelgarverse",
-  "version": "6.1.0",
+  "version": "6.1.1",
   "minAppVersion": "1.8.0",
   "description": "Browse and review name blocks, generate headers and indexes, explore campaign interactions, and measure interactive maps in Obsidian.",
   "author": "Taelgar",
