@@ -14,15 +14,19 @@ import {defaultMapStyle,MAP_STYLE_PATH} from './map-style.mjs';
 import {parseMapStyle} from './map-style-parser.mjs';
 export * from './content-store.mjs';
 
+export function readVaultMapStyle(vault) {
+  try {
+    return parseMapStyle(fs.readFileSync(path.join(vault, MAP_STYLE_PATH), 'utf8'));
+  } catch (error) {
+    if (error.code === 'ENOENT') return defaultMapStyle;
+    throw new Error(MAP_STYLE_PATH + ': ' + error.message, {cause:error});
+  }
+}
+
 export class Store extends ContentStore {
   constructor(settings) {
     const entries = [], warnings = [];
-    let mapStyle = defaultMapStyle;
-    try {
-      mapStyle = parseMapStyle(fs.readFileSync(path.join(settings.vault_dir, MAP_STYLE_PATH), 'utf8'));
-    } catch (error) {
-      if (error.code !== 'ENOENT') throw new Error(MAP_STYLE_PATH + ': ' + error.message, {cause:error});
-    }
+    const mapStyle = readVaultMapStyle(settings.vault_dir);
     const excludedFolders = new Set(readFolderExclusions(settings.vault_dir));
     const walk = directory => {
       const folder = path.relative(settings.source_dir,directory).split(path.sep).join('/');

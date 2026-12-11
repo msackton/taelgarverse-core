@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import syncFs from 'node:fs';
+import {MAP_STYLE_PATH} from '../src/map-style.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import {publishContent, parseOptions, repositoryIdentity,
@@ -181,6 +183,32 @@ test('publish checkpoints follow transitive compiler imports and the dependency 
   assert.notEqual(changed,initial);
   await fs.writeFile(lock,'{"lockfileVersion":3}\n');
   assert.notEqual(fingerprint(),changed);
+});
+
+test('the publisher fingerprints the effective map style without reading ordinary articles',async t=>{
+  const vault=await fs.mkdtemp(path.join(os.tmpdir(),'taelgar-style-fingerprint-'));
+  t.after(()=>fs.rm(vault,{recursive:true,force:true}));
+  const file=path.join(vault,MAP_STYLE_PATH),article=path.join(vault,'Example.md');
+  await fs.mkdir(path.dirname(file),{recursive:true});
+  await fs.writeFile(article,'# Example');
+  const read=syncFs.readFileSync;
+  let articleReads=0;
+  t.mock.method(syncFs,'readFileSync',function(filename,...args){
+    if(filename===article)articleReads++;
+    return read.call(this,filename,...args);
+  });
+  const hash=()=>buildFingerprint({vault_dir:vault,default_date:'1750-01-01'},parseOptions([]));
+  const absent=hash();
+  await fs.writeFile(file,'version: 1\n');
+  assert.equal(hash(),absent,'absent and explicit defaults match');
+  await fs.writeFile(file,'version: 1\nlabels: {weight: 900}\n');
+  const override=hash();
+  assert.notEqual(override,absent);
+  await fs.appendFile(file,'# Same style\n');
+  assert.equal(hash(),override);
+  await fs.writeFile(file,'version: 99\n');
+  assert.throws(hash,error=>error.message.includes(MAP_STYLE_PATH) && error.message.includes('version'));
+  assert.equal(articleReads,0);
 });
 
 test('publisher fingerprint ignores vault Dataview files unless selected as an explicit bundle',async t=>{

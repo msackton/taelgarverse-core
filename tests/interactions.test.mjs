@@ -6,7 +6,7 @@ import {parseHTML} from 'linkedom';
 import {ContentStore,parseNote} from '../src/content-store.mjs';
 import {targetPath} from '../src/common.mjs';
 import {buildBacklinkIndex} from '../src/backlinks.mjs';
-import {compileInteractionIndex,campaignInteractions,interactionDate} from '../src/campaign-interactions.mjs';
+import {compileInteractionIndex,prepareInteractionSources,campaignInteractions,interactionDate} from '../src/campaign-interactions.mjs';
 import {readInteractionBundles} from '../src/session-interactions.mjs';
 import {readVaultSessionBundles} from '../src/vault-session-bundles.mjs';
 import {parseSessionRecap as parseRecap} from '../src/recap-parser.mjs';
@@ -109,6 +109,23 @@ test('session links prefer the registry path, preserve context, and omit ambiguo
   const ambiguous=compileInteractionIndex(store,registry,null,[parseSessionRecap(recap)]);
   for(const entry of store.bySlug.values())delete entry.note.metadata.created;
   assert.equal(eventsFor(store,ambiguous)[0].sessionUrl,null);
+});
+
+test('compilation reuses the session and ownership maps prepared for native link collection',()=>{
+  const store=storeFor({'Person.md':person,'Campaigns/Clee/Session.md':session,
+    'Campaigns/Clee/Story.md':'---\ntags: [story]\n---\n[[Person]]'});
+  const backlinks=buildBacklinkIndex(store),bundles=[];
+  const expected=compileInteractionIndex(store,registry,backlinks,bundles);
+  const sources=prepareInteractionSources(store,registry,bundles);
+  const source=store.resolve('Campaigns/Clee/Session.md').slug;
+  assert.equal(sources.fallbacks.get(source)?.sessionLabel,'Session 12.1');
+  assert.deepEqual(sources.ownership.get(source),['clee']);
+  const values=store.bySlug.values.bind(store.bySlug);
+  let passes=0;
+  store.bySlug.values=()=>{passes++;return values();};
+  assert.deepEqual(compileInteractionIndex(store,registry,backlinks,bundles,sources),expected);
+  assert.equal(passes,1,'compile visits targets without traversing the store again for sessions or ownership');
+  assert.equal(prepareInteractionSources(store,registry,null).fallbacks.size,0,'older unscanned snapshots have no fallback');
 });
 
 test('missing recaps fall back to explicit links in the official session note, with dates and distinct provenance',()=>{

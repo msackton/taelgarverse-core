@@ -3,8 +3,8 @@ import {readVaultSessionBundles} from '../../../src/vault-session-bundles.mjs';
 import {readCampaignRegistry} from '../services/campaign-registry.mjs';
 import {ContentStore} from '../../../src/content-store.mjs';
 import {scanHeaderCallouts} from '../../../src/header-callout.mjs';
-import {buildBacklinkCampaigns,noteCampaignResolver} from '../../../src/campaign-ownership.mjs';
-import {compileInteractionIndex,campaignInteractions,interactionDate,isRelatedCampaignSource,sessionNoteFallbacks} from '../../../src/campaign-interactions.mjs';
+import {noteCampaignResolver} from '../../../src/campaign-ownership.mjs';
+import {compileInteractionIndex,campaignInteractions,interactionDate,isRelatedCampaignSource,prepareInteractionSources} from '../../../src/campaign-interactions.mjs';
 import {parseSessionRecap} from '../../../src/recap-parser.mjs';
 import {Contexts} from '../../../src/contexts.mjs';
 import {filterComments} from '../../../src/comments.mjs';
@@ -14,25 +14,25 @@ export function hasInteractionsBlock(source) {
   return scanFencedCodeBlocks(source).some(block=>block.language==='taelgar-interactions');
 }
 async function readFiles(files,read) {
-  const values=new Array(files.length);let next=0;
+  let next=0;
   await Promise.all(Array.from({length:Math.min(8,files.length)},async()=>{
-    while(next<files.length){const index=next++;values[index]=await read(files[index]);}
-  }));return values;
+    while(next<files.length)await read(files[next++]);
+  }));
 }
 export async function obsidianInteractions(app,campaigns,calendarBackend) {
   const registry=campaigns?.registry ?? await readCampaignRegistry(app);
   const resolver=campaigns?.resolver ?? noteCampaignResolver(registry);
   const inventory=readVaultSessionBundles(app.vault.adapter.getBasePath(),registry);
   const files=app.vault.getMarkdownFiles().filter(file=>!file.path.split('/').some(part=>part.startsWith('.'))).sort((a,b)=>a.path.localeCompare(b.path));
-  const byPath=new Map(),entries=files.filter(file=>!file.path.split('/').some(part=>part.startsWith('_'))).map(file=>{
+  const entries=files.filter(file=>!file.path.split('/').some(part=>part.startsWith('_'))).map(file=>{
     const metadata={...(app.metadataCache.getFileCache(file)?.frontmatter || {})};
-    const entry={id:file.path,slug:file.path,target:file.path,name:file.basename,title:metadata.name || file.basename,note:{metadata},file};
-    byPath.set(file.path,entry);return entry;
+    return {id:file.path,slug:file.path,target:file.path,name:file.basename,title:metadata.name || file.basename,note:{metadata},file};
   });
   const store=new ContentStore(entries),lookup=store.lookup.bind(store);
   store.lookup=raw=>{
     const file=app.metadataCache.getFirstLinkpathDest(raw,'');
-    return file && byPath.has(file.path) ? {status:'found',entry:byPath.get(file.path)} : lookup(raw);
+    const entry=file && store.bySlug.get(file.path);
+    return entry ? {status:'found',entry} : lookup(raw);
   };
   const recaps=files.filter(file=>file.path.endsWith('-session-recap.md'));
   const bundles=[],warnings=[];
@@ -44,8 +44,8 @@ export async function obsidianInteractions(app,campaigns,calendarBackend) {
     } catch(error){warnings.push(file.path+': '+error.message);bundles.push({key:file.path,...identity,invalid:true});}
   });
   bundles.sort((a,b)=>a.key.localeCompare(b.key));
-  const fallbacks=sessionNoteFallbacks(store,registry,bundles,resolver);
-  const ownership=buildBacklinkCampaigns(store,registry);
+  const sources=prepareInteractionSources(store,registry,bundles,resolver);
+  const {fallbacks,ownership}=sources;
   const references=entries.filter(entry=>fallbacks.has(entry.slug) ||
     (ownership.get(entry.slug)?.length && isRelatedCampaignSource(entry.note.metadata)));
   const incoming=new Map();
@@ -68,7 +68,7 @@ export async function obsidianInteractions(app,campaigns,calendarBackend) {
       marked.slice(callout.start,callout.end).replace(/[^\r\n]/g,' ')+marked.slice(callout.end);
     for(const [i,link] of links.entries()) {
       const target=app.metadataCache.getFirstLinkpathDest(link.link.split('#')[0],entry.id)?.path;
-      if(!byPath.has(target) || target===entry.id)continue;
+      if(!store.bySlug.has(target) || target===entry.id)continue;
       const marker='TAELGAR_INTERACTION_LINK_'+i+'Z',markers=targets.get(target) || [];
       marked=marked.slice(0,link.position.start.offset-start)+marker+marked.slice(link.position.end.offset-start);
       markers.push(marker);targets.set(target,markers);
@@ -80,7 +80,7 @@ export async function obsidianInteractions(app,campaigns,calendarBackend) {
   // fallback stores only the session identity and dates, never session prose.
   const backlinks={version:2,byTarget:Object.fromEntries([...incoming].map(([target,records])=>
     [target,records.filter(record=>fallbacks.has(record.source)).map(record=>({source:record.source,when:[{}]}))]))};
-  const index=compileInteractionIndex(store,registry,backlinks,bundles);
+  const index=compileInteractionIndex(store,registry,backlinks,bundles,sources);
   const fallback=new Contexts(store,registry,{default_date:'1750-01-01'},{calendarBackend}).resolve().date;
   return {store,registry,resolver,index,incoming,sessionFallbacks:fallbacks,ownership,fallback,warnings:[...warnings,...index.warnings]};
 }

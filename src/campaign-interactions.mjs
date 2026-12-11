@@ -67,12 +67,15 @@ export function isRelatedCampaignSource(metadata) {
     !list(metadata.tags).includes('session-note') && metadata.sessionNumber==null;
 }
 
-// A fallback belongs to the whole session, never to an NPC missing from a recap.
-// Choose the registry filename, or one unambiguous legacy metadata candidate.
-export function sessionNoteFallbacks(store,registry,bundles=[],resolver=noteCampaignResolver(registry)) {
-  return fallbacksForSessions(store,registry,bundles,indexSessionNotes(store,resolver));
+export function prepareInteractionSources(store,registry,bundles,resolver=noteCampaignResolver(registry)) {
+  // No bundle scan (older snapshots) does not prove recaps are absent.
+  const sessions=bundles ? indexSessionNotes(store,resolver) : new Map();
+  const fallbacks=bundles ? fallbacksForSessions(store,registry,bundles,sessions) : new Map();
+  return {resolver,sessions,fallbacks,ownership:buildBacklinkCampaigns(store,registry)};
 }
 
+// A fallback belongs to the whole session, never to an NPC missing from a recap.
+// Choose the registry filename, or one unambiguous legacy metadata candidate.
 function fallbacksForSessions(store,registry,bundles,sessions) {
   const recaps=new Set(bundles.map(bundle=>bundle.campaign+':'+bundle.number)),fallbacks=new Map();
   for(const [identity,{campaign,number}] of sessions) {
@@ -101,9 +104,9 @@ function explicitTarget(store,name,warnings,source) {
   if (found.status!=='found') {warnings.push(source+': '+found.status+' person '+raw);return null;}
   return isPerson(found.entry) ? found.entry : null;
 }
-export function compileInteractionIndex(store,registry,backlinks,bundles=null) {
-  const resolver=noteCampaignResolver(registry),byTarget=Object.create(null),warnings=[],recaps=new Map();
-  const sessions=bundles ? indexSessionNotes(store,resolver) : new Map();
+export function compileInteractionIndex(store,registry,backlinks,bundles=null,prepared=prepareInteractionSources(store,registry,bundles)) {
+  const {resolver,sessions,fallbacks,ownership}=prepared;
+  const byTarget=Object.create(null),warnings=[],recaps=new Map();
   const append=(target,record)=>{(byTarget[target] ||= []).push(record);};
   const mappedIdentities=new Set((bundles || []).filter(bundle=>bundle.mapped).map(bundle=>bundle.campaign+':'+bundle.number));
   for (const bundle of bundles || []) {
@@ -149,9 +152,6 @@ export function compileInteractionIndex(store,registry,backlinks,bundles=null) {
         precision:period ? period.start===until.end ? period.precision : 'range' : 'undated'});
     } catch(error) {warnings.push(bundle.key+': session omitted: '+error.message);}
   }
-  // No scan supplied (older snapshots) does not prove that recaps are absent.
-  const fallbacks=bundles ? fallbacksForSessions(store,registry,bundles,sessions) : new Map();
-  const ownership=buildBacklinkCampaigns(store,registry);
   for (const entry of store.bySlug.values()) {
     const eligibleForRelated=isPerson(entry) || list(entry.note.metadata.knownTo).length>0;
     if (!eligibleForRelated && (!fallbacks.size || !resolver.resolve(entry.id,entry.note.metadata).knownTo.length)) continue;
