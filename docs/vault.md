@@ -863,7 +863,11 @@ Each marked passage must end with `%%^End%%`. Other supported opening markers ar
 Bare `Metadata` and `povNotes` markers also stay hidden. For partial `Date:` values,
 a year starts on January 1 and a year-month starts on its first day.
 
-Do not put one marked passage inside another. Missing closing markers, unknown
+A Lint report can include a proposed `Metadata:map:v1` or `Metadata:map:v2`
+block for copying. Put each marker on its own line and close both the proposal
+and the report. Only the map block outside the report determines placement.
+
+Other marked passages cannot nest. Missing closing markers, unknown
 markers, and the unsupported date suffix `a` stop the page from displaying—even
 if the broken passage would have been hidden. Markers inside code examples are
 left alone. Popup comments support Markdown and links, and show HTML as text.

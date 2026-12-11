@@ -84,6 +84,14 @@ export function filterComments(text, {campaigns = [], date = null, source = '<te
     }
     error(offset, "unknown structured block marker '" + kind(marker) + "'");
   };
+  const standalone = (start,marker) =>
+    /^ {0,3}$/.test(text.slice(text.lastIndexOf('\n',start-1)+1,start)) &&
+    /^[ \t]*(?:\r?\n|$)/.test(text.slice(marker.end));
+  const nextMarker = (start,end,owner) => {
+    const position = find('%%^',start);
+    if (position < 0 || position >= end) error(start, "unterminated structured block '" + kind(owner) + "'");
+    return {position,...markerAt(position)};
+  };
   const segment = (start, end, visible = true) => {
     let output = '', cursor = start;
     while (cursor < end) {
@@ -93,14 +101,29 @@ export function filterComments(text, {campaigns = [], date = null, source = '<te
       if (text.startsWith('%%^', position)) {
         const marker = markerAt(position);
         if (marker.name.toLowerCase() === 'end') error(position, 'stray structured block terminator');
-        const closingPosition = find('%%^', marker.end);
-        if (closingPosition < 0 || closingPosition >= end) error(position, "unterminated structured block '" + kind(marker.name) + "'");
-        const closing = markerAt(closingPosition);
+        let bodyStart = marker.end;
+        let closing = nextMarker(bodyStart,end,marker.name);
+        // A complete map proposal belongs to the hidden report. Validate its
+        // delimiters without registering an editable map span or parsing its YAML.
+        if (/^Lint$/i.test(marker.name) && standalone(position,marker)) {
+          while (/^Metadata:map:v[12]$/i.test(closing.name) && standalone(closing.position,closing)) {
+            segment(bodyStart,closing.position,false);
+            const proposalEnd = nextMarker(closing.end,end,closing.name);
+            if (!/^End$/i.test(proposalEnd.name) || !standalone(proposalEnd.position,proposalEnd))
+              error(closing.position,'malformed map proposal inside Lint');
+            segment(closing.end,proposalEnd.position,false);
+            bodyStart = proposalEnd.end;
+            closing = nextMarker(bodyStart,end,marker.name);
+          }
+          if (bodyStart !== marker.end && !standalone(closing.position,closing))
+            error(closing.position,'ambiguous Lint terminator after map proposal');
+        }
+        const closingPosition = closing.position;
         if (closing.name.toLowerCase() !== 'end') {
           error(closingPosition, "nested structured block '" + kind(closing.name) + "' inside '" + kind(marker.name) + "'");
         }
         const retained = keep(marker.name, position);
-        const body = segment(marker.end, closingPosition, visible && retained);
+        const body = segment(bodyStart, closingPosition, visible && retained);
         if (retained) output += dm && /^Campaign:\s*none\s*$/i.test(marker.name)
           ? '\n\n<div class="dm-only-block" markdown>\n<p class="dm-block-label">Behind the Curtain</p>\n\n' + body + '\n\n</div>\n\n'
           : body;

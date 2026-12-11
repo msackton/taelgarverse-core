@@ -42,6 +42,19 @@ for (const source of [
   '%%^Lint%%private %% comment%%^End%%','%%^Date:1740-10-07^%%later%%^End%%',
   '%%^Date:1740a%%private%%^End%%','%%^Date:1740-13-01%%private%%^End%%',
 ]) test('reject malformed comment: ' + source.slice(0,30),() => assert.throws(() => filter(source),{status:422}));
+test('only balanced, standalone map proposals can nest inside a hidden Lint report',()=>{
+  const proposal='%%^Metadata:map:v2%%\nlocations: [proposed]\n%%^End%%\n';
+  const report='%%^Lint%%\nExample:\n'+proposal+proposal.replace('v2','v1')+'Still hidden\n%%^End%%';
+  const spans=[],notes=[];
+  assert.equal(filterComments('Before\n'+report+'\nAfter',{dm:true,spans,notes}),'Before\n\nAfter');
+  assert.deepEqual(spans.map(span=>span.marker),['Lint']);
+  assert.deepEqual(notes,[]);
+  for(const bad of [report.slice(0,-9),report.replace('Example:\n','Example: '),
+    report.replace('Metadata:map:v2','Campaign:none'),report.replace('Lint','Campaign:none'),
+    report.replace('locations: [proposed]','%%^Lint%%'),report.replace('%%^End%%','%%^End%% extra')])
+    assert.throws(()=>filter(bad),{status:422});
+});
+
 test('date blocks require a date; errors identify lines without body',() => {
   assert.throws(() => filterComments('%%^Date:1740%%private%%^End%%'),/requires a configured/);
   assert.throws(() => filterComments('visible\n%%^Lint%%PRIVATE BODY',{source:'Secret.md',lineOffset:7}),

@@ -1,5 +1,29 @@
 [
   {
+    "name": "code containing an HTML comment opener does not hide a real map",
+    "source": "Use `<!--` here.\n%%^Metadata:map:v2%%\nlocations: [{map: world, locator: '002.002'}]\n%%^End%%\n",
+    "version": 2,
+    "worldLocator": "002.002",
+    "climatePoint": [60, 60],
+    "lint": "valid"
+  },
+  {
+    "name": "copyable map suggestion in a lint report is not a second map",
+    "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, locator: '002.002'}]\n%%^End%%\n%%^Lint%%\nExample\n%%^Metadata:map:v2%%\nlocations: [{map: world}]\n%%^End%%\n%%^End%%\n",
+    "version": 2,
+    "worldLocator": "002.002",
+    "climatePoint": [60, 60],
+    "lint": "valid"
+  },
+  {
+    "name": "HTML example does not count as a second map",
+    "source": "<!--\n%%^Metadata:map:v2%%\nlocations: [{map: world}]\n%%^End%%\n-->\n%%^Metadata:map:v2%%\nlocations: [{map: world, locator: '002.002'}]\n%%^End%%",
+    "version": 2,
+    "worldLocator": "002.002",
+    "climatePoint": [60, 60],
+    "lint": "valid"
+  },
+  {
     "name": "realm label angle preserves geographic lookup",
     "source": "%%^Metadata:map:v2%%\nlocations: [{map: world, importance: realm, locator: {x: 123, y: 456}, label: {at: '002.002', angle: -25.5}}]\n%%^End%%",
     "version": 2,

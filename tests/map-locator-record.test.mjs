@@ -64,6 +64,17 @@ test('new world metadata goes before Lint and leaves the note and line endings i
   assert.deepEqual(patch.location,{map:'world',locator:{x:8,y:12},importance:'local',symbol:'auto'});
 });
 
+test('world placement never reads or overwrites a proposed map inside Lint',()=>{
+  const lint='%%^Lint%%\n%%^Metadata:map:v2%%\nlocations: [{map: world, locator: {x: 1, y: 2}}]\n%%^End%%\n%%^End%%\n';
+  const source='Article.\n\n'+lint;
+  assert.equal(parseMapRecordV2(source),null);
+  const first=patchWorldLocation(source,captureMapRecord(source),{locator:{x:8,y:12}});
+  const second=patchWorldLocation(first.text,first.guard,{locator:{x:10,y:14}});
+  assert.ok(first.text.endsWith(lint) && second.text.endsWith(lint));
+  assert.deepEqual(selectWorldLocation(parseMapRecordV2(second.text)).locator,{x:10,y:14});
+  assert.throws(()=>captureMapRecord(source.slice(0,-10)),/unterminated/);
+});
+
 test('existing body patches preserve endpoints, other entries, and comments byte for byte',()=>{
   const text='%%^Metadata:map:v2%%\nlocations:\n'+
     '  - map: world\n    locator:\n      x: 5.25 # coordinate\n      y: 6.5\n'+
