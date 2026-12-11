@@ -30,14 +30,17 @@ export function stripWebsiteSecrets(source,filename) {
   const end=lines.findIndex((line,index)=>index>0 && index%2===0 && /^(?:---|\.\.\.)[ \t]*$/.test(line));
   for (let index = 2; index < lines.length && index !== end; index += 2) {
     const line = lines[index];
-    if (!yamlMarker.test(line)) continue;
+    const marker = yamlMarker.exec(line);
+    if (!marker) continue;
     if (end === -1) throw error('unclosed frontmatter containing a secret',index/2+1);
     // The Git convention marks one YAML line. Reject a continuation rather
     // than risk publishing a block scalar or nested value after its key is gone.
+    // In a block scalar even an indented line beginning with # is content.
+    const scalar = /(?:^|[ \t])[|>][0-9+-]*[ \t]*$/.test(line.slice(0,marker.index));
     const indent = line.match(/^[ \t]*/)[0].length;
     for (let next = index+2; next < end; next += 2) {
       const following = lines[next];
-      if (/^[ \t]*(?:#.*)?$/.test(following)) continue;
+      if (/^[ \t]*$/.test(following) || (!scalar && /^[ \t]*#/.test(following))) continue;
       const nextIndent = following.match(/^[ \t]*/)[0].length;
       const indentlessSequence = nextIndent === indent && sequenceItem.test(following) && !sequenceItem.test(line);
       if (nextIndent > indent || indentlessSequence) {

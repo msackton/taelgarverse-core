@@ -83,6 +83,7 @@ test('malformed secret markup fails closed before a Markdown file can be copied 
     ['block','# Public\n%%SECRET SECRET_CANARY','unclosed SECRET block'],
     ['scalar','---\nspoiler: | ##secret\n  SECRET_CANARY\n---\n','secret frontmatter must be on one line'],
     ['sequence','---\nspoiler: ##secret\n- SECRET_CANARY\n---\n','secret frontmatter must be on one line'],
+    ['scalar-hash','---\nspoiler: >- ##secret\n  # SECRET_CANARY\n---\n','secret frontmatter must be on one line'],
   ]){
     fs.writeFileSync(source,text);
     const pattern=new RegExp('Broken\\.md: '+message+' at line 2');
