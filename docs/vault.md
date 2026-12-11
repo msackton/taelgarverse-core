@@ -164,7 +164,8 @@ The website reads the properties at the top of each note—the YAML section betw
 | Properties | What they affect |
 | --- | --- |
 | `name`, `title` | Displayed names and search labels. The website address comes from the filename and folder, so changing `name` does not change the address. |
-| `aliases` | Alternative names the website can use to find a linked note. Filenames and paths are checked first. |
+| `aliases` | Alternative names for metadata lookups, search and Mermaid labels. Author wikilinks with the actual filename. |
+| `image` | Optional thumbnail for index grids. A filename or quoted wikilink selects the image. Article illustrations come from the body. |
 | `tags` | Selects header display defaults and supplies the website's [search content-type filters](search.md#app-search). `headerVersion` is historical metadata and does not enable generation. |
 | `species`, `ancestry`, `typeOf`, `pronunciation` | Descriptions and pronunciation in the header. |
 | `displayDefaults`, `ddbLink` | Header formatting and a link to game mechanics. |
@@ -889,9 +890,18 @@ left alone. Popup comments support Markdown and links, and show HTML as text.
 ## Links, navigation, and media
 
 Ordinary Markdown, tables, footnotes, callouts, and wikilinks are supported.
-Links use filenames/paths first, then aliases. Use a full note path when a short
-name matches several files. Missing or ambiguous wikilinks show their text and a
-warning.
+Authored links and embeds use source filenames in the published inventory.
+Use `[[West/Shore|Coast]]` to display an alias. A bare `[[Coast]]` looks for
+a file named Coast. Wikilinks and `image` values preserve literal percent
+characters. Markdown URLs such as `![Hart](White%20Hart.png)` decode once.
+
+An exact vault path wins, even for a bare filename. Use `./` or `../` to
+start from the containing note, including inside an embed. A leading slash
+requires an exact root path. Otherwise Obsidian ranks matching path suffixes
+by proximity to the source folder, then by shorter path length. Equal ranks
+use inventory order, which can vary across installations. Use a full path to
+disambiguate. Missing wikilinks show their text and a warning. A stale path
+such as `[[Old/Shore]]` cannot select `West/Shore.md` by basename.
 
 `![[Another Note]]` includes the note's authored body, with a source link above
 it. Generated headers are omitted. Heading embeds such as
@@ -1033,7 +1043,8 @@ Mermaid flowchart nodes marked `internal-link` resolve their visible labels to
 notes, including filenames and aliases, as in the existing family trees. Explicit
 Mermaid destinations such as `click A href "../People/Example.md"` also work.
 Relative destinations resolve from the diagram's source note, including inside
-embeds. Missing, ambiguous, excluded, and future destinations remain unlinked.
+embeds. Explicit paths use the same ordering as authored links. Ambiguous
+bare labels, missing destinations and unavailable pages remain unlinked.
 Internal links preserve the selected campaign/date and Behind the Curtain setting.
 
 Click a linked node to open its destination. The inline diagram and **See bigger**

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {load} from 'cheerio';
 import {filterComments} from '../src/comments.mjs';
 import {createMarkdown,renderMarkdown} from '../src/markdown.mjs';
+import {ContentStore} from '../src/content-store.mjs';
 
 function render(source, dm = true) {
   const notes = [], warnings = [];
@@ -11,7 +12,7 @@ function render(source, dm = true) {
     dmNotes:notes, notesMarkdown:createMarkdown({html:false}), warnings,
     entry:{id:'Example.md',target:'example.md'}, date:'1730-01-01',
     context:{id:'dunmar-frontier',kind:'campaign',date:'1730-01-01',campaigns:['dufr'],dm},
-    store:{lookup:target => ['Target','target'].includes(target) ? {status:'found',entry:{note:{metadata:{}},slug:'target'}} : {status:'missing'}},
+    store:new ContentStore([{id:'Target.md',target:'target.md',name:'Target',note:{metadata:{}},slug:'target'}]),
   });
   return {...result, $:load(result.html,{},false), notes};
 }

@@ -3,6 +3,7 @@ import {parse} from 'yaml';
 import {RenderError,dateKey} from './common.mjs';
 import {calendarBoundary,isCalendarExpression} from './header-calendar.mjs';
 import {withoutHeaderCallouts} from './header-callout.mjs';
+import {indexFilenames} from './authored-links.mjs';
 
 export const IMAGE_TYPES = new Set(['.png','.jpg','.jpeg','.gif','.webp','.heic']);
 export const AUDIO_TYPES = new Set(['.mp3','.m4a','.wav','.flac','.ogg']);
@@ -80,6 +81,7 @@ export class ContentStore {
   constructor(entries,warnings = [],settings = {},lookups) {
     this.settings = settings;
     this.entries = entries;
+    this.filenames = indexFilenames(entries);
     this.mapPlaces = entries.filter(entry => entry.mapPlace);
     this.warnings = warnings;
     this.bySlug = new Map(); this.assets = new Map(); this.canonical = new Map(); this.aliases = new Map();

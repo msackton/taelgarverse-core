@@ -1,10 +1,10 @@
-import path from 'node:path';
+import {authoredEntry} from './authored-links.mjs';
 import {availableInContext} from './content-store.mjs';
 import {pageUrl} from './common.mjs';
 import {fragmentId, pageLinkEntry} from './markdown.mjs';
 
 // Resolve diagram destinations against the originating note, including embeds.
-// Only ordinary URLs and visible, unambiguous articles become active links.
+// Bare Mermaid labels can be metadata aliases. Explicit paths use the source note.
 export function resolveDiagramLink(target, {store, entry, context, origin}) {
   target = target.trim();
   if (!target || /[\u0000-\u001f\u007f\\]/.test(target) || target.startsWith('//')) return null;
@@ -24,12 +24,8 @@ export function resolveDiagramLink(target, {store, entry, context, origin}) {
   let destination;
   if (!name) destination = entry;
   else if (name.startsWith('/page/')) destination = pageLinkEntry(store, name);
-  else {
-    const relative = path.posix.normalize(path.posix.join(path.posix.dirname(entry.id), name));
-    const exported = path.posix.normalize(path.posix.join(path.posix.dirname(entry.target), name));
-    destination = /^\.\.?\//.test(name) ? store.lookup(relative).entry || store.lookup(exported).entry
-      : store.lookup(name).entry || store.lookup(relative).entry || store.lookup(exported).entry;
-  }
+  else if (name.includes('/')) destination = authoredEntry(store,name,entry.id);
+  else destination = store.lookup(name).entry;
   if (!availableInContext(destination, context)) return null;
   return {page: destination.slug, title: destination.title,
     href: pageUrl(destination.slug, context.date, context) + (fragment ? '#' + fragment : '')};

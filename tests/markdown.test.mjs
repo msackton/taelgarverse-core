@@ -71,13 +71,14 @@ test('page links follow retired exclusions and date boundaries across link forma
   ]) for (const dm of [false,true]) {
     const context = {id:'custom',kind:'custom',date,campaigns,dm};
     const result = render(source,{metadata,context,settings:{respect_pov_dates:true}}), $ = load(result.html,{},false);
-    assert.equal($('a').length,visible ? 9 : 0,JSON.stringify({metadata,context}));
+    assert.equal($('a').length,visible ? 8 : 0,JSON.stringify({metadata,context}));
     assert.match($.text(),/the old king/);
     assert.match($.text(),/his history/);
     assert.match($.text(),/an alias/);
+    assert.equal($('a').filter((_,el)=>$(el).text()==='an alias').length,0);
     assert.equal($('strong').text(),'formatted');
     assert.equal($('em').text(),'HTML');
-    assert.deepEqual(result.warnings,[]);
+    assert.deepEqual(result.warnings,['Missing wikilink target: Sovereign']);
   }
 });
 

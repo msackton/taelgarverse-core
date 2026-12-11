@@ -8,11 +8,12 @@ import deflist from 'markdown-it-deflist';
 import {full as emoji} from 'markdown-it-emoji';
 import {load} from 'cheerio';
 import {escapeHtml, pageUrl, titleCase, contextQuery} from './common.mjs';
-import {IMAGE_TYPES, AUDIO_TYPES, availableInContext} from './content-store.mjs';
+import {IMAGE_TYPES, AUDIO_TYPES, ASSET_TYPES, availableInContext} from './content-store.mjs';
 import {decorateDMNotes} from './dm.mjs';
 import {renderMap} from './maps.mjs';
 import {trackFenceBoundaries} from './markdown-fences.mjs';
 import {renderIndexBlock} from './website-indexes.mjs';
+import {authoredEntry} from './authored-links.mjs';
 import {renderEventBlock} from './website-events.mjs';
 import {isWebsiteFence} from './website-fences.mjs';
 import {campaignFences,parseCampaignBlock} from './campaign-blocks.mjs';
@@ -25,20 +26,11 @@ const aliases = {summary:'abstract',tldr:'abstract',hint:'tip',important:'tip',c
 export const anchorId = value => value.trim().toLowerCase().replace(/[^\p{L}\p{N}_\s-]/gu, '').replace(/\s+/g, '-');
 export const fragmentId = value => value.startsWith('^') ? value.slice(1) : anchorId(value);
 
-function exactTarget(store,path) {
-  const matches=store.canonical.get(path) || store.canonical.get(path+'.md');
-  return matches?.size===1 ? {status:'found',entry:[...matches][0]} : {status:matches ? 'ambiguous' : 'missing'};
-}
-
-export function wikiTarget(env, target, strictPath=false) {
+export function wikiTarget(env, target) {
+  target = target.trim();
   if (!target) return {status:'heading',entry:env.entry};
-  // Explicit relative paths belong to the authoring note, including inside embeds.
-  if (/^\.\.?\//.test(target)) {
-    const relative = path.posix.normalize(path.posix.join(path.posix.dirname(env.entry.id),target));
-    return exactTarget(env.store,relative);
-  }
-  if(strictPath && target.includes('/')) return exactTarget(env.store,target);
-  return env.store.lookup(target);
+  const entry = authoredEntry(env.store,target,env.entry.id);
+  return entry ? {status:'found',entry} : {status:'missing'};
 }
 
 function campaignLink(env,indexPath,target,label) {
@@ -46,9 +38,7 @@ function campaignLink(env,indexPath,target,label) {
   if(/^https?:\/\//i.test(target)) return '<a href="'+escapeHtml(target)+'">'+text+'</a>';
   if(/^[a-z][a-z\d+.-]*:|^\/\//i.test(target)) return text;
   const [file,fragment]=target.split('#',2);
-  let decoded=file;
-  try { decoded=decodeURIComponent(file); } catch { /* Keep a literal percent in a filename. */ }
-  const entry=wikiTarget({...env,entry:{id:indexPath}},decoded || indexPath,true).entry;
+  const entry=authoredEntry(env.store,file,indexPath);
   if(!entry?.note || !availableInContext(entry,env.context || {date:env.date,campaigns:[]})) return text;
   const href=pageUrl(entry.slug,env.date,env.context)+(fragment ? '#'+fragmentId(fragment) : '');
   return '<a href="'+escapeHtml(href)+'">'+text+'</a>';
@@ -188,7 +178,7 @@ function inlineExtensions(md) {
         state.push('link_close', 'a', -1);
       }
     } else {
-      env.warnings.push((resolution.status === 'ambiguous' ? 'Ambiguous link candidates' : 'Missing wikilink target') + ': ' + target);
+      env.warnings.push('Missing wikilink target: ' + target);
       state.push('text', '', 0).content = label;
     }
     state.pos = end + 2;
@@ -316,12 +306,21 @@ function normalizeMarkdownLinks($,env) {
     const fragment = hash < 0 ? '' : raw.slice(hash);
     let decoded;
     try { decoded = decodeURIComponent(withoutHash); } catch { return; }
-    const relative = path.posix.normalize(path.posix.join(path.posix.dirname(env.entry.id), decoded));
-    const exported = path.posix.normalize(path.posix.join(path.posix.dirname(env.entry.target), decoded));
-    const resolution = env.store.lookup(relative);
-    const entry = resolution.entry || env.store.lookup(exported).entry || env.store.lookup(decoded.replace(/^\/(?:taelgarverse\/)?/, '')).entry;
-    if(!entry && env.eventInline){el.replaceWith(el.contents());return;}
-    if (entry) el.attr(attribute, entry.note ? pageUrl(entry.slug, env.date,env.context) + fragment : '/assets/' + entry.target.split('/').map(encodeURIComponent).join('/') + fragment);
+    // Legacy site URLs are exported paths. Never retry a stale vault path by basename.
+    const exported = decoded.startsWith('/taelgarverse/') ? decoded.slice('/taelgarverse/'.length) : null;
+    const entry = exported === null ? authoredEntry(env.store,decoded,env.entry.id)
+      : env.store.bySlug.get(exported.replace(/\.md$/, '')) || env.store.assets.get(exported);
+    if (!entry) {
+      // A relative href left in the HTML could reach the website's more
+      // permissive page router and select an unrelated file by basename.
+      const extension = path.posix.extname(decoded).toLowerCase();
+      if (env.eventInline || (!raw.startsWith('/') && (extension==='.md' || ASSET_TYPES.has(extension)))) {
+        if (element.tagName==='img') el.replaceWith(escapeHtml(el.attr('alt') || ''));
+        else el.replaceWith(el.contents());
+      }
+      return;
+    }
+    el.attr(attribute, entry.note ? pageUrl(entry.slug, env.date,env.context) + fragment : '/assets/' + entry.target.split('/').map(encodeURIComponent).join('/') + fragment);
   });
   // All resolved page links now share the website URL format, including links
   // from generated headers and rendered HTML. Keep their contents when hidden.

@@ -19,7 +19,13 @@ export function campaignReference(value) {
   const wikilink=campaignWikiLink(value);
   if(wikilink) return {target:wikilink.target,label:wikilink.label || wikilink.target.split('/').at(-1).replace(/\.md(?=#|$)/,'')};
   const markdown=/^\[([^\]]+)\]\((.+)\)$/.exec(value);
-  if(markdown) return {target:markdown[2],label:markdown[1]};
+  if(markdown) {
+    let target=markdown[2];
+    if (!/^[a-z][a-z\d+.-]*:|^\/\//i.test(target)) {
+      try { target=decodeURIComponent(target); } catch { /* Keep a literal percent. */ }
+    }
+    return {target,label:markdown[1]};
+  }
   return {target:value,label:value.split('/').at(-1).replace(/\.md(?=#|$)/,'')};
 }
 

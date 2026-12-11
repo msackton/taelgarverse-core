@@ -95,14 +95,14 @@ test('repeated inline embeds have unique heading, footnote and DM popup IDs and 
   assert.deepEqual(formattedDOM('p strong').map((_,el)=>formattedDOM(el).text()).get(),['bold ',' bold']);
 });
 
-test('missing and ambiguous embed targets retain readable labels without including a candidate',()=>{
+test('missing embeds retain labels and equal-ranked candidates follow inventory order',()=>{
   const app=engine({'Parent.md':'![[Missing|Missing note]] ![[Same|Ambiguous note]]',
     'A/Same.md':'First candidate.','B/Same.md':'Second candidate.'});
   const result=render(app);
-  assert.match(text(result),/Missing note/); assert.match(text(result),/Ambiguous note/);
-  assert.doesNotMatch(result.html,/First candidate|Second candidate|class="note-embed"/);
-  assert.ok(result.warnings.some(w=>w.startsWith('Missing wikilink target')));
-  assert.ok(result.warnings.some(w=>w.startsWith('Ambiguous link candidates')));
+  assert.match(text(result),/Missing note/);
+  assert.match(text(result),/First candidate/);
+  assert.doesNotMatch(result.html,/Second candidate/);
+  assert.deepEqual(result.warnings,['Missing wikilink target: Missing']);
 });
 
 test('heading selection includes only its own footnotes, popups and nested embeds',async()=>{

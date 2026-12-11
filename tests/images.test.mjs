@@ -106,18 +106,14 @@ test('caption extraction ignores unrelated prose, ambiguous groups, hidden text 
 });
 
 test('PNG transparency and pixels survive lossless conversion; animations and authored image choices stay intact',async t=>{
-  const {directory,store} = await fixture(t);
+  const {directory,store:base} = await fixture(t);
   const png = path.join(directory,'drawing.png'), bytes = await sharp({create:{width:80,height:40,channels:4,background:'#468acf80'}}).png().toBuffer();
   await fs.writeFile(png,bytes);
   const drawing = {id:'drawing.png',target:'drawing.png',extension:'.png',filename:png,note:null};
-  store.entries.push(drawing);store.assets.set(drawing.target,drawing);
-  store.canonical.set(drawing.id,new Set([drawing]));
   const animation = path.join(directory,'animated.webp');
   const frames = Buffer.alloc(8*16*3,180);frames.fill(230,frames.length/2);
   await sharp(frames,{raw:{width:8,height:16,channels:3,pageHeight:8}}).webp({loop:0,delay:[100,100]}).toFile(animation);
   const animated = {id:'animated.webp',target:'animated.webp',extension:'.webp',filename:animation,note:null};
-  store.entries.push(animated);store.assets.set(animated.target,animated);
-  store.canonical.set(animated.id,new Set([animated]));
   // Some decoders report APNG as one page. Its animation-control chunk must still skip conversion.
   const control = Buffer.alloc(20);
   control.writeUInt32BE(8,0);
@@ -127,8 +123,7 @@ test('PNG transparency and pixels survive lossless conversion; animations and au
   const apngBytes = Buffer.concat([bytes.subarray(0,33),control,bytes.subarray(33)]);
   const apng = {id:'animated.png',target:'animated.png',extension:'.png',filename:path.join(directory,'animated.png'),note:null};
   await fs.writeFile(apng.filename,apngBytes);
-  store.entries.push(apng);store.assets.set(apng.target,apng);
-  store.canonical.set(apng.id,new Set([apng]));
+  const store = new ContentStore([...base.entries,drawing,animated,apng]);
   store.bySlug.get('gallery').note.body+='\n![[drawing.png|80]]\n![[animated.webp]]\n![[animated.png]]\n';
   const stats = await prepareImages(store,path.join(directory,'cache'));
   assert.equal(stats.skipped,2);
