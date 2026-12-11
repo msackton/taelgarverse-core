@@ -1,8 +1,8 @@
-import {registryPath, campaignRegistry} from '../../../src/campaign-registry.mjs';
+import {campaignRegistry, parseCampaignIndex, registryPath} from '../../../src/campaign-registry.mjs';
 export {registryPath};
 
 export async function readCampaignRegistrySource(app) {
-  const index = JSON.parse(await app.vault.adapter.read(registryPath));
+  const index = parseCampaignIndex(await app.vault.adapter.read(registryPath));
   const registry=campaignRegistry(index, path => {
     const file = app.vault.getAbstractFileByPath(path);
     return file && app.metadataCache.getFileCache(file)?.frontmatter;

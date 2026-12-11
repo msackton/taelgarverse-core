@@ -770,6 +770,13 @@ If the latest included session has no full date, the campaign cannot be selected
 even if an older session has one. A flashback can move the campaign's date backward.
 
 The website and Obsidian plugin read campaign IDs from `_tools/Config/campaign-registry.json` and display names and paths from its index notes.
+Use a nonempty JSON object with unique IDs, each starting with a lowercase
+letter and containing only lowercase letters and digits. Each ID points to
+a distinct `.md` file with a nonempty `name`. Index paths and optional
+`campaignDirectory` and `sessionBundleDirectory` values are vault-relative.
+Use forward slashes without empty, `.` or `..` segments. Article folders can
+nest. Session bundle folders cannot overlap, even if the case differs.
+
 For example, **Dunmar Frontier** uses the code **`dufr`** in comment markers. The note's `campaign` property can match the registered name,
 code, ID, or alias.
 

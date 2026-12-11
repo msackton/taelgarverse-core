@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {parse} from 'yaml';
 import {createHash} from 'node:crypto';
-import {campaignRegistry, registryPath} from '../../../src/campaign-registry.mjs';
+import {campaignRegistry, parseCampaignIndex, registryPath} from '../../../src/campaign-registry.mjs';
 import {sessionBundleManifest} from '../../../src/session-bundles.mjs';
 import {readVaultSessionBundles} from '../../../src/vault-session-bundles.mjs';
 import {parseNote} from '../../../src/content-store.mjs';
@@ -33,7 +33,7 @@ export async function discoverSessionReviews(vault){
   async function readRegistry() {
     let index;
     try {
-      index = JSON.parse(await plain(path.join(root, registryPath)));
+      index = parseCampaignIndex(await plain(path.join(root, registryPath)));
     } catch (error) {
       if (error.code === 'ENOENT') return {campaigns: {}};
       throw error;
